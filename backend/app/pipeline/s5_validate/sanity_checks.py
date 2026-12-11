@@ -67,7 +67,7 @@ class SanityResult:
         }
 
 
-def _indian(n: Decimal) -> str:
+def indian_grouping(n: Decimal) -> str:
     """Indian digit grouping for whole parts: 8521832200 -> 8,52,18,32,200."""
     sign = "-" if n < 0 else ""
     whole, _, frac = f"{abs(n):f}".partition(".")
@@ -132,11 +132,11 @@ def _min_application(f: Mapping[str, Value], ipo_type: IpoType) -> SanityResult:
         status, reason = CheckStatus.FAIL, f"lot size {lot.value} is not a positive whole number of shares"
     elif not low <= amount <= high:
         status = CheckStatus.FAIL
-        reason = (f"{_indian(lot.value)} shares x ₹{upper.value} = ₹{_indian(amount)}, outside the minimum "
-                  f"application range ₹{_indian(low)}–₹{_indian(high)}")
+        reason = (f"{indian_grouping(lot.value)} shares x ₹{upper.value} = ₹{indian_grouping(amount)}, outside the minimum "
+                  f"application range ₹{indian_grouping(low)}–₹{indian_grouping(high)}")
     else:
         status = CheckStatus.PASS
-        reason = f"{_indian(lot.value)} shares x ₹{upper.value} = ₹{_indian(amount)}, within the range"
+        reason = f"{indian_grouping(lot.value)} shares x ₹{upper.value} = ₹{indian_grouping(amount)}, within the range"
     return SanityResult(cid, desc, status, reason, keys, _refs(lot, upper), observed)
 
 
@@ -167,11 +167,11 @@ def _issue_size(f: Mapping[str, Value], stated: Value | None, precision: Decimal
     used = (ofs if needs_ofs else None, upper, fresh if needs_fresh else None, stated)
     if diff > tolerance:
         status = CheckStatus.FAIL
-        reason = (f"computed ₹{_indian(computed)} differs from the stated ₹{_indian(stated.value)} by "
-                  f"₹{_indian(diff)}, more than the rounding tolerance ₹{_indian(tolerance)}")
+        reason = (f"computed ₹{indian_grouping(computed)} differs from the stated ₹{indian_grouping(stated.value)} by "
+                  f"₹{indian_grouping(diff)}, more than the rounding tolerance ₹{indian_grouping(tolerance)}")
     else:
         status = CheckStatus.PASS
-        reason = f"computed ₹{_indian(computed)} matches the stated ₹{_indian(stated.value)} within rounding"
+        reason = f"computed ₹{indian_grouping(computed)} matches the stated ₹{indian_grouping(stated.value)} within rounding"
     return SanityResult(cid, desc, status, reason, keys, _refs(*used), observed)
 
 
