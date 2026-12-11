@@ -1,0 +1,14 @@
+as_on_date,category,name,limit_inr,utilisation_inr,clause,notes
+2026-09-30,bank_net_worth,Bank,,185000000000,SIM-4.1,Simulated data: bank net worth used for capital market exposure
+2026-09-30,cme_limit,Capital market exposure (aggregate),74000000000,29500000000,SIM-4.2,Simulated data: 40% of net worth
+2026-09-30,annual_limit,IPO investments FY2026-27 to date,5000000000,1800000000,SIM-4.3,Simulated data: fiscal year to date
+2026-09-30,issuer_limit,Per issuer (any single IPO issuer),250000000,,SIM-4.4,Simulated data: utilisation is per issuer below
+2026-09-30,issuer,Tonbo Imaging India Limited,,0,SIM-4.4,Simulated data: no existing exposure
+2026-09-30,holding_shares,Tonbo Imaging India Limited,,0,SIM-3.5,Simulated data: existing equity shares held in the issuer
+2026-09-30,industry,Defence and Aerospace,,180000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
+2026-09-30,industry,Electronics and Electrical Equipment,,310000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
+2026-09-30,industry,Banking and Financial Services,,450000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
+2026-09-30,industry,Information Technology Services,,120000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
+2026-09-30,industry,Pharmaceuticals,,270000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
+2026-09-30,group,Northbridge Group,,220000000,SIM-3.6,Simulated data: fictitious group; limit from R6
+2026-09-30,group,Kaveri Industries Group,,90000000,SIM-3.6,Simulated data: fictitious group; limit from R6

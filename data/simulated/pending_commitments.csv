@@ -1,0 +1,4 @@
+commitment_ref,issuer,group,industry,amount_inr,status,as_of,notes
+SIM-PC-001,Sahyadri Defence Systems Limited,,Defence and Aerospace,100000000,approved,2026-10-13T10:00:00+05:30,Simulated data: fictitious IPO in the same week
+SIM-PC-002,Meridian Circuits Limited,Northbridge Group,Electronics and Electrical Equipment,80000000,bid placed,2026-10-12T15:30:00+05:30,Simulated data: fictitious
+SIM-PC-003,Coastal Finserv Limited,,Banking and Financial Services,50000000,released,2026-10-05T11:00:00+05:30,Simulated data: released; must not reduce headroom

@@ -115,7 +115,7 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 107 | `frontend/src/components/PdfViewer.tsx` | Frontend | PDF.js page viewer that draws the cited bounding box. |  | stub | ✓ |
 | 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. |  | stub |  |
 | 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers |  | draft | ✓ |
-| 110 | `data/simulated/ (3 files)` | Data | Create synthetic exposure, commitments and policy extract |  | stub |  |
+| 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
 | 111 | `scripts/eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage |  | stub |  |
 | 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
