@@ -16,28 +16,28 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) |  | stub |  |
 | 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports |  | stub |  |
 | 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV |  | stub |  |
-| 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory |  | stub | ✓ |
+| 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
 | 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS |  | stub | ✓ |
 | 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |
 | 14 | `backend/app/core/audit_chain.py` | Core | Hash chain for append-only audit events | Vaibhav | done |  |
 | 15 | `backend/app/core/decimal_ctx.py` | Core | Fixed Decimal context and safe conversion | Vaibhav | done |  |
 | 16 | `backend/app/core/errors.py` | Core | Domain exception classes (pipeline failures, guard violations) | Vaibhav | done |  |
-| 17 | `backend/app/models/base.py` | Data model | SQLAlchemy declarative base and shared columns (id, version, created_at) |  | stub | ✓ |
-| 18 | `backend/app/models/case.py` | Data model | Case: issuer, IPO type, issue type, appraisal as-of time, state, pinned versions |  | stub | ✓ |
-| 19 | `backend/app/models/case_version.py` | Data model | Case Version: frozen manifest of record IDs + versions and its hash |  | stub | ✓ |
-| 20 | `backend/app/models/document.py` | Data model | Document: checksum identity, type, scope (case/bank), confidentiality, replaces-link |  | stub | ✓ |
-| 21 | `backend/app/models/page.py` | Data model | Page: PDF index, printed label, section, text-layer/OCR flag, word boxes reference |  | stub | ✓ |
-| 22 | `backend/app/models/field_candidate.py` | Data model | Field Candidate: one value per source/method with page and bounding box |  | stub | ✓ |
-| 23 | `backend/app/models/extracted_field.py` | Data model | Extracted Field Record (required record): resolved value, availability, validation status, basis |  | stub | ✓ |
-| 24 | `backend/app/models/calculated_metric.py` | Data model | Calculated Metric Record (required record): result or NM, formula, inputs, price basis |  | stub | ✓ |
-| 25 | `backend/app/models/compliance_test.py` | Data model | Compliance Test Record (required record): rule, clause, threshold, actual per band, status |  | stub | ✓ |
-| 26 | `backend/app/models/ic_note_section.py` | Data model | IC Note Section (required record): facts, narrative, sources, reviewer status, lock flag |  | stub | ✓ |
-| 27 | `backend/app/models/audit_event.py` | Data model | Audit Event (required record): actor, action, before/after, reason, prev hash, hash |  | stub | ✓ |
-| 28 | `backend/app/models/exception.py` | Data model | Exception: type, severity, blocking, linked records, status, resolution |  | stub | ✓ |
-| 29 | `backend/app/models/snapshot.py` | Data model | Snapshot: source, URL, data as-of, retrieved at, stale and post-decision flags |  | stub | ✓ |
-| 30 | `backend/app/models/policy_rule.py` | Data model | Policy Rule: versioned rule rows loaded from catalogue/policy_rules.yaml |  | stub | ✓ |
-| 31 | `backend/app/models/pending_commitment.py` | Data model | Pending Commitment: amounts approved for other open IPOs |  | stub | ✓ |
-| 32 | `backend/app/models/user.py` | Data model | User: role (Analyst, Reviewer, IC member, Admin) and confidentiality clearance |  | stub | ✓ |
+| 17 | `backend/app/models/base.py` | Data model | SQLAlchemy declarative base and shared columns (id, version, created_at) | Vaibhav | done | ✓ |
+| 18 | `backend/app/models/case.py` | Data model | Case: issuer, IPO type, issue type, appraisal as-of time, state, pinned versions | Vaibhav | done | ✓ |
+| 19 | `backend/app/models/case_version.py` | Data model | Case Version: frozen manifest of record IDs + versions and its hash | Vaibhav | done | ✓ |
+| 20 | `backend/app/models/document.py` | Data model | Document: checksum identity, type, scope (case/bank), confidentiality, replaces-link | Vaibhav | done | ✓ |
+| 21 | `backend/app/models/page.py` | Data model | Page: PDF index, printed label, section, text-layer/OCR flag, word boxes reference | Vaibhav | done | ✓ |
+| 22 | `backend/app/models/field_candidate.py` | Data model | Field Candidate: one value per source/method with page and bounding box | Vaibhav | done | ✓ |
+| 23 | `backend/app/models/extracted_field.py` | Data model | Extracted Field Record (required record): resolved value, availability, validation status, basis | Vaibhav | done | ✓ |
+| 24 | `backend/app/models/calculated_metric.py` | Data model | Calculated Metric Record (required record): result or NM, formula, inputs, price basis | Vaibhav | done | ✓ |
+| 25 | `backend/app/models/compliance_test.py` | Data model | Compliance Test Record (required record): rule, clause, threshold, actual per band, status | Vaibhav | done | ✓ |
+| 26 | `backend/app/models/ic_note_section.py` | Data model | IC Note Section (required record): facts, narrative, sources, reviewer status, lock flag | Vaibhav | done | ✓ |
+| 27 | `backend/app/models/audit_event.py` | Data model | Audit Event (required record): actor, action, before/after, reason, prev hash, hash | Vaibhav | done | ✓ |
+| 28 | `backend/app/models/exception.py` | Data model | Exception: type, severity, blocking, linked records, status, resolution | Vaibhav | done | ✓ |
+| 29 | `backend/app/models/snapshot.py` | Data model | Snapshot: source, URL, data as-of, retrieved at, stale and post-decision flags | Vaibhav | done | ✓ |
+| 30 | `backend/app/models/policy_rule.py` | Data model | Policy Rule: versioned rule rows loaded from catalogue/policy_rules.yaml | Vaibhav | done | ✓ |
+| 31 | `backend/app/models/pending_commitment.py` | Data model | Pending Commitment: amounts approved for other open IPOs | Vaibhav | done | ✓ |
+| 32 | `backend/app/models/user.py` | Data model | User: role (Analyst, Reviewer, IC member, Admin) and confidentiality clearance | Vaibhav | done | ✓ |
 | 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
@@ -124,3 +124,8 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
 | 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
+| 119 | `backend/app/models/enums.py` | Data model | Every enumerated value, stored with the design's wording | Vaibhav | done | ✓ |
+| 120 | `backend/alembic.ini` + `backend/migrations/env.py` | Data model | Alembic setup for SQLite and PostgreSQL | Vaibhav | done | ✓ |
+| 121 | `backend/migrations/versions/0001_initial_schema.py` | Data model | First migration: all 16 tables | Vaibhav | done | ✓ |
+| 122 | `backend/tests/test_models.py` | Tests | Required records, exact Decimals, append-only, optimistic lock, audit chain on rows | Vaibhav | done |  |
+| 123 | `backend/tests/test_migrations.py` | Tests | Upgrade head equals the models; downgrade removes every table | Vaibhav | done |  |
