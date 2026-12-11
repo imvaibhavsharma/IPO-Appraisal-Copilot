@@ -18,3 +18,7 @@ class MixedBasisError(ValueError):
 
 class NarrativeGuardError(ValueError):
     """Generated text contains an unverified number or unknown placeholder."""
+
+
+class AppendOnlyError(RuntimeError):
+    """An append-only record (or a frozen column) was updated or deleted. Insert a new version instead."""

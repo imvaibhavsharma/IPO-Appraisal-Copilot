@@ -15,7 +15,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     env: str = "local"
-    database_url: str = "postgresql+psycopg://copilot:copilot@localhost:5432/copilot"
+    # SQLite needs no server (local dev); docker compose overrides this with PostgreSQL.
+    database_url: str = "sqlite:///./var/copilot.db"
     storage_backend: str = "local"          # local | s3
     storage_root: str = "./var/storage"     # used when storage_backend=local
     s3_bucket: str = ""
