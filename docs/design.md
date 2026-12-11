@@ -547,6 +547,11 @@ Public sources show useful test material: the offer size changed between the DRH
 - The exposure summary is mocked with issuer, group and industry utilisation so the limits module can be built. Every output that uses it is labelled Simulated data.
 - The IC Note template follows a standard bank structure and is swapped for the bank's template on arrival.
 - A snapshot is stale if its data is more than 24 hours older than the appraisal as-of time; conflict tolerance defaults to the source's rounding precision. Both are configurable.
+- **No data package (confirmed 12 Dec 2026).** HackerEarth has provided only the problem statement. We use the public Tonbo RHP (`data/raw/tonbo/rhp.pdf`) and synthetic bank files in `data/simulated/` (`exposure_summary.csv`, `pending_commitments.csv`, `investment_policy_extract.md`) built from the problem statement's thresholds. Every output built from them is labelled **Simulated data**.
+- **No sample IPO Working.** Metric definitions stay as in Section 7 and are marked *provisional until aligned with the bank's sample*. Numerical accuracy is measured against the Python engine and the recalculated Excel until a sample exists.
+- **LLM.** Groq (OpenAI-compatible), Public documents only, until Bedrock is available ([decision 0002](decisions/0002-groq-llm-for-prototype.md)).
+- **Frontend.** New build, not a port of the Lovable prototype ([decision 0003](decisions/0003-new-frontend.md)).
+- **Local database.** SQLite for local dev and tests, PostgreSQL in Docker and AWS. Models use only portable types (Decimals stored exactly, never as float, on both).
 
 ### 14.2 Open questions (sent to the organisers)
 

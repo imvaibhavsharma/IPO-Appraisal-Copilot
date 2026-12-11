@@ -38,11 +38,11 @@ A human reviews and approves everything. The reference case is **Tonbo Imaging I
 
 ## Stack
 
-- Python 3.11, FastAPI, SQLAlchemy 2, PostgreSQL, Alembic.
+- Python 3.11, FastAPI, SQLAlchemy 2, PostgreSQL, Alembic. SQLite for local dev and tests: models use only portable types.
 - PDFs and tables: PyMuPDF, pdfplumber, Camelot. OCR: Textract, with Tesseract as the fallback.
 - Excel: openpyxl, then a headless LibreOffice recalculation and a reconciliation against Python. IC Note: docxtpl, then PDF through LibreOffice.
-- Frontend: React, TypeScript, Tailwind and PDF.js. It is ported from the Lovable concept prototype.
-- LLM: **only through `app/llm/adapter.py`**. Providers are `mock` (the default, with no network), `bedrock`, and `openai` (Public documents only, enforced in `llm/router.py`).
+- Frontend: new build (not the Lovable prototype): Vite, React, TypeScript, Tailwind, shadcn/ui, TanStack Query, react-pdf. See `docs/decisions/0003-new-frontend.md`.
+- LLM: **only through `app/llm/adapter.py`**. Providers are `mock` (the default, with no network), `groq` (prototype phase), `bedrock`, and `openai`. `groq` and `openai` accept Public documents only, enforced in `llm/router.py`. See `docs/decisions/0002-groq-llm-for-prototype.md`.
 - Queue: `inline` locally, SQS in AWS.
 
 ## Repo map
@@ -58,7 +58,7 @@ backend/app/
   catalogue/    fields, calculations, policy_rules, source_hierarchy, sections, ic_note_template (YAML)
   workers/      queue + worker loop
 backend/tests/  pytest; implemented tests: health, hashing, audit_chain
-frontend/       React app (stubs until the Lovable code is ported)
+frontend/       React app (stubs until the new build on 16 Dec)
 data/           raw/ and private/ (gitignored), simulated/, gold/
 docs/           design.md, build-plan.md, file-ownership.md, decisions/, references/
 ```

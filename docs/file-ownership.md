@@ -80,7 +80,7 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
 | 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark |  | stub |  |
 | 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) |  | stub | ✓ |
-| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the ChatGPT API |  | stub |  |
+| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API |  | stub |  |
 | 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version |  | stub |  |
 | 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ |  | stub | ✓ |
 | 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider (Claude family), temperature 0, pinned model ID |  | stub |  |
@@ -123,3 +123,4 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) |  | stub | ✓ |
 | 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
+| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
