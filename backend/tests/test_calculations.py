@@ -1,8 +1,399 @@
-"""Every metric in design §7 incl. NM guards and both price bands. Fill in as the matching module is implemented."""
+"""Calculation engine (design §4.7, §7): every registered metric, NM guards, both price bands, one basis per metric.
+
+Tonbo figures are from the RHP (capital structure, PDF index 110; basis for offer price, printed page 139).
+Other figures are illustrative hand calculations.
+"""
+
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
+import yaml
 
-pytestmark = pytest.mark.skip(reason="module not implemented yet")
+from app.core.errors import MixedBasisError
+from app.models.enums import MetricExceptionStatus as MS
+from app.models.enums import PriceBasis, ReportingBasis
+from app.pipeline.s5_validate.normalise import fiscal_year, parse_period
+from app.pipeline.s6_calculate import graph
+from app.pipeline.s6_calculate.bank_metrics import headroom, params_from_policy, pending_commitments_total
+from app.pipeline.s6_calculate.engine import Value, compute, evaluate
+from app.pipeline.s6_calculate.registry import RegistryError, build_registry, load_registry
+
+CATALOGUE = Path(__file__).resolve().parents[1] / "app" / "catalogue"
+REPO = Path(__file__).resolve().parents[2]
+C, S, NA = ReportingBasis.CONSOLIDATED, ReportingBasis.STANDALONE, ReportingBasis.NOT_APPLICABLE
+LOWER, UPPER, NONE = PriceBasis.LOWER, PriceBasis.UPPER, PriceBasis.NONE
+FY23, FY24, FY25, FY26 = (fiscal_year(y) for y in (2023, 2024, 2025, 2026))
+Q1 = parse_period("three months period ended June 30, 2026")
+PARAMS = params_from_policy(yaml.safe_load((CATALOGUE / "policy_rules.yaml").read_text(encoding="utf-8")))
 
 
-def test_placeholder():
-    pass
+def D(s):
+    return Decimal(s)
+
+
+def as_at(period):
+    return parse_period(f"As at {period.end:%B %d, %Y}")
+
+
+def fin(key, period, value, basis=C):
+    return Value(f"financial.{key}", D(value), basis=basis, period=period)
+
+
+def tonbo():
+    """Tonbo Imaging: offer for sale only, so the fresh issue is Not applicable (set by rule)."""
+    return [
+        Value("issue.type", "ofs"),
+        Value("issue.fresh_issue_amount", None, not_applicable=True),
+        Value("issue.fresh_issue_expenses", None, not_applicable=True),
+        Value("issue.ofs_shares", D("12174046")),
+        Value("issue.price_band_lower", D("665")),
+        Value("issue.price_band_upper", D("700")),
+        Value("shareholding.pre_issue_shares", D("57282100")),
+        fin("diluted_eps", FY24, "13.63"),
+        fin("diluted_eps", FY25, "12.70"),
+        fin("diluted_eps", FY26, "8.88"),
+        fin("diluted_eps", Q1, "3.20"),
+    ]
+
+
+def run(values, **kw):
+    return compute(values, params=PARAMS, **kw)
+
+
+# --- registry -------------------------------------------------------------------------------------------------
+def test_every_catalogue_metric_is_registered_with_an_excel_twin():
+    reg = load_registry()
+    keys = [m["key"] for m in yaml.safe_load((CATALOGUE / "calculations.yaml").read_text(encoding="utf-8"))["metrics"]]
+    assert sorted(reg.keys()) == sorted(keys)
+    for spec in reg:
+        assert spec.excel.startswith("=") and spec.formula and spec.unit
+        for arg in spec.inputs:
+            assert "{" + arg in spec.excel, (spec.key, arg)
+
+
+def test_every_input_key_is_a_field_metric_or_case_input():
+    fields = {f["key"] for f in yaml.safe_load((CATALOGUE / "fields.yaml").read_text(encoding="utf-8"))["fields"]}
+    reg = load_registry()
+    for spec in reg:
+        for key in spec.input_keys:
+            ok = key in fields or key in {"case.price", "case.amount_tested"} or (
+                key.startswith("metric.") and key[7:] in reg.keys())
+            assert ok, (spec.key, key)
+
+
+def test_registry_rejects_unknown_function_and_bad_placeholders():
+    good = {"key": "pe", "formula": "f", "excel": '=IF({eps}<=0,"NM",{price}/{eps})', "unit": "x",
+            "period": "latest_fy", "price_basis": "both", "inputs": {"eps": "financial.diluted_eps", "price": "case.price"}}
+    with pytest.raises(RegistryError, match="no function"):
+        build_registry({"metrics": [{**good, "key": "not_a_metric"}]}, require_all=False)
+    with pytest.raises(RegistryError, match="placeholder"):
+        build_registry({"metrics": [{**good, "excel": "={price}/{earnings}"}]}, require_all=False)
+    with pytest.raises(RegistryError, match="case.price"):
+        build_registry({"metrics": [{**good, "price_basis": "none"}]}, require_all=False)
+    with pytest.raises(RegistryError, match="unknown"):
+        build_registry({"metrics": [{**good, "threshold": "0.95"}]}, require_all=False)
+    assert build_registry({"metrics": [good]}, require_all=False).keys() == ["pe"]
+
+
+def test_cycle_is_rejected_at_start_up():
+    with pytest.raises(graph.CycleError, match="a -> b -> a"):
+        graph.topological_order({"a": ["b", "financial.pat"], "b": ["a"]})
+
+
+def test_order_puts_dependencies_first_and_downstream_is_minimal():
+    reg = load_registry()
+    order = reg.order
+    assert order.index("fresh_issue_shares") < order.index("post_issue_shares") < order.index("market_cap_post_issue")
+    assert order.index("market_cap_post_issue") < order.index("pb")
+    assert reg.downstream(["financial.diluted_eps"]) == ["pe", "pe_premium_to_peer_median"]
+    hit = set(reg.downstream(["shareholding.pre_issue_shares"]))
+    assert {"post_issue_shares", "market_cap_post_issue", "free_float_post_issue", "bank_holding_post_allotment",
+            "pb", "ev_ebitda"} <= hit
+    assert "pe" not in hit and "ebitda_margin" not in hit
+
+
+# --- issue and valuation: Tonbo at both price-band ends -------------------------------------------------------
+def test_tonbo_market_cap_at_both_bands():
+    res = run(tonbo())
+    assert res.one("market_cap_post_issue", price=LOWER).value == D("38092596500")
+    assert res.one("market_cap_post_issue", price=UPPER).value == D("40097470000")
+    assert res.one("market_cap_post_issue", price=LOWER).reporting_basis == NA
+
+
+def test_ofs_only_shares_are_not_price_dependent():
+    res = run(tonbo())
+    fresh = res.one("fresh_issue_shares")
+    assert (fresh.value, fresh.price_basis) == (D("0"), NONE)
+    post = res.one("post_issue_shares")
+    assert (post.value, post.price_basis) == (D("57282100"), NONE)
+
+
+def test_tonbo_issue_size_matches_gold_at_upper_band():
+    res = run(tonbo())
+    assert res.one("issue_size", price=UPPER).value == D("8521832200")
+    assert res.one("issue_size", price=LOWER).value == D("8095740590")
+
+
+def test_pe_uses_latest_full_year_not_the_stub():
+    res = run(tonbo())
+    lower = res.one("pe", price=LOWER, basis=C)
+    assert lower.period.label == "FY26"
+    assert lower.value == D("665") / D("8.88")
+    assert res.one("pe", price=UPPER, basis=C).value == D("700") / D("8.88")
+    assert lower.formula == "Price / Diluted EPS (latest full year)"
+    used = {v.key for v in lower.inputs}
+    assert used == {"financial.diluted_eps", "issue.price_band_lower"}
+
+
+def test_price_dependent_metrics_exist_at_both_bands():
+    res = run(tonbo())
+    for spec in load_registry():
+        if spec.price_basis == "both":
+            prices = {r.price_basis for r in res.find(spec.key)}
+            assert prices == {LOWER, UPPER}, spec.key
+
+
+def test_fresh_issue_makes_shares_price_dependent():
+    values = [
+        Value("issue.type", "both"),
+        Value("issue.fresh_issue_amount", D("1000000000")),
+        Value("issue.price_band_lower", D("500")),
+        Value("issue.price_band_upper", D("520")),
+        Value("shareholding.pre_issue_shares", D("48000000")),
+        Value("shareholding.promoter_post_shares", D("30000000")),
+    ]
+    res = run(values)
+    assert res.one("fresh_issue_shares", price=LOWER).value == D("2000000")
+    assert res.one("post_issue_shares", price=LOWER).value == D("50000000")
+    assert res.one("free_float_post_issue", price=LOWER).value == D("0.4")
+    assert res.one("free_float_post_issue", price=UPPER).value == 1 - D("30000000") / (D("48000000") + D("1000000000") / D("520"))
+
+
+def test_post_issue_net_worth_ev_ebitda_and_pb():
+    values = tonbo() + [
+        fin("net_worth", as_at(FY25), "4000000000"),
+        fin("net_worth", as_at(FY26), "5000000000"),
+        fin("net_worth", as_at(Q1), "5300000000"),
+        fin("ebitda", FY26, "1200000000"),
+        fin("total_borrowings", as_at(FY26), "300000000"),
+        fin("cash_and_equivalents", as_at(FY26), "500000000"),
+    ]
+    res = run(values)
+    nw = res.one("post_issue_net_worth", basis=C)
+    assert (nw.value, nw.period.end) == (D("5000000000"), FY26.end)          # OFS: no proceeds, latest FY end
+    assert res.one("pb", basis=C, price=UPPER).value == D("40097470000") / D("5000000000")
+    ev = D("38092596500") + D("300000000") - D("500000000")
+    assert res.one("ev_ebitda", basis=C, price=LOWER).value == ev / D("1200000000")
+
+
+def test_peer_premium_excludes_nm_peers_and_lists_them():
+    peers = [{"name": "A", "pe": D("40")}, {"name": "B", "pe": None}, {"name": "C", "pe": D("60")},
+             {"name": "D", "pe": D("-5")}, {"name": "E", "pe": D("50")}]
+    res = run(tonbo() + [Value("valuation.peers", peers)])
+    r = res.one("pe_premium_to_peer_median", basis=C, price=UPPER)
+    assert r.value == (D("700") / D("8.88")) / D("50") - 1
+    assert "B" in r.note and "D" in r.note
+
+
+# --- financial metrics ----------------------------------------------------------------------------------------
+def financials(basis=C):
+    rows = {
+        "revenue_from_operations": {FY24: "100", FY25: "120", FY26: "150", Q1: "40"},
+        "ebitda": {FY24: "20", FY25: "30", FY26: "45", Q1: "8"},
+        "pat": {FY24: "10", FY25: "15", FY26: "18", Q1: "3"},
+        "pat_attributable_to_owners": {FY26: "17"},
+        "pbt": {FY26: "24"},
+        "finance_cost": {FY26: "6"},
+        "other_income": {FY26: "3"},
+        "cfo": {FY26: "36"},
+        "trade_receivables": {as_at(FY26): "30", as_at(Q1): "12"},
+        "net_worth": {as_at(FY26): "100"},
+        "total_borrowings": {as_at(FY26): "50"},
+    }
+    return [fin(k, p, v, basis) for k, per in rows.items() for p, v in per.items()]
+
+
+def test_growth_margins_and_returns():
+    res = run(financials())
+    assert res.one("revenue_growth_yoy", basis=C, period="FY25").value == D("0.2")
+    assert res.one("revenue_growth_yoy", basis=C, period="FY26").value == D("0.25")
+    assert not res.find("revenue_growth_yoy", period=Q1.label)              # stubs never mixed with full years
+    cagr = res.one("revenue_cagr", basis=C)
+    assert abs(cagr.value - (D("1.5").sqrt() - 1)) < D("1e-20") and "FY24 to FY26" in cagr.note
+    assert res.one("ebitda_margin", basis=C, period="FY26").value == D("0.3")
+    assert res.one("ebitda_margin", basis=C, period=Q1.label).value == D("0.2")
+    assert res.one("pat_margin", basis=C, period="FY26").value == D("0.12")
+    assert res.one("roe", basis=C, period="FY26").value == D("0.17")
+    assert res.one("ebit", basis=C, period="FY26").value == D("30")
+    assert res.one("roce", basis=C, period="FY26").value == D("0.2")
+    assert res.one("debt_to_equity", basis=C).value == D("0.5")
+    assert res.one("interest_coverage", basis=C, period="FY26").value == D("5")
+    assert res.one("cash_conversion", basis=C, period="FY26").value == D("0.8")
+    assert res.one("other_income_share", basis=C, period="FY26").value == D("0.125")
+
+
+def test_days_use_the_period_day_count():
+    res = run(financials())
+    assert res.one("receivable_days", basis=C, period="FY26").value == D("30") / D("150") * 365
+    assert res.one("receivable_days", basis=C, period=Q1.label).value == D("12") / D("40") * 91
+
+
+def test_negative_or_zero_denominators_give_nm():
+    values = [fin("revenue_from_operations", FY25, "-10"), fin("revenue_from_operations", FY26, "50"),
+              fin("ebitda", FY26, "5"), fin("pbt", FY26, "10"), fin("finance_cost", FY26, "0"),
+              fin("net_worth", as_at(FY26), "-20"), fin("total_borrowings", as_at(FY26), "5")]
+    res = run(values)
+    growth = res.one("revenue_growth_yoy", basis=C, period="FY26")
+    assert (growth.value, growth.status, growth.is_nm) == (None, MS.NEGATIVE_DENOMINATOR, True)
+    assert res.one("debt_to_equity", basis=C).status == MS.NEGATIVE_DENOMINATOR
+    cover = res.one("interest_coverage", basis=C, period="FY26")
+    assert (cover.value, cover.status, cover.note) == (None, MS.DIVISION_BY_ZERO, "No finance cost")
+    assert res.one("revenue_cagr", basis=C).is_nm
+
+
+def test_non_consecutive_years_are_not_comparable():
+    res = run([fin("revenue_from_operations", FY23, "100"), fin("revenue_from_operations", FY25, "120")])
+    assert res.one("revenue_growth_yoy", basis=C).status == MS.NON_COMPARABLE_PERIOD
+
+
+def test_each_basis_is_computed_separately():
+    res = run(financials(C) + [fin("revenue_from_operations", FY26, "140", S), fin("ebitda", FY26, "28", S)])
+    assert res.one("ebitda_margin", basis=C, period="FY26").value == D("0.3")
+    assert res.one("ebitda_margin", basis=S, period="FY26").value == D("0.2")
+    for r in res:
+        assert {v.basis for v in r.inputs} - {NA} <= {r.reporting_basis}
+
+
+def test_mixed_basis_raises():
+    spec = load_registry()["ebitda_margin"]
+    with pytest.raises(MixedBasisError):
+        evaluate(spec, {"revenue": fin("revenue_from_operations", FY26, "150", C),
+                        "ebitda": fin("ebitda", FY26, "45", S)})
+
+
+def test_inputs_from_different_periods_are_not_comparable():
+    spec = load_registry()["ebitda_margin"]
+    r = evaluate(spec, {"revenue": fin("revenue_from_operations", FY26, "150"), "ebitda": fin("ebitda", Q1, "8")})
+    assert (r.value, r.status) == (None, MS.NON_COMPARABLE_PERIOD)
+
+
+def test_missing_and_conflicting_inputs():
+    res = run([fin("revenue_from_operations", FY26, "150"), fin("ebitda", FY26, "40"), fin("ebitda", FY26, "45"),
+               fin("pat", FY25, "10"), fin("revenue_from_operations", FY25, "120")])
+    assert res.one("ebitda_margin", basis=C, period="FY26").status == MS.CONFLICT_IN_INPUT     # never silently pick
+    assert res.one("ebitda_margin", basis=C, period="FY25").status == MS.UNSUPPORTED
+    flagged = res.one("pat_margin", basis=C, period="FY25")
+    assert flagged.value == D("10") / D("120")
+    conflicted = run([Value("shareholding.pre_issue_shares", D("1"), conflict=True), *tonbo()[:6]])
+    assert conflicted.one("post_issue_shares").status == MS.CONFLICT_IN_INPUT
+    assert conflicted.one("market_cap_post_issue", price=UPPER).status == MS.CONFLICT_IN_INPUT   # propagated
+
+
+def test_not_applicable_is_zero_only_where_a_rule_says_so():
+    values = [v for v in tonbo() if v.key != "issue.ofs_shares"] + [Value("issue.ofs_shares", None, not_applicable=True)]
+    assert run(values).one("issue_size", price=UPPER).status == MS.UNSUPPORTED
+
+
+def test_float_inputs_are_refused():
+    with pytest.raises(TypeError):
+        Value("issue.price_band_upper", 700.0)
+    with pytest.raises(TypeError):
+        compute(tonbo(), params={"stop_loss_factor": 0.95})
+
+
+def test_results_are_decimal_and_unrounded():
+    res = run(tonbo())
+    pe = res.one("pe", price=UPPER, basis=C).value
+    assert isinstance(pe, Decimal) and len(pe.as_tuple().digits) > 20
+
+
+# --- anchor ---------------------------------------------------------------------------------------------------
+ALLOCATIONS = [
+    {"name": "Fund A", "category": "Mutual Fund", "amount": D("300")},
+    {"name": "Life Co", "category": "Insurance Company", "amount": D("200")},
+    {"name": "Global B", "category": "Foreign Portfolio Investor", "amount": D("150")},
+    {"name": "Fund C", "category": "MF", "amount": D("100")},
+    {"name": "Fund D", "category": "mutual fund", "amount": D("100")},
+    {"name": "AIF E", "category": "Alternative Investment Fund", "amount": D("100")},
+    {"name": "Unknown", "category": "", "amount": D("50")},
+]
+
+
+def test_anchor_metrics():
+    values = tonbo() + [Value("anchor.total_amount", D("1000")), Value("anchor.allocations", ALLOCATIONS),
+                        Value("anchor.total_shares", D("1500000")), Value("issue.qib_portion_shares", D("6000000"))]
+    res = run(values)
+    assert res.one("anchor_top5_concentration").value == D("850") / D("1000")
+    mix = {k: res.one(f"anchor_mix_{k}").value for k in ("mf", "insurer", "fpi", "other")}
+    assert mix == {"mf": D("0.5"), "insurer": D("0.2"), "fpi": D("0.15"), "other": D("0.15")}
+    assert sum(mix.values()) == 1
+    assert res.one("anchor_share_of_qib").value == D("0.25")
+    assert res.one("anchor_share_of_issue", price=UPPER).value == D("1000") / D("8521832200")
+
+
+# --- bank metrics (simulated exposure data) -------------------------------------------------------------------
+def bank_values(amount_tested):
+    return tonbo() + [
+        Value("bank.existing_holding_shares", D("0")),
+        Value("case.amount_tested", D(amount_tested)),
+        Value("bank.industry_utilisation", D("180000000")),
+        Value("bank.industry_pending_commitments", D("100000000")),
+    ]
+
+
+def test_stop_loss_factor_comes_from_the_policy_rules():
+    assert PARAMS == {"stop_loss_factor": D("0.95")}
+    res = run(tonbo())
+    assert res.one("stop_loss_trigger_price", price=UPPER).value == D("665.00")
+    assert res.one("stop_loss_trigger_price", price=LOWER).value == D("631.75")
+    with pytest.raises(ValueError, match="stop_loss_factor"):
+        compute(tonbo(), params={})
+
+
+def test_bank_holding_lower_band_is_worst_case():
+    res = run(bank_values("150000000"))
+    lower = res.one("bank_holding_post_allotment", price=LOWER).value
+    upper = res.one("bank_holding_post_allotment", price=UPPER).value
+    assert lower == (D("150000000") / D("665")) / D("57282100")
+    assert lower > upper
+
+
+def test_industry_exposure_after_includes_pending_and_amount_tested():
+    res = run(bank_values("150000000"))
+    assert res.one("industry_group_exposure_after").value == D("430000000")
+    grouped = run(bank_values("150000000") + [Value("bank.group_utilisation", D("400000000")),
+                                              Value("bank.group_pending_commitments", D("0"))])
+    r = grouped.one("industry_group_exposure_after")
+    assert r.value == D("550000000") and "group" in r.note
+
+
+def load_commitments():
+    import csv
+    rows = csv.DictReader((REPO / "data" / "simulated" / "pending_commitments.csv").open(encoding="utf-8"))
+    return [SimpleNamespace(issuer=r["issuer"], group_name=r["group"] or None, industry=r["industry"],
+                            amount=D(r["amount_inr"]), status=r["status"], as_of=datetime.fromisoformat(r["as_of"]))
+            for r in rows]
+
+
+def test_pending_commitments_exclude_released_and_later_approvals():
+    commitments = load_commitments()
+    as_of = datetime.fromisoformat("2026-10-14T09:00:00+05:30")
+    snap = datetime.fromisoformat("2026-09-30T00:00:00+05:30").date()
+    total = pending_commitments_total
+    assert total(commitments, industry="Defence and Aerospace", snapshot_as_on=snap, as_of=as_of) == D("100000000")
+    assert total(commitments, industry="Banking and Financial Services", snapshot_as_on=snap, as_of=as_of) == 0
+    assert total(commitments, group="Northbridge Group", snapshot_as_on=snap, as_of=as_of) == D("80000000")
+    early = datetime.fromisoformat("2026-10-13T09:00:00+05:30")             # point-in-time: SIM-PC-001 not yet approved
+    assert total(commitments, industry="Defence and Aerospace", snapshot_as_on=snap, as_of=early) == 0
+    with pytest.raises(ValueError):
+        total(commitments, industry="x", group="y", snapshot_as_on=snap, as_of=as_of)
+
+
+def test_headroom_for_the_simulated_defence_demo():
+    # R6 demo (data/simulated/README.md): limit 50 cr, utilisation 18 cr, pending 10 cr -> 22 cr before testing
+    assert headroom(D("500000000"), D("180000000"), D("100000000"), D("0")) == D("220000000")
+    assert headroom(D("500000000"), D("180000000"), D("100000000"), D("150000000")) == D("70000000")
+    assert headroom(D("500000000"), D("180000000"), D("100000000"), D("250000000")) == D("-30000000")

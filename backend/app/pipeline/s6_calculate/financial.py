@@ -1,9 +1,94 @@
 """
 Financial metrics: growth, CAGR, margins, ROE, ROCE, D/E, coverage, days, cash conversion.
 
+Pure Decimal functions on unrounded values of one reporting basis and one period (the engine enforces both and
+raises MixedBasisError on a mix). Definitions are provisional until aligned with the bank's sample IPO Working.
+
 Inputs:   resolved fields (one basis)
-Outputs:  Calculated Metric Records
-Tests:    negative denominator → NM; mixed basis → MixedBasisError
+Outputs:  Calculated Metric Records (through engine.compute)
+Tests:    negative denominator → NM; mixed basis → MixedBasisError (tests/test_calculations.py)
 Design:   docs/design.md §7.1
-Status:   stub (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
+
+from decimal import Decimal
+
+from app.models.enums import MetricExceptionStatus
+from app.pipeline.s6_calculate.registry import NotMeaningful, div, metric
+
+
+@metric("revenue_growth_yoy")
+def revenue_growth_yoy(current: Decimal, prior: Decimal) -> Decimal:
+    return div(current, prior) - 1
+
+
+@metric("revenue_cagr")
+def revenue_cagr(last: Decimal, first: Decimal, years: Decimal) -> Decimal:
+    if years <= 0:
+        raise NotMeaningful(MetricExceptionStatus.NON_COMPARABLE_PERIOD, "needs two different full years")
+    ratio = div(last, first)
+    if ratio <= 0:
+        raise NotMeaningful(MetricExceptionStatus.NEGATIVE_DENOMINATOR, "end value is not positive")
+    return ratio ** (Decimal(1) / years) - 1
+
+
+@metric("ebitda_margin")
+def ebitda_margin(revenue: Decimal, ebitda: Decimal) -> Decimal:
+    return div(ebitda, revenue)
+
+
+@metric("pat_margin")
+def pat_margin(revenue: Decimal, pat: Decimal) -> Decimal:
+    return div(pat, revenue)
+
+
+@metric("roe")
+def roe(pat: Decimal, net_worth: Decimal) -> Decimal:
+    return div(pat, net_worth)
+
+
+@metric("ebit")
+def ebit(pbt: Decimal, finance_cost: Decimal) -> Decimal:
+    return pbt + finance_cost
+
+
+@metric("roce")
+def roce(ebit: Decimal, net_worth: Decimal, borrowings: Decimal) -> Decimal:
+    return div(ebit, net_worth + borrowings)
+
+
+@metric("debt_to_equity")
+def debt_to_equity(borrowings: Decimal, net_worth: Decimal) -> Decimal:
+    return div(borrowings, net_worth)
+
+
+@metric("interest_coverage")
+def interest_coverage(ebit: Decimal, finance_cost: Decimal) -> Decimal:
+    if finance_cost == 0:
+        raise NotMeaningful(MetricExceptionStatus.DIVISION_BY_ZERO, "No finance cost")
+    return div(ebit, finance_cost)
+
+
+@metric("receivable_days")
+def receivable_days(revenue: Decimal, receivables: Decimal, days: int) -> Decimal:
+    return div(receivables, revenue) * days
+
+
+@metric("inventory_days")
+def inventory_days(revenue: Decimal, inventories: Decimal, days: int) -> Decimal:
+    return div(inventories, revenue) * days
+
+
+@metric("payable_days")
+def payable_days(revenue: Decimal, payables: Decimal, days: int) -> Decimal:
+    return div(payables, revenue) * days
+
+
+@metric("cash_conversion")
+def cash_conversion(ebitda: Decimal, cfo: Decimal) -> Decimal:
+    return div(cfo, ebitda)
+
+
+@metric("other_income_share")
+def other_income_share(pbt: Decimal, other_income: Decimal) -> Decimal:
+    return div(other_income, pbt)

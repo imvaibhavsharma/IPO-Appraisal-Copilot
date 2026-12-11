@@ -60,12 +60,12 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 52 | `backend/app/pipeline/s5_validate/availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable |  | stub | ✓ |
 | 53 | `backend/app/pipeline/s5_validate/confidence.py` | 5 Validate | Assigns rule-based High/Medium/Low bands |  | stub |  |
 | 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time |  | stub |  |
-| 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric |  | stub | ✓ |
-| 56 | `backend/app/pipeline/s6_calculate/graph.py` | 6 Calculate | Metric dependency graph; cycle check at start-up; downstream recompute set |  | stub |  |
-| 57 | `backend/app/pipeline/s6_calculate/financial.py` | 6 Calculate | Financial metrics: growth, CAGR, margins, ROE, ROCE, D/E, coverage, days, cash conversion |  | stub | ✓ |
-| 58 | `backend/app/pipeline/s6_calculate/issue_valuation.py` | 6 Calculate | Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV/EBITDA, P/B, free float |  | stub | ✓ |
-| 59 | `backend/app/pipeline/s6_calculate/anchor_metrics.py` | 6 Calculate | Anchor share of issue/QIB, top-5 concentration, mix by category |  | stub |  |
-| 60 | `backend/app/pipeline/s6_calculate/bank_metrics.py` | 6 Calculate | Bank holding after allotment, stop-loss trigger, headroom per limit |  | stub |  |
+| 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric | Vaibhav | done | ✓ |
+| 56 | `backend/app/pipeline/s6_calculate/graph.py` | 6 Calculate | Metric dependency graph; cycle check at start-up; downstream recompute set | Vaibhav | done |  |
+| 57 | `backend/app/pipeline/s6_calculate/financial.py` | 6 Calculate | Financial metrics: growth, CAGR, margins, ROE, ROCE, D/E, coverage, days, cash conversion | Vaibhav | done | ✓ |
+| 58 | `backend/app/pipeline/s6_calculate/issue_valuation.py` | 6 Calculate | Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV/EBITDA, P/B, free float | Vaibhav | done | ✓ |
+| 59 | `backend/app/pipeline/s6_calculate/anchor_metrics.py` | 6 Calculate | Anchor share of issue/QIB, top-5 concentration, mix by category | Vaibhav | done |  |
+| 60 | `backend/app/pipeline/s6_calculate/bank_metrics.py` | 6 Calculate | Bank holding after allotment, stop-loss trigger, headroom per limit | Vaibhav | done |  |
 | 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects |  | stub | ✓ |
 | 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review |  | stub | ✓ |
 | 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale |  | stub | ✓ |
@@ -93,14 +93,14 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 85 | `backend/app/workers/worker.py` | Workers | Worker loop: pulls jobs, runs idempotent stage functions, moves failures to Failed states |  | stub |  |
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
 | 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
-| 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields |  | draft | ✓ |
-| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations |  | draft |  |
+| 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |
+| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
 | 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections |  | draft |  |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 |  | stub |  |
-| 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands |  | stub |  |
+| 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 |  | stub |  |
 | 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
@@ -129,3 +129,4 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 121 | `backend/migrations/versions/0001_initial_schema.py` | Data model | First migration: all 16 tables | Vaibhav | done | ✓ |
 | 122 | `backend/tests/test_models.py` | Tests | Required records, exact Decimals, append-only, optimistic lock, audit chain on rows | Vaibhav | done |  |
 | 123 | `backend/tests/test_migrations.py` | Tests | Upgrade head equals the models; downgrade removes every table | Vaibhav | done |  |
+| 124 | `backend/app/pipeline/s6_calculate/engine.py` | 6 Calculate | Runs every metric per basis, price band and period; NM, Unsupported and Conflict guards; MixedBasisError | Vaibhav | done | ✓ |

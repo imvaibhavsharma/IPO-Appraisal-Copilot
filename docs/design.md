@@ -552,6 +552,8 @@ Public sources show useful test material: the offer size changed between the DRH
 - **LLM.** Groq (OpenAI-compatible), Public documents only, until Bedrock is available ([decision 0002](decisions/0002-groq-llm-for-prototype.md)).
 - **Frontend.** New build, not a port of the Lovable prototype ([decision 0003](decisions/0003-new-frontend.md)).
 - **Local database.** SQLite for local dev and tests, PostgreSQL in Docker and AWS. Models use only portable types (Decimals stored exactly, never as float, on both).
+- **Provisional calculation choices** (`catalogue/calculations.yaml`, until the bank's sample IPO Working): EBITDA as reported in the RHP; EBIT = PBT + finance cost; ROE and ROCE on closing balances; receivable, inventory and payable days on revenue from operations; post-issue net worth and P/B on the latest fiscal year-end balance sheet; stubs reported separately, never annualised; values unrounded (fresh issue shares are not rounded to whole shares).
+- **Pending commitments.** A commitment counts against headroom until it is released. An allotted commitment counts only when allotted after the exposure snapshot date, because before that it is already in the utilisation. Commitments recorded after the appraisal as-of time are excluded.
 
 ### 14.2 Open questions (sent to the organisers)
 
