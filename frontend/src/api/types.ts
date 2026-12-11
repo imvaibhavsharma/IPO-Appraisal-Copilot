@@ -1,0 +1,492 @@
+// API types: one-to-one with docs/api-contract.md (design §5 record shapes).
+// Replaced by types generated from FastAPI's /openapi.json once the endpoints exist; the shapes must not change.
+// Numbers are exact decimal STRINGS in the base unit. Never do arithmetic on them: show `display_value`.
+// Status: done (see docs/file-ownership.md)
+
+export type DecimalString = string;
+export type IsoDate = string; // YYYY-MM-DD
+export type IsoDateTime = string; // UTC, ...Z
+export type Uuid = string;
+
+// --- enums (design wording, exactly) ------------------------------------------------------------------------
+export type ReportingBasis = "Consolidated" | "Standalone" | "Not applicable";
+export type FinancialBasis = Exclude<ReportingBasis, "Not applicable">;
+export type PriceBasis = "Lower band" | "Upper band" | "None";
+export type Confidence = "High" | "Medium" | "Low";
+export type ValidationStatus =
+  | "Extracted" | "Auto-validated" | "Conflict" | "Reviewer-confirmed" | "Overridden" | "Reviewer-entered";
+export type Availability =
+  | "Available" | "Not available critical" | "Not available non-critical" | "Not applicable" | "Pending";
+export type ExtractionMethod = "Parser" | "Vision" | "OCR" | "Text";
+export type MetricExceptionStatus =
+  | "None" | "Division by zero" | "Negative denominator" | "Non-comparable period"
+  | "Unsupported (missing input)" | "Conflict in input";
+export type RuleStatus = "Pass" | "Fail" | "Conditional" | "Manual review";
+export type SectionReviewStatus = "Draft" | "In review" | "Approved" | "Changes requested" | "Changes since approval";
+export type ExceptionType =
+  | "Missing field" | "Conflicting value" | "Stale market data" | "Post-decision data" | "Unsupported calculation"
+  | "Calculation guard" | "Low confidence" | "Accounting check failed" | "Excel mismatch" | "Policy breach"
+  | "Policy uncertainty" | "Narrative guard" | "Pipeline failure";
+export type Severity = "Critical" | "High" | "Medium" | "Low";
+export type ExceptionStatus = "Open" | "Resolved" | "Accepted as risk";
+export type CaseState =
+  | "Draft" | "Ingesting" | "Extracting" | "Analysing" | "In review" | "Approved" | "Archived" | `Failed: ${string}`;
+export type Role = "Analyst" | "Reviewer" | "IC member" | "Admin";
+export type ConclusionText =
+  | "Not eligible under policy" | "Eligible only under approved deviation" | "Manual review required"
+  | "Eligible subject to conditions";
+export type Unit = "INR" | "INR_per_share" | "shares" | "ratio" | "x" | "days";
+export type DocType =
+  | "rhp" | "drhp" | "rhp_addendum" | "anchor_filing" | "price_band_ad_en" | "price_band_ad_hi" | "official_filing"
+  | "investment_policy" | "exposure_summary" | "approved_snapshot" | "rating_rationale" | "template" | "previous_note";
+
+// --- shared objects -------------------------------------------------------------------------------------------
+/** bbox: [x0, y0, x1, y1] in PDF points from the page's top-left corner. page_index is 0-based. */
+export interface Citation {
+  document_id: Uuid;
+  file_name: string;
+  doc_type: DocType;
+  page_index: number;
+  page_label: string | null;
+  section: string | null;
+  bbox: [number, number, number, number] | null;
+  page_width: number;
+  page_height: number;
+}
+
+export interface Period {
+  type: "Full year" | "Stub" | "As-on date";
+  start: IsoDate | null;
+  end: IsoDate;
+  months: number | null;
+  label: string;
+}
+
+export interface ListResponse<T> {
+  items: T[];
+  next_cursor: string | null;
+}
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: Record<string, unknown> };
+}
+
+// --- session and cases ------------------------------------------------------------------------------------------
+export interface User {
+  user_id: Uuid;
+  name: string;
+  role: Role;
+  clearance: "Public" | "Internal" | "Confidential";
+}
+export interface MeResponse {
+  user: User;
+}
+
+export interface CaseSummary {
+  case_id: Uuid;
+  issuer_name: string;
+  ipo_type: "Mainboard" | "SME";
+  issue_type: "fresh" | "ofs" | "both" | null;
+  appraisal_as_of: IsoDateTime;
+  state: CaseState;
+  updated_at: IsoDateTime;
+  conclusion: ConclusionText;
+  open_blocking: number;
+}
+
+export interface AmountTested {
+  value: DecimalString;
+  display_value: string;
+  note: string;
+  set_by: string;
+  set_at: IsoDateTime;
+}
+
+export interface ExceptionCounts {
+  open: number;
+  open_blocking: number;
+  by_severity: Record<Severity, number>;
+  by_type: Partial<Record<ExceptionType, number>>;
+}
+
+export interface Case {
+  case_id: Uuid;
+  issuer_name: string;
+  ipo_type: "Mainboard" | "SME";
+  issue_type: "fresh" | "ofs" | "both" | null;
+  appraisal_as_of: IsoDateTime;
+  state: CaseState;
+  pinned: {
+    policy_version: string;
+    rules_version: string;
+    template_version: string;
+    exposure_document_id: Uuid | null;
+    exposure_as_on: IsoDate | null;
+  };
+  key_dates: { anchor_date: IsoDate | null; bid_open: IsoDate | null; bid_close: IsoDate | null };
+  price_band: { lower: DecimalString | null; upper: DecimalString | null; display: string | null };
+  amount_tested: AmountTested | null;
+  stages: { name: string; status: "done" | "running" | "pending" | "failed"; finished_at: IsoDateTime | null }[];
+  exception_counts: ExceptionCounts;
+  conclusion: { text: ConclusionText; reasons: string[] };
+  current_version: {
+    version_number: number;
+    manifest_hash: string;
+    approval_status: string;
+    created_at: IsoDateTime;
+  } | null;
+  simulated_inputs: string[];
+  created_by: string;
+  created_at: IsoDateTime;
+  updated_at: IsoDateTime;
+}
+
+export interface CreateCaseRequest {
+  issuer_name: string;
+  ipo_type: "Mainboard" | "SME";
+  issue_type?: "fresh" | "ofs" | "both";
+  appraisal_as_of: IsoDateTime;
+}
+
+// --- documents and pages ------------------------------------------------------------------------------------------
+export interface Snapshot {
+  source_name: string;
+  url: string;
+  data_as_of: IsoDateTime;
+  retrieved_at: IsoDateTime;
+  captured_by: string;
+  stale: boolean;
+  post_decision: boolean;
+}
+
+export interface DocumentRecord {
+  document_id: Uuid;
+  file_name: string;
+  doc_type: DocType;
+  version_or_date: string | null;
+  replaces: Uuid | null;
+  scope: "Case" | "Bank";
+  source_owner: string;
+  confidentiality: "Public" | "Internal" | "Confidential";
+  checksum: string;
+  ingested_at: IsoDateTime;
+  page_count: number | null;
+  ocr_page_indexes: number[];
+  simulated: boolean;
+  snapshot: Snapshot | null;
+  duplicate?: boolean;
+}
+
+export interface Page {
+  document_id: Uuid;
+  page_index: number;
+  page_label: string | null;
+  width: number;
+  height: number;
+  section: string | null;
+  has_text_layer: boolean;
+  ocr_engine: string | null;
+  language: string;
+  rotation: number;
+}
+
+// --- fields, candidates, corrections ------------------------------------------------------------------------------
+export interface ExtractedField {
+  record_id: Uuid;
+  version: number;
+  field_name: string;
+  label: string;
+  group: string;
+  critical: boolean;
+  value: string | string[] | null;
+  value_kind: "decimal" | "text" | "date" | "list";
+  display_value: string | null;
+  unit: Unit | null;
+  unit_as_printed: string | null;
+  period: Period | null;
+  reporting_basis: ReportingBasis;
+  availability: Availability;
+  validation_status: ValidationStatus;
+  confidence: Confidence | null;
+  source: Citation | null;
+  chosen_candidate_id: Uuid | null;
+  candidate_count: number;
+  open_exception_ids: Uuid[];
+  note: string | null;
+  simulated: boolean;
+  created_at: IsoDateTime;
+  created_by: string;
+}
+
+export interface FieldsResponse {
+  case_id: Uuid;
+  basis: FinancialBasis;
+  items: ExtractedField[];
+}
+
+export interface FieldCandidate {
+  candidate_id: Uuid;
+  field_name: string;
+  reporting_basis: ReportingBasis;
+  value: string | string[] | null;
+  display_value: string | null;
+  raw_text: string;
+  unit_as_printed: string | null;
+  period: Period | null;
+  source: Citation;
+  method: ExtractionMethod;
+  model_id: string | null;
+  prompt_version: string | null;
+  source_rank: number;
+  chosen: boolean;
+  created_at: IsoDateTime;
+}
+
+export type Correction =
+  | { action: "select_candidate"; base_version: number; candidate_id: Uuid; reason: string }
+  | { action: "correct"; base_version: number; value: string | string[]; reason: string; source?: Citation | null }
+  | { action: "confirm"; base_version: number; reason: string };
+
+export interface Affected {
+  metrics: number;
+  rules: string[];
+  sections_withdrawn: Uuid[];
+  exceptions_resolved: Uuid[];
+}
+
+export interface CorrectionResponse {
+  field: ExtractedField;
+  affected: Affected;
+}
+
+// --- metrics --------------------------------------------------------------------------------------------------
+export interface CalculatedMetric {
+  record_id: Uuid;
+  version: number;
+  metric: string;
+  label: string;
+  result: DecimalString | null;
+  display_value: string | null;
+  is_nm: boolean;
+  exception_status: MetricExceptionStatus;
+  unit: Unit;
+  formula: string;
+  excel_formula: string;
+  inputs: { kind: "field" | "metric"; key: string; record_id: Uuid | null; version: number | null }[];
+  period: Period | null;
+  reporting_basis: ReportingBasis;
+  price_basis: PriceBasis;
+  calc_code_version: string;
+  note: string | null;
+  simulated: boolean;
+  created_at: IsoDateTime;
+}
+
+export interface MetricsResponse {
+  case_id: Uuid;
+  items: CalculatedMetric[];
+}
+
+// --- policy checks --------------------------------------------------------------------------------------------
+export interface ActualEntry {
+  value: DecimalString | null;
+  display_value: string | null;
+  status?: MetricExceptionStatus | null;
+  record_id: Uuid | null;
+}
+
+export interface ComplianceTest {
+  record_id: Uuid;
+  version: number;
+  rule_id: string;
+  rule_description: string;
+  policy_clause: string;
+  policy_version: string;
+  rules_version: string;
+  threshold: { operator: string; value?: DecimalString; unit?: string; display_value?: string; [k: string]: unknown };
+  /** Keys: "Lower band" / "Upper band", "value", fiscal-year labels (R3), or "ratings" (R1: string[]). */
+  actual_value: Record<string, ActualEntry | string[]>;
+  status: RuleStatus;
+  status_reason: string;
+  reviewer_note: string | null;
+  inputs_used: Record<string, unknown>[];
+  reporting_basis: ReportingBasis;
+  price_band_handling: string;
+  deviation_reference: string | null;
+  deviation_approved_by: string | null;
+  simulated: boolean;
+  evaluated_at: IsoDateTime;
+}
+
+export interface LimitRow {
+  name: string;
+  clause: string;
+  limit: DecimalString;
+  utilisation: DecimalString;
+  pending: DecimalString;
+  amount_tested: DecimalString;
+  headroom: DecimalString | null;
+  display: { limit: string; utilisation: string; pending: string; amount_tested: string; headroom: string | null };
+  status: RuleStatus;
+  status_reason: string;
+  binding: boolean;
+  snapshot_as_on: IsoDate;
+  simulated: boolean;
+}
+
+export interface Conclusion {
+  text: ConclusionText;
+  failing: string[];
+  failing_clauses: string[];
+  deviations: string[];
+  manual_review: string[];
+  conditions: string[];
+  reasons: string[];
+}
+
+export interface PolicyChecks {
+  case_id: Uuid;
+  rules_version: string;
+  policy_version: string;
+  policy_confirmed: boolean;
+  simulated: boolean;
+  simulated_label: string;
+  amount_tested: AmountTested | null;
+  rules: ComplianceTest[];
+  limits: LimitRow[];
+  conclusion: Conclusion;
+}
+
+// --- exceptions -----------------------------------------------------------------------------------------------
+export interface ExceptionRecord {
+  exception_id: Uuid;
+  version: number;
+  type: ExceptionType;
+  severity: Severity;
+  blocking: boolean;
+  status: ExceptionStatus;
+  description: string;
+  linked_records: {
+    record_type: "field" | "metric" | "rule" | "document" | "ic_note_section";
+    record_id: Uuid;
+    version: number;
+    label: string;
+  }[];
+  source: Citation | null;
+  resolution: Record<string, unknown> | null;
+  rationale: string | null;
+  resolved_by: string | null;
+  resolved_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
+
+export interface ExceptionsResponse {
+  case_id: Uuid;
+  items: ExceptionRecord[];
+  counts: ExceptionCounts;
+}
+
+export interface ResolveExceptionRequest {
+  base_version: number;
+  action: "resolve" | "accept_as_risk";
+  rationale: string;
+}
+
+// --- IC Note --------------------------------------------------------------------------------------------------
+export interface Segment {
+  text: string;
+  /** record_id of an Extracted Field (citation) or a Calculated Metric (formula); null for plain text. */
+  fact_id: Uuid | null;
+}
+
+export interface Paragraph {
+  paragraph_id: Uuid;
+  tag: "Extracted" | "Calculated" | "AI narrative";
+  segments: Segment[];
+}
+
+export interface IcNoteSection {
+  section_id: Uuid;
+  version: number;
+  order: number;
+  section_name: string;
+  reviewer_status: SectionReviewStatus;
+  paragraphs: Paragraph[];
+  verified_facts: { record_id: Uuid; version: number; key: string; display_value: string | null; source: Citation | null }[];
+  calculated_facts: { record_id: Uuid; version: number; key: string; display_value: string | null; price_basis: PriceBasis | null }[];
+  sources: Citation[];
+  locked: boolean;
+  approval: { approved_by: string; approved_at: IsoDateTime; bound_versions: { record_id: Uuid; version: number }[] } | null;
+  changes_since_approval: {
+    record_type: string;
+    record_id: Uuid;
+    label: string;
+    from_version: number;
+    to_version: number;
+    reason: string;
+  }[];
+  requires_human: boolean;
+  empty_reason: string | null;
+}
+
+export interface IcNoteResponse {
+  case_id: Uuid;
+  case_version: number;
+  template_version: string;
+  simulated: boolean;
+  simulated_label: string;
+  sections: IcNoteSection[];
+}
+
+// --- audit ----------------------------------------------------------------------------------------------------
+export interface AuditEvent {
+  seq: number;
+  event_id: Uuid;
+  timestamp: IsoDateTime;
+  actor: string;
+  actor_type: "user" | "system";
+  action: string;
+  record_type: string;
+  record_id: Uuid | null;
+  version: number | null;
+  before: unknown;
+  after: unknown;
+  reason: string | null;
+  source: Pick<Citation, "document_id" | "file_name" | "page_index" | "page_label" | "section"> | null;
+  model_id: string | null;
+  prompt_version: string | null;
+  code_version: string;
+  prev_hash: string;
+  hash: string;
+}
+
+export interface AuditEventsResponse {
+  case_id: Uuid;
+  items: AuditEvent[];
+  next_cursor: string | null;
+}
+
+export interface AuditVerifyResponse {
+  case_id: Uuid;
+  ok: boolean;
+  events_checked: number;
+  first_bad_seq: number | null;
+}
+
+// --- outputs --------------------------------------------------------------------------------------------------
+export interface Output {
+  output_id: Uuid;
+  kind: "IPO Working" | "IC Note" | "Exception Report" | "Audit Trail";
+  format: string;
+  case_version: number;
+  manifest_hash: string;
+  status: string;
+  generated_at: IsoDateTime;
+  label: string;
+  download_url: string;
+}
+
+export interface OutputsResponse {
+  case_id: Uuid;
+  items: Output[];
+}

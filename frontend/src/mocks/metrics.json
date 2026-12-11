@@ -1,0 +1,863 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+  "items": [
+    {
+      "record_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e",
+      "version": 1,
+      "metric": "revenue_growth_yoy",
+      "label": "Revenue growth (YoY)",
+      "result": "0.095497548979539408999297039",
+      "display_value": "9.55%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "Revenue(t) / Revenue(t-1) - 1",
+      "excel_formula": "=IF({prior}<=0,\"NM\",{current}/{prior}-1)",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2024-04-01",
+        "end": "2025-03-31",
+        "months": 12,
+        "label": "FY25"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "e04511c7-41c3-56c2-8248-9df29a3bcaa6",
+      "version": 1,
+      "metric": "revenue_growth_yoy",
+      "label": "Revenue growth (YoY)",
+      "result": "-0.2268951991131576703334186066",
+      "display_value": "-22.69%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "Revenue(t) / Revenue(t-1) - 1",
+      "excel_formula": "=IF({prior}<=0,\"NM\",{current}/{prior}-1)",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2025-04-01",
+        "end": "2026-03-31",
+        "months": 12,
+        "label": "FY26"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "3a3efb05-5ef2-55d7-96c8-e04a6cc92523",
+      "version": 1,
+      "metric": "revenue_cagr",
+      "label": "Revenue CAGR",
+      "result": "-0.0797096031817725104793617239",
+      "display_value": "-7.97%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "(Revenue(last) / Revenue(first))^(1/n) - 1, n = years between the two full years",
+      "excel_formula": "=IF(OR({first}<=0,{last}<=0),\"NM\",({last}/{first})^(1/{years})-1)",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2025-04-01",
+        "end": "2026-03-31",
+        "months": 12,
+        "label": "FY26"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": "FY24 to FY26",
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "587044de-2e5d-5c73-a26e-77d4af53cee4",
+      "version": 1,
+      "metric": "pat_margin",
+      "label": "PAT margin",
+      "result": "0.1600765082708803822611043254",
+      "display_value": "16.01%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "PAT / Revenue from operations",
+      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2023-04-01",
+        "end": "2024-03-31",
+        "months": 12,
+        "label": "FY24"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "942627bf-fb3c-5c04-bee0-247b0ebbc1fe",
+      "version": 1,
+      "metric": "pat_margin",
+      "label": "PAT margin",
+      "result": "0.1551057388931525539353628379",
+      "display_value": "15.51%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "PAT / Revenue from operations",
+      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "1119271d-4d33-56ce-a335-bce09caab6e4",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2024-04-01",
+        "end": "2025-03-31",
+        "months": 12,
+        "label": "FY25"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "a841ad0b-0b87-5d73-822e-184980c65882",
+      "version": 1,
+      "metric": "pat_margin",
+      "label": "PAT margin",
+      "result": "0.1403013390395093865125410867",
+      "display_value": "14.03%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "PAT / Revenue from operations",
+      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2025-04-01",
+        "end": "2026-03-31",
+        "months": 12,
+        "label": "FY26"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "355a41c4-17fd-5888-b24c-6928c8eebf06",
+      "version": 1,
+      "metric": "pat_margin",
+      "label": "PAT margin",
+      "result": "-0.4925849811153077093979115752",
+      "display_value": "-49.26%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "PAT / Revenue from operations",
+      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "09ef0d73-6231-5859-84c8-e5e6540f6d87",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "ebcb0123-c2f1-583c-a66d-bf52376ea29a",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Stub",
+        "start": "2026-04-01",
+        "end": "2026-06-30",
+        "months": 3,
+        "label": "3M ended 30-Jun-2026"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "31b6a332-4382-5da2-b0ad-7c9f01f67f87",
+      "version": 1,
+      "metric": "fresh_issue_shares",
+      "label": "Fresh issue shares",
+      "result": "0",
+      "display_value": "0",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "shares",
+      "formula": "Fresh issue amount / Price",
+      "excel_formula": "=IF({fresh_amount}=0,0,{fresh_amount}/{price})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "issue.fresh_issue_amount",
+          "record_id": "76ed80e7-4e2d-51c6-a75d-e094d70cf647",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+      "version": 1,
+      "metric": "post_issue_shares",
+      "label": "Post-issue shares",
+      "result": "57282100",
+      "display_value": "5,72,82,100",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "shares",
+      "formula": "Pre-issue shares + Fresh issue shares",
+      "excel_formula": "={pre_issue_shares}+{fresh_shares}",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "shareholding.pre_issue_shares",
+          "record_id": "483ca639-bed4-5f0a-8de8-498bb589d2f9",
+          "version": 1
+        },
+        {
+          "kind": "metric",
+          "key": "fresh_issue_shares",
+          "record_id": "31b6a332-4382-5da2-b0ad-7c9f01f67f87",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "39b332ea-cd22-56cd-ad50-491859b00cd3",
+      "version": 1,
+      "metric": "issue_size",
+      "label": "Issue size",
+      "result": "8095740590",
+      "display_value": "₹809.57 crore",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR",
+      "formula": "Fresh issue amount + OFS shares x Price",
+      "excel_formula": "={fresh_amount}+{ofs_shares}*{price}",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "issue.fresh_issue_amount",
+          "record_id": "76ed80e7-4e2d-51c6-a75d-e094d70cf647",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.ofs_shares",
+          "record_id": "3195c342-0ec9-537d-9ee8-d881367aa696",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "bad6396f-2c08-54b6-8c2b-0c3140571c0a",
+      "version": 1,
+      "metric": "issue_size",
+      "label": "Issue size",
+      "result": "8521832200",
+      "display_value": "₹852.18 crore",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR",
+      "formula": "Fresh issue amount + OFS shares x Price",
+      "excel_formula": "={fresh_amount}+{ofs_shares}*{price}",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "issue.fresh_issue_amount",
+          "record_id": "76ed80e7-4e2d-51c6-a75d-e094d70cf647",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.ofs_shares",
+          "record_id": "3195c342-0ec9-537d-9ee8-d881367aa696",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "02ae9100-409a-5d07-84fa-13e2a245ebd9",
+      "version": 1,
+      "metric": "market_cap_post_issue",
+      "label": "Market cap (post-issue)",
+      "result": "38092596500",
+      "display_value": "₹3,809.26 crore",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR",
+      "formula": "Post-issue shares x Price",
+      "excel_formula": "={post_issue_shares}*{price}",
+      "inputs": [
+        {
+          "kind": "metric",
+          "key": "post_issue_shares",
+          "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "3135b417-d068-5ef0-a23d-97294af901fc",
+      "version": 1,
+      "metric": "market_cap_post_issue",
+      "label": "Market cap (post-issue)",
+      "result": "40097470000",
+      "display_value": "₹4,009.75 crore",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR",
+      "formula": "Post-issue shares x Price",
+      "excel_formula": "={post_issue_shares}*{price}",
+      "inputs": [
+        {
+          "kind": "metric",
+          "key": "post_issue_shares",
+          "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "7ba62dd9-06ea-5496-89b1-52b3c92ee5d3",
+      "version": 1,
+      "metric": "pe",
+      "label": "P/E",
+      "result": "74.88738738738738738738738739",
+      "display_value": "74.89x",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "x",
+      "formula": "Price / Diluted EPS (latest full year)",
+      "excel_formula": "=IF({eps}<=0,\"NM\",{price}/{eps})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.diluted_eps",
+          "record_id": "4af5f4ca-62a5-56d5-958f-f9813db5b1e2",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2025-04-01",
+        "end": "2026-03-31",
+        "months": 12,
+        "label": "FY26"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "c7549969-1960-53b8-b8fa-a31729e6f775",
+      "version": 1,
+      "metric": "pe",
+      "label": "P/E",
+      "result": "78.82882882882882882882882883",
+      "display_value": "78.83x",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "x",
+      "formula": "Price / Diluted EPS (latest full year)",
+      "excel_formula": "=IF({eps}<=0,\"NM\",{price}/{eps})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.diluted_eps",
+          "record_id": "4af5f4ca-62a5-56d5-958f-f9813db5b1e2",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2025-04-01",
+        "end": "2026-03-31",
+        "months": 12,
+        "label": "FY26"
+      },
+      "reporting_basis": "Consolidated",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "419811ff-faf2-51eb-8f4a-8625acda7984",
+      "version": 1,
+      "metric": "free_float_post_issue",
+      "label": "Free float (post-issue)",
+      "result": null,
+      "display_value": null,
+      "is_nm": false,
+      "exception_status": "Unsupported (missing input)",
+      "unit": "ratio",
+      "formula": "1 - Promoter and promoter group shares / Post-issue shares",
+      "excel_formula": "=IF({post_issue_shares}<=0,\"NM\",1-{promoter_shares}/{post_issue_shares})",
+      "inputs": [
+        {
+          "kind": "metric",
+          "key": "post_issue_shares",
+          "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": "missing input shareholding.promoter_post_shares",
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "776ed2ed-f680-5fec-b8d2-89007371e537",
+      "version": 1,
+      "metric": "anchor_share_of_issue",
+      "label": "Anchor share of issue",
+      "result": "0.3154251265355823363900547115",
+      "display_value": "31.54%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "Anchor amount / Issue size",
+      "excel_formula": "=IF({issue_size}<=0,\"NM\",{anchor_amount}/{issue_size})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "anchor.total_amount",
+          "record_id": "f8ef77b2-e76e-53fd-b046-a9a1619d5ea0",
+          "version": 1
+        },
+        {
+          "kind": "metric",
+          "key": "issue_size",
+          "record_id": "39b332ea-cd22-56cd-ad50-491859b00cd3",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "0c16c2a4-6e93-5793-932a-d35e3b1aa4fc",
+      "version": 1,
+      "metric": "anchor_share_of_issue",
+      "label": "Anchor share of issue",
+      "result": "0.2996538702088032195705519759",
+      "display_value": "29.97%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "Anchor amount / Issue size",
+      "excel_formula": "=IF({issue_size}<=0,\"NM\",{anchor_amount}/{issue_size})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "anchor.total_amount",
+          "record_id": "f8ef77b2-e76e-53fd-b046-a9a1619d5ea0",
+          "version": 1
+        },
+        {
+          "kind": "metric",
+          "key": "issue_size",
+          "record_id": "bad6396f-2c08-54b6-8c2b-0c3140571c0a",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "ef802055-aca8-5e0c-8f66-e3b4b86f064b",
+      "version": 1,
+      "metric": "bank_holding_post_allotment",
+      "label": "Bank holding after allotment",
+      "result": "0.003937773052566789454743522144",
+      "display_value": "0.39%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "(Existing shares + Amount tested / Price) / Post-issue shares",
+      "excel_formula": "=IF(OR({price}<=0,{post_issue_shares}<=0),\"NM\",({existing_shares}+{amount_tested}/{price})/{post_issue_shares})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "bank.existing_holding_shares",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "case.amount_tested",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        },
+        {
+          "kind": "metric",
+          "key": "post_issue_shares",
+          "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": true,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "48f38048-972c-5c31-b147-4daabfa48a41",
+      "version": 1,
+      "metric": "bank_holding_post_allotment",
+      "label": "Bank holding after allotment",
+      "result": "0.003740884399938449982006346037",
+      "display_value": "0.37%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "(Existing shares + Amount tested / Price) / Post-issue shares",
+      "excel_formula": "=IF(OR({price}<=0,{post_issue_shares}<=0),\"NM\",({existing_shares}+{amount_tested}/{price})/{post_issue_shares})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "bank.existing_holding_shares",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "case.amount_tested",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        },
+        {
+          "kind": "metric",
+          "key": "post_issue_shares",
+          "record_id": "4bbfbef5-a8c4-5bb8-a2ce-160712b79113",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": true,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "96b26121-c739-5982-81ae-9c45d9c38973",
+      "version": 1,
+      "metric": "stop_loss_trigger_price",
+      "label": "Stop-loss trigger price",
+      "result": "631.75",
+      "display_value": "₹631.75",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR_per_share",
+      "formula": "Acquisition price x stop-loss factor (R7 threshold)",
+      "excel_formula": "={price}*{stop_loss_factor}",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "02f3b4b0-2c9c-50f0-bcde-55531344b7da",
+      "version": 1,
+      "metric": "stop_loss_trigger_price",
+      "label": "Stop-loss trigger price",
+      "result": "665.00",
+      "display_value": "₹665",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR_per_share",
+      "formula": "Acquisition price x stop-loss factor (R7 threshold)",
+      "excel_formula": "={price}*{stop_loss_factor}",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "e9fd4fc2-9c7a-56a4-b771-2fb210545179",
+      "version": 1,
+      "metric": "industry_group_exposure_after",
+      "label": "Industry or group exposure after allotment",
+      "result": "430000000",
+      "display_value": "₹43.00 crore",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "INR",
+      "formula": "Larger of (industry, group): Utilisation + Pending commitments + Amount tested",
+      "excel_formula": "=MAX({industry_utilisation}+{industry_pending}+{amount_tested},IF(ISBLANK({group_utilisation}),0,{group_utilisation}+{group_pending}+{amount_tested}))",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "bank.industry_utilisation",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "bank.industry_pending_commitments",
+          "record_id": null,
+          "version": null
+        },
+        {
+          "kind": "field",
+          "key": "case.amount_tested",
+          "record_id": null,
+          "version": null
+        }
+      ],
+      "period": null,
+      "reporting_basis": "Not applicable",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": "industry (issuer has no group exposure)",
+      "simulated": true,
+      "created_at": "2026-10-13T03:45:00Z"
+    }
+  ]
+}

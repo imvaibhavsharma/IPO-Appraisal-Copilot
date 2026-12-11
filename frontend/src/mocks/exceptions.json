@@ -1,0 +1,283 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+  "items": [
+    {
+      "exception_id": "4d4a7884-95b5-5252-996d-54b79056ea7b",
+      "version": 1,
+      "type": "Conflicting value",
+      "severity": "High",
+      "blocking": true,
+      "status": "Open",
+      "description": "Listing exchanges: the RHP says BSE and NSE; the Chittorgarh snapshot says BSE only.",
+      "linked_records": [
+        {
+          "record_type": "field",
+          "record_id": "1faed2bd-cf43-5959-8e2c-18944e6705e5",
+          "version": 2,
+          "label": "Listing exchanges"
+        }
+      ],
+      "source": {
+        "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+        "file_name": "rhp.pdf",
+        "doc_type": "rhp",
+        "page_index": 1,
+        "page_label": null,
+        "section": "Cover page",
+        "bbox": [
+          514.8,
+          335.7,
+          567.3,
+          346.7
+        ],
+        "page_width": 595.44,
+        "page_height": 841.68
+      },
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-13T05:42:00Z"
+    },
+    {
+      "exception_id": "16bfcbeb-0e6a-5d24-a6cb-1a671e45a4f5",
+      "version": 1,
+      "type": "Stale market data",
+      "severity": "Medium",
+      "blocking": false,
+      "status": "Open",
+      "description": "NSE issue information snapshot (data as of 12 Oct 2026, 18:00 IST) is more than 24 hours older than the appraisal as-of time (14 Oct 2026, 09:00 IST).",
+      "linked_records": [
+        {
+          "record_type": "document",
+          "record_id": "ad0791bd-1eeb-5da0-8c0d-d87eec372e93",
+          "version": 1,
+          "label": "nse_issue_info_2026-10-12T1805.pdf"
+        }
+      ],
+      "source": {
+        "document_id": "ad0791bd-1eeb-5da0-8c0d-d87eec372e93",
+        "file_name": "nse_issue_info_2026-10-12T1805.pdf",
+        "doc_type": "approved_snapshot",
+        "page_index": 0,
+        "page_label": null,
+        "section": "Issue information",
+        "bbox": null,
+        "page_width": 595.0,
+        "page_height": 842.0
+      },
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-12T12:51:00Z"
+    },
+    {
+      "exception_id": "5f2c2aa9-1d42-5836-919d-7a97ca907abf",
+      "version": 1,
+      "type": "Missing field",
+      "severity": "Critical",
+      "blocking": true,
+      "status": "Open",
+      "description": "Credit rating is a critical field and no rating rationale has been uploaded.",
+      "linked_records": [
+        {
+          "record_type": "field",
+          "record_id": "f1cd6e3e-8f25-5822-a851-2cc7a72eb558",
+          "version": 1,
+          "label": "Credit rating"
+        }
+      ],
+      "source": null,
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-12T05:32:00Z"
+    },
+    {
+      "exception_id": "272dff04-e589-5b78-b2ed-36d22e1a7b57",
+      "version": 1,
+      "type": "Missing field",
+      "severity": "Critical",
+      "blocking": true,
+      "status": "Open",
+      "description": "Promoter and promoter group post-issue shareholding is pending extraction (RHP printed page 115).",
+      "linked_records": [
+        {
+          "record_type": "field",
+          "record_id": "1be1feec-345c-5ee0-9ca6-263383aa20d1",
+          "version": 1,
+          "label": "Promoter and promoter group shares (post-issue)"
+        }
+      ],
+      "source": {
+        "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+        "file_name": "rhp.pdf",
+        "doc_type": "rhp",
+        "page_index": 119,
+        "page_label": "115",
+        "section": "Capital structure",
+        "bbox": null,
+        "page_width": 595.0,
+        "page_height": 842.0
+      },
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-12T05:32:00Z"
+    },
+    {
+      "exception_id": "b73b9e73-54f7-52f7-b0fa-32f5949dddfd",
+      "version": 1,
+      "type": "Unsupported calculation",
+      "severity": "High",
+      "blocking": true,
+      "status": "Open",
+      "description": "Free float (post-issue) cannot be computed: promoter shareholding is missing. R4 is Manual review.",
+      "linked_records": [
+        {
+          "record_type": "metric",
+          "record_id": "419811ff-faf2-51eb-8f4a-8625acda7984",
+          "version": 1,
+          "label": "Free float (post-issue)"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "b87adb3e-89b2-5c03-9bfd-baf7d64fcc28",
+          "version": 1,
+          "label": "R4"
+        }
+      ],
+      "source": null,
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "exception_id": "54304c9f-f1ae-50b2-a753-4dd212c95d07",
+      "version": 1,
+      "type": "Policy uncertainty",
+      "severity": "High",
+      "blocking": true,
+      "status": "Open",
+      "description": "Policy version is UNCONFIRMED: rule clauses cite the problem statement until the bank's policy extract is confirmed. The conclusion is capped at Manual review required.",
+      "linked_records": [
+        {
+          "record_type": "rule",
+          "record_id": "a878eee2-f388-546e-95cc-3ed060116434",
+          "version": 1,
+          "label": "R1"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "a79c6e30-e47d-5c27-a013-ec3d6cdccf76",
+          "version": 1,
+          "label": "R2"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "ef6513a7-8630-5242-9684-917d353a814d",
+          "version": 1,
+          "label": "R3"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "b87adb3e-89b2-5c03-9bfd-baf7d64fcc28",
+          "version": 1,
+          "label": "R4"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "8ee2daac-57ac-508d-a5a0-54a937439aae",
+          "version": 1,
+          "label": "R5"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "1222928d-45a1-536b-96da-53628aa26bea",
+          "version": 1,
+          "label": "R6"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "2c515b74-1995-5b4c-a848-dce2f0c1104d",
+          "version": 1,
+          "label": "R7"
+        }
+      ],
+      "source": null,
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "exception_id": "3cccb45a-b948-5bbc-b4d5-b7d3582cc89a",
+      "version": 2,
+      "type": "Low confidence",
+      "severity": "Medium",
+      "blocking": true,
+      "status": "Resolved",
+      "description": "Upper price band read from the Hindi advertisement by OCR with low confidence.",
+      "linked_records": [
+        {
+          "record_type": "field",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 1,
+          "label": "Price band (upper)"
+        }
+      ],
+      "source": {
+        "document_id": "1ac7da40-cc36-5f1f-8d61-aaad78ca08fe",
+        "file_name": "price_band_ad_hi.pdf",
+        "doc_type": "price_band_ad_hi",
+        "page_index": 0,
+        "page_label": null,
+        "section": "Price band advertisement (Hindi)",
+        "bbox": [
+          70.0,
+          230.0,
+          510.0,
+          256.0
+        ],
+        "page_width": 595.0,
+        "page_height": 842.0
+      },
+      "resolution": {
+        "action": "confirm",
+        "value": "700",
+        "source_document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404"
+      },
+      "rationale": "Matches the English advertisement; Devanagari digits read as 700.",
+      "resolved_by": "Demo Reviewer",
+      "resolved_at": "2026-10-13T11:10:00Z",
+      "created_at": "2026-10-12T05:33:00Z"
+    }
+  ],
+  "counts": {
+    "open": 6,
+    "open_blocking": 5,
+    "by_severity": {
+      "Critical": 2,
+      "High": 3,
+      "Medium": 1,
+      "Low": 0
+    },
+    "by_type": {
+      "Conflicting value": 1,
+      "Stale market data": 1,
+      "Missing field": 2,
+      "Unsupported calculation": 1,
+      "Policy uncertainty": 1
+    }
+  }
+}

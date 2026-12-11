@@ -1,0 +1,20 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "items": [
+    {
+      "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+      "issuer_name": "Tonbo Imaging India Limited",
+      "ipo_type": "Mainboard",
+      "issue_type": "ofs",
+      "appraisal_as_of": "2026-10-14T03:30:00Z",
+      "state": "In review",
+      "updated_at": "2026-10-13T11:10:00Z",
+      "conclusion": "Manual review required",
+      "open_blocking": 5
+    }
+  ],
+  "next_cursor": null
+}

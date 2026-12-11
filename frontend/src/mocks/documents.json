@@ -1,0 +1,159 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "items": [
+    {
+      "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+      "file_name": "rhp.pdf",
+      "doc_type": "rhp",
+      "version_or_date": "2026-10-10",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Issuer (SEBI filing)",
+      "confidentiality": "Public",
+      "checksum": "85e1fde8bb467bb48ef2ef63f771bee0992ab0f916e91a63c911a036ec6533bf",
+      "ingested_at": "2026-10-12T04:35:00Z",
+      "page_count": 554,
+      "ocr_page_indexes": [
+        3,
+        318,
+        447
+      ],
+      "simulated": false,
+      "snapshot": null
+    },
+    {
+      "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+      "file_name": "price_band_ad_en.pdf",
+      "doc_type": "price_band_ad_en",
+      "version_or_date": "2026-10-09",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Issuer (newspaper advertisement)",
+      "confidentiality": "Public",
+      "checksum": "a7576fa3e4c668fd4e232cae58198e8e4a3e880bbc6faf3ad927661d1646bcc7",
+      "ingested_at": "2026-10-12T04:37:00Z",
+      "page_count": 1,
+      "ocr_page_indexes": [],
+      "simulated": false,
+      "snapshot": null
+    },
+    {
+      "document_id": "1ac7da40-cc36-5f1f-8d61-aaad78ca08fe",
+      "file_name": "price_band_ad_hi.pdf",
+      "doc_type": "price_band_ad_hi",
+      "version_or_date": "2026-10-09",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Issuer (newspaper advertisement)",
+      "confidentiality": "Public",
+      "checksum": "ea197a64876bfadebad94b96a3638f6963dcff0b3759c46873fd64267552ad0c",
+      "ingested_at": "2026-10-12T04:38:00Z",
+      "page_count": 1,
+      "ocr_page_indexes": [
+        0
+      ],
+      "simulated": false,
+      "snapshot": null
+    },
+    {
+      "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
+      "file_name": "anchor_allocation.pdf",
+      "doc_type": "anchor_filing",
+      "version_or_date": "2026-10-14",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Stock exchange filing",
+      "confidentiality": "Public",
+      "checksum": "9fd0dc87cc7cfd75d37f716996ea79409387fd5dfeb77e3f6b234cabfa989ed6",
+      "ingested_at": "2026-10-14T14:00:00Z",
+      "page_count": 2,
+      "ocr_page_indexes": [],
+      "simulated": false,
+      "snapshot": null
+    },
+    {
+      "document_id": "ad0791bd-1eeb-5da0-8c0d-d87eec372e93",
+      "file_name": "nse_issue_info_2026-10-12T1805.pdf",
+      "doc_type": "approved_snapshot",
+      "version_or_date": "2026-10-12",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "NSE issue information page",
+      "confidentiality": "Public",
+      "checksum": "f0de245e53f3a7510a9669c51a317e7608ba86d9be44741195c364441e5e2c8c",
+      "ingested_at": "2026-10-12T12:50:00Z",
+      "page_count": 1,
+      "ocr_page_indexes": [],
+      "simulated": false,
+      "snapshot": {
+        "source_name": "NSE issue information",
+        "url": "https://www.nseindia.com/",
+        "data_as_of": "2026-10-12T12:30:00Z",
+        "retrieved_at": "2026-10-12T12:35:00Z",
+        "captured_by": "Demo Analyst",
+        "stale": true,
+        "post_decision": false
+      }
+    },
+    {
+      "document_id": "6a8da53a-f4b5-52f5-90ba-1d7c786ebbf5",
+      "file_name": "chittorgarh_2026-10-13T1100.pdf",
+      "doc_type": "approved_snapshot",
+      "version_or_date": "2026-10-13",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Chittorgarh (aggregator)",
+      "confidentiality": "Public",
+      "checksum": "71b44b2fa203c88bc2ba320afb661aec93889b953ed4a8463447c52e4617f51f",
+      "ingested_at": "2026-10-13T05:40:00Z",
+      "page_count": 1,
+      "ocr_page_indexes": [],
+      "simulated": false,
+      "snapshot": {
+        "source_name": "Chittorgarh IPO page",
+        "url": "https://www.chittorgarh.com/",
+        "data_as_of": "2026-10-13T05:15:00Z",
+        "retrieved_at": "2026-10-13T05:30:00Z",
+        "captured_by": "Demo Analyst",
+        "stale": false,
+        "post_decision": false
+      }
+    },
+    {
+      "document_id": "a6c34938-70dd-5b1d-8e4b-1d89ed94a669",
+      "file_name": "exposure_summary.csv",
+      "doc_type": "exposure_summary",
+      "version_or_date": "2026-09-30",
+      "replaces": null,
+      "scope": "Bank",
+      "source_owner": "Treasury mid-office",
+      "confidentiality": "Confidential",
+      "checksum": "639cf8be95d4c19d2ba1cbf46ca383ddd8f1dcb0b82700b03433e9d43c237fea",
+      "ingested_at": "2026-10-12T04:45:00Z",
+      "page_count": null,
+      "ocr_page_indexes": [],
+      "simulated": true,
+      "snapshot": null
+    },
+    {
+      "document_id": "1dfb7587-b220-5cf0-a923-cf97cf6b4b08",
+      "file_name": "investment_policy_extract.md",
+      "doc_type": "investment_policy",
+      "version_or_date": "SIM-0.1",
+      "replaces": null,
+      "scope": "Bank",
+      "source_owner": "Treasury policy (extract)",
+      "confidentiality": "Confidential",
+      "checksum": "5458a1bbeccf92c6b52707d20b9043de2d6af23e8f0b0ad42e93a2cd7679fd71",
+      "ingested_at": "2026-10-12T04:46:00Z",
+      "page_count": null,
+      "ocr_page_indexes": [],
+      "simulated": true,
+      "snapshot": null
+    }
+  ],
+  "next_cursor": null
+}

@@ -2,7 +2,7 @@
 
 Every stub file has a contract header (purpose, inputs, outputs, tests). To take a file: put your name in Owner, set Status to `in progress`, and open a branch named `feat/<file-name>`. Mark `done` only when its tests pass.
 
-Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`. `slice` marks files needed for the Dec 15 vertical slice.
+Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the mocks, design and actions to do) · `in progress` · `done`. `slice` marks files needed for the Dec 15 vertical slice.
 
 | # | File | Area | Purpose | Owner | Status | Slice |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -105,16 +105,16 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
 | 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
-| 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. |  | stub | ✓ |
-| 101 | `frontend/src/pages/Overview.tsx` | Frontend | Case overview: stages, exception counts, conclusion banner. |  | stub |  |
-| 102 | `frontend/src/pages/ReviewWorkspace.tsx` | Frontend | Three-pane review: record list, value detail with candidates, source page with highlight. |  | stub | ✓ |
-| 103 | `frontend/src/pages/PolicyChecks.tsx` | Frontend | R1–R7 table with status per price band and limits/headroom. |  | stub |  |
-| 104 | `frontend/src/pages/Exceptions.tsx` | Frontend | Exception report grouped by type/severity; resolve or accept with reason. |  | stub |  |
-| 105 | `frontend/src/pages/IcNotePreview.tsx` | Frontend | IC Note sections with Extracted/Calculated/AI tags and section approval. |  | stub |  |
-| 106 | `frontend/src/pages/AuditTrail.tsx` | Frontend | Audit events with hash-chain verification badge and export. |  | stub |  |
-| 107 | `frontend/src/components/PdfViewer.tsx` | Frontend | PDF.js page viewer that draws the cited bounding box. |  | stub | ✓ |
-| 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. |  | stub |  |
-| 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers |  | draft | ✓ |
+| 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. | Rashmi | done | ✓ |
+| 101 | `frontend/src/pages/Overview.tsx` | Frontend | Case overview: stages, exception counts, conclusion banner. | Rashmi | starter |  |
+| 102 | `frontend/src/pages/ReviewWorkspace.tsx` | Frontend | Three-pane review: record list, value detail with candidates, source page with highlight. | Rashmi | starter | ✓ |
+| 103 | `frontend/src/pages/PolicyChecks.tsx` | Frontend | R1–R7 table with status per price band and limits/headroom. | Rashmi | starter |  |
+| 104 | `frontend/src/pages/Exceptions.tsx` | Frontend | Exception report grouped by type/severity; resolve or accept with reason. | Rashmi | starter |  |
+| 105 | `frontend/src/pages/IcNotePreview.tsx` | Frontend | IC Note sections with Extracted/Calculated/AI tags and section approval. | Rashmi | starter |  |
+| 106 | `frontend/src/pages/AuditTrail.tsx` | Frontend | Audit events with hash-chain verification badge and export. | Rashmi | starter |  |
+| 107 | `frontend/src/components/PdfViewer.tsx` | Frontend | PDF.js page viewer that draws the cited bounding box. | Rashmi | starter | ✓ |
+| 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. | Rashmi | done |  |
+| 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | in progress | ✓ |
 | 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
 | 111 | `scripts/eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage |  | stub |  |
 | 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
@@ -130,3 +130,13 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 122 | `backend/tests/test_models.py` | Tests | Required records, exact Decimals, append-only, optimistic lock, audit chain on rows | Vaibhav | done |  |
 | 123 | `backend/tests/test_migrations.py` | Tests | Upgrade head equals the models; downgrade removes every table | Vaibhav | done |  |
 | 124 | `backend/app/pipeline/s6_calculate/engine.py` | 6 Calculate | Runs every metric per basis, price band and period; NM, Unsupported and Conflict guards; MixedBasisError | Vaibhav | done | ✓ |
+| 125 | `docs/api-contract.md` | Contract | Frontend ↔ backend API: every endpoint, request and response shape (design §5), errors, conventions | Vaibhav | done | ✓ |
+| 126 | `backend/scripts/make_frontend_mocks.py` | Contract | Generates frontend/src/mocks from the gold set and simulated data by running the real engines | Vaibhav | done |  |
+| 127 | `frontend/src/api/types.ts` | Frontend | TypeScript types, one-to-one with docs/api-contract.md | Rashmi | done | ✓ |
+| 128 | `frontend/src/api/mockServer.ts` | Frontend | In-browser mock API for VITE_USE_MOCKS=true; writes apply to an in-memory copy | Rashmi | done |  |
+| 129 | `frontend/src/api/hooks.ts` | Frontend | TanStack Query hooks and mutations over client.ts | Rashmi | done | ✓ |
+| 130 | `frontend/src/mocks/*.json` (15 files) | Frontend | Illustrative Tonbo-shaped responses per endpoint; generated by #126, do not hand-edit | Rashmi | done |  |
+| 131 | `frontend/src/App.tsx` + `main.tsx` | Frontend | App shell, navigation and routes (/cases/:caseId/<screen>) | Rashmi | starter |  |
+| 132 | `frontend/src/components/StatusBadge.tsx` + `SimulatedBadge.tsx` | Frontend | Status chips; the Simulated data label | Rashmi | done |  |
+| 133 | `frontend/src/components/ui/` | Frontend | shadcn/ui components (button, badge, card, table, tabs, textarea, dialog, separator, skeleton) | Rashmi | done |  |
+| 134 | `frontend/` config (`package.json`, `vite.config.ts`, `tsconfig*.json`, `components.json`, `src/index.css`) | Frontend | Vite, TypeScript, Tailwind v4 design tokens, shadcn setup, /api proxy | Rashmi | done |  |

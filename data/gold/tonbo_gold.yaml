@@ -1,21 +1,106 @@
-# Gold set for Tonbo Imaging India Ltd. Values below were collected from public
-# pages during the idea phase. Each must be confirmed against the RHP and given
-# its RHP page before it counts as gold (status: to_confirm -> confirmed).
+# Gold set for Tonbo Imaging India Ltd. A value counts as gold only when confirmed against its source document
+# with a citation (status: to_confirm -> confirmed). Citations: doc (document type), pdf_page_index (0-based),
+# page_label (printed footer; null on the unnumbered cover pages), section, bbox [x0, y0, x1, y1] in PDF points
+# from the page's top-left corner (PyMuPDF convention; page size 595 x 842).
+# RHP: data/raw/tonbo/rhp.pdf, dated October 10, 2026; printed page = PDF index - 4 in the body.
+# Confirmed 12 Dec 2026 against the RHP text layer. Amounts in INR (base unit); printed = as shown in the RHP.
 case: tonbo-imaging
 appraisal_as_of: "2026-10-14"
 fields:
-  issue.type:                {expected: ofs,          status: to_confirm, note: "100% offer for sale, no fresh issue"}
-  issue.ofs_shares:          {expected: "12174046",   status: to_confirm}
-  issue.face_value:          {expected: "2",          status: to_confirm, unit: INR_per_share}
-  issue.price_band_lower:    {expected: "665",        status: to_confirm, unit: INR_per_share}
-  issue.price_band_upper:    {expected: "700",        status: to_confirm, unit: INR_per_share}
-  issue.lot_size:            {expected: "21",         status: to_confirm}
-  issue.anchor_date:         {expected: "2026-10-14", status: to_confirm}
-  issue.bid_open:            {expected: "2026-10-15", status: to_confirm}
-  issue.bid_close:           {expected: "2026-10-19", status: to_confirm}
-  issue.brlms:               {expected: ["JM Financial", "IIFL Capital Services"], status: to_confirm}
-  issue.registrar:           {expected: "KFin Technologies", status: to_confirm}
-  issue.listing_exchanges:   {expected: null, status: open, note: "aggregators disagree (BSE only vs NSE+BSE); confirm from RHP"}
-  anchor.total_amount:       {expected: "2553600000", status: to_confirm, unit: INR, note: "INR 255.36 crore"}
+  issuer.legal_name:
+    expected: "Tonbo Imaging India Limited"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [217.5, 136.8, 382.0, 147.9]}
+  issuer.cin:
+    expected: "U26700KA2003PLC033043"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [325.3, 150.6, 440.4, 161.7]}
+  issue.type:
+    expected: ofs
+    status: confirmed
+    note: "Fresh issue column reads 'Not applicable'; 100% offer for sale"
+    source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [82.3, 337.0, 123.5, 348.0]}
+  issue.ofs_shares:
+    expected: "12174046"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [170.2, 325.5, 215.2, 336.5]}
+  issue.face_value:
+    expected: "2"
+    unit: INR_per_share
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [180.2, 337.0, 248.1, 348.0]}
+  issue.price_band_lower: {expected: "665", unit: INR_per_share, status: to_confirm, note: "RHP shows ₹[●]; source is the price band advertisement"}
+  issue.price_band_upper: {expected: "700", unit: INR_per_share, status: to_confirm, note: "RHP shows ₹[●]; source is the price band advertisement"}
+  issue.lot_size:         {expected: "21", status: to_confirm, note: "source is the price band advertisement"}
+  issue.anchor_date:
+    expected: "2026-10-14"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [138.7, 549.9, 237.7, 560.9]}
+  issue.bid_open:
+    expected: "2026-10-15"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [348.0, 555.7, 395.2, 566.7]}
+  issue.bid_close:
+    expected: "2026-10-19"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [519.5, 555.7, 566.7, 566.7]}
+  issue.brlms:
+    expected: ["JM Financial Limited", "IIFL Capital Services Limited"]
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [194.9, 416.9, 281.5, 428.0]}
+    extra_bboxes: [[178.1, 445.5, 298.2, 456.5]]
+  issue.registrar:
+    expected: "KFin Technologies Limited"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [64.6, 497.7, 175.6, 508.7]}
+  issue.listing_exchanges:
+    expected: ["BSE", "NSE"]
+    status: confirmed
+    note: "RHP: 'proposed to be listed on the Stock Exchanges, being BSE Limited and National Stock Exchange of India Limited'. Aggregators disagreed (BSE only vs NSE+BSE): a Conflict the resolver must raise, not hide"
+    source: {doc: rhp, pdf_page_index: 1, page_label: null, section: Cover page, bbox: [514.8, 335.7, 567.3, 346.7]}
+  shareholding.pre_issue_shares:
+    expected: "57282100"
+    status: confirmed
+    source: {doc: rhp, pdf_page_index: 110, page_label: "106", section: Capital structure, bbox: [96.0, 239.0, 277.5, 248.9]}
+  anchor.total_amount: {expected: "2553600000", unit: INR, status: to_confirm, note: "INR 255.36 crore; source is the anchor allocation filing"}
+
+# Restated consolidated statement of profit and loss (summary), RHP PDF index 93, printed page 89,
+# unit note "(in ₹ million, unless otherwise stated)" at [387.8, 93.9, 523.4, 103.8]. Columns: three months ended
+# June 30, 2026 (stub), and years ended March 31, 2026, 2025, 2024.
+financials:
+  basis: consolidated
+  source: {doc: rhp, pdf_page_index: 93, page_label: "89", section: Restated financial information}
+  financial.revenue_from_operations:
+    unit: INR
+    row_bbox: [77.4, 136.2, 170.5, 146.2]
+    status: confirmed
+    values:
+      FY24: {expected: "4281890000", printed: "4,281.89", bbox: [486.5, 136.2, 518.0, 146.2]}
+      FY25: {expected: "4690800000", printed: "4,690.80", bbox: [438.5, 136.2, 470.0, 146.2]}
+      FY26: {expected: "3626480000", printed: "3,626.48", bbox: [390.2, 136.2, 421.8, 146.2]}
+      3M Jun-2026: {expected: "360080000", printed: "360.08", bbox: [348.8, 136.2, 373.5, 146.2]}
+  financial.pat:
+    unit: INR
+    row_label: "Restated Profit for the year, net of Tax"
+    row_bbox: [77.4, 407.1, 224.2, 417.1]
+    status: confirmed
+    values:
+      FY24: {expected: "685430000", printed: "685.43", bbox: [493.3, 407.1, 518.0, 417.1]}
+      FY25: {expected: "727570000", printed: "727.57", bbox: [445.3, 407.1, 470.0, 417.1]}
+      FY26: {expected: "508800000", printed: "508.80", bbox: [397.0, 407.1, 421.8, 417.1]}
+      3M Jun-2026: {expected: "-177370000", printed: "(177.37)", bbox: [342.8, 407.1, 373.6, 417.1]}
+  financial.diluted_eps:
+    unit: INR_per_share
+    row_bbox: [77.4, 579.2, 179.4, 589.2]
+    status: confirmed
+    values:
+      FY24: {expected: "13.63", printed: "13.63", bbox: [497.7, 579.2, 518.1, 589.2]}
+      FY25: {expected: "12.70", printed: "12.70", bbox: [449.7, 579.2, 470.1, 589.2]}
+      FY26: {expected: "8.88", printed: "8.88", bbox: [406.0, 579.2, 421.8, 589.2]}
+      3M Jun-2026: {expected: "-3.20", printed: "(3.20)", bbox: [351.8, 579.2, 373.6, 589.2]}
+
 derived_checks:
-  issue_size_upper_band:     {expected: "8521832200", note: "12,174,046 x 700 = INR 852.18 crore"}
+  issue_size_upper_band:      {expected: "8521832200", note: "12,174,046 x 700 = INR 852.18 crore"}
+  issue_size_lower_band:      {expected: "8095740590", note: "12,174,046 x 665"}
+  market_cap_lower_band:      {expected: "38092596500", note: "57,282,100 x 665: R2 passes (>= INR 2,000 crore)"}
+  market_cap_upper_band:      {expected: "40097470000", note: "57,282,100 x 700"}

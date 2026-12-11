@@ -1,0 +1,451 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+  "rules_version": "0.1.0-draft",
+  "policy_version": "UNCONFIRMED",
+  "policy_confirmed": false,
+  "simulated": true,
+  "simulated_label": "Simulated data",
+  "amount_tested": {
+    "value": "150000000",
+    "display_value": "₹15.00 crore",
+    "note": "Assumption for testing headroom; not a recommendation",
+    "set_by": "Demo Analyst",
+    "set_at": "2026-10-13T04:10:00Z"
+  },
+  "rules": [
+    {
+      "record_id": "a878eee2-f388-546e-95cc-3ed060116434",
+      "version": 1,
+      "rule_id": "R1",
+      "rule_description": "Credit rating BBB- stable or better",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "rating_at_least",
+        "rating": "BBB-",
+        "outlook_in": [
+          "Stable",
+          "Positive"
+        ]
+      },
+      "actual_value": {
+        "ratings": []
+      },
+      "status": "Manual review",
+      "status_reason": "no credit rating; on missing input the rule gives Manual review",
+      "reviewer_note": null,
+      "inputs_used": [],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "none",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": false,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "a79c6e30-e47d-5c27-a013-ec3d6cdccf76",
+      "version": 1,
+      "rule_id": "R2",
+      "rule_description": "Post-issue market cap >= INR 2,000 crore",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "gte",
+        "value": "20000000000",
+        "unit": "INR",
+        "display_value": "₹2,000.00 crore"
+      },
+      "actual_value": {
+        "Lower band": {
+          "value": "38092596500",
+          "status": null,
+          "display_value": "₹3,809.26 crore",
+          "record_id": "02ae9100-409a-5d07-84fa-13e2a245ebd9"
+        },
+        "Upper band": {
+          "value": "40097470000",
+          "status": null,
+          "display_value": "₹4,009.75 crore",
+          "record_id": "3135b417-d068-5ef0-a23d-97294af901fc"
+        }
+      },
+      "status": "Pass",
+      "status_reason": "meets the threshold at both bands",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "metric",
+          "key": "market_cap_post_issue",
+          "price_basis": "Lower band",
+          "value": "38092596500"
+        },
+        {
+          "kind": "metric",
+          "key": "market_cap_post_issue",
+          "price_basis": "Upper band",
+          "value": "40097470000"
+        }
+      ],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "both",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": false,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "ef6513a7-8630-5242-9684-917d353a814d",
+      "version": 1,
+      "rule_id": "R3",
+      "rule_description": "Profitable in each of the preceding three full fiscal years",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "all_gt",
+        "value": "0",
+        "display_value": "Profit above ₹0 in each of the last 3 full years"
+      },
+      "actual_value": {
+        "FY24": {
+          "value": "685430000",
+          "display_value": "₹68.54 crore",
+          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c"
+        },
+        "FY25": {
+          "value": "727570000",
+          "display_value": "₹72.76 crore",
+          "record_id": "1119271d-4d33-56ce-a335-bce09caab6e4"
+        },
+        "FY26": {
+          "value": "508800000",
+          "display_value": "₹50.88 crore",
+          "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653"
+        }
+      },
+      "status": "Pass",
+      "status_reason": "above 0 in each of the last 3 full years; note: stub period below the threshold (3M ended 30-Jun-2026)",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "1119271d-4d33-56ce-a335-bce09caab6e4",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653",
+          "version": 1
+        }
+      ],
+      "reporting_basis": "Consolidated",
+      "price_band_handling": "none",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": false,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "b87adb3e-89b2-5c03-9bfd-baf7d64fcc28",
+      "version": 1,
+      "rule_id": "R4",
+      "rule_description": "Post-issue free float >= 10%",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "gte",
+        "value": "0.10",
+        "display_value": "10.00%"
+      },
+      "actual_value": {
+        "value": {
+          "value": null,
+          "status": "Unsupported (missing input)",
+          "display_value": null,
+          "record_id": "419811ff-faf2-51eb-8f4a-8625acda7984"
+        }
+      },
+      "status": "Manual review",
+      "status_reason": "metric.free_float_post_issue: missing input shareholding.promoter_post_shares; on missing input the rule gives Manual review",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "metric",
+          "key": "free_float_post_issue",
+          "price_basis": "None",
+          "value": null
+        }
+      ],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "both_if_fresh_issue",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": false,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "8ee2daac-57ac-508d-a5a0-54a937439aae",
+      "version": 1,
+      "rule_id": "R5",
+      "rule_description": "Bank holding after allotment below 1%",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "lt",
+        "value": "0.01",
+        "display_value": "1.00%"
+      },
+      "actual_value": {
+        "Lower band": {
+          "value": "0.003937773052566789454743522144",
+          "status": null,
+          "display_value": "0.39%",
+          "record_id": "ef802055-aca8-5e0c-8f66-e3b4b86f064b"
+        },
+        "Upper band": {
+          "value": "0.003740884399938449982006346037",
+          "status": null,
+          "display_value": "0.37%",
+          "record_id": "48f38048-972c-5c31-b147-4daabfa48a41"
+        }
+      },
+      "status": "Pass",
+      "status_reason": "meets the threshold at the lower band (worst case)",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "metric",
+          "key": "bank_holding_post_allotment",
+          "price_basis": "Lower band",
+          "value": "0.003937773052566789454743522144"
+        },
+        {
+          "kind": "metric",
+          "key": "bank_holding_post_allotment",
+          "price_basis": "Upper band",
+          "value": "0.003740884399938449982006346037"
+        }
+      ],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "both_lower_worst_case",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": true,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "1222928d-45a1-536b-96da-53628aa26bea",
+      "version": 1,
+      "rule_id": "R6",
+      "rule_description": "Industry or group allotment <= INR 50 crore",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "lte",
+        "value": "500000000",
+        "unit": "INR",
+        "display_value": "₹50.00 crore"
+      },
+      "actual_value": {
+        "value": {
+          "value": "430000000",
+          "status": null,
+          "display_value": "₹43.00 crore",
+          "record_id": "e9fd4fc2-9c7a-56a4-b771-2fb210545179"
+        }
+      },
+      "status": "Pass",
+      "status_reason": "meets the threshold",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "metric",
+          "key": "industry_group_exposure_after",
+          "price_basis": "None",
+          "value": "430000000"
+        }
+      ],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "none",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": true,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    },
+    {
+      "record_id": "2c515b74-1995-5b4c-a848-dce2f0c1104d",
+      "version": 1,
+      "rule_id": "R7",
+      "rule_description": "5% stop-loss from acquisition price",
+      "policy_clause": "Problem statement, Task 4",
+      "policy_version": "UNCONFIRMED",
+      "rules_version": "0.1.0-draft",
+      "threshold": {
+        "operator": "monitoring_condition",
+        "value": "0.95",
+        "display_value": "95% of the acquisition price"
+      },
+      "actual_value": {
+        "Lower band": {
+          "value": "631.75",
+          "status": null,
+          "display_value": "₹631.75",
+          "record_id": "96b26121-c739-5982-81ae-9c45d9c38973"
+        },
+        "Upper band": {
+          "value": "665.00",
+          "status": null,
+          "display_value": "₹665",
+          "record_id": "02f3b4b0-2c9c-50f0-bcde-55531344b7da"
+        }
+      },
+      "status": "Conditional",
+      "status_reason": "Monitoring condition after purchase: sell trigger at Lower band 631.75, Upper band 665.00; final trigger set from the acquisition price after allotment",
+      "reviewer_note": null,
+      "inputs_used": [
+        {
+          "kind": "metric",
+          "key": "stop_loss_trigger_price",
+          "price_basis": "Lower band",
+          "value": "631.75"
+        },
+        {
+          "kind": "metric",
+          "key": "stop_loss_trigger_price",
+          "price_basis": "Upper band",
+          "value": "665.00"
+        }
+      ],
+      "reporting_basis": "Not applicable",
+      "price_band_handling": "both_before_allotment",
+      "deviation_reference": null,
+      "deviation_approved_by": null,
+      "simulated": false,
+      "evaluated_at": "2026-10-13T04:11:00Z"
+    }
+  ],
+  "limits": [
+    {
+      "name": "Issuer limit",
+      "clause": "SIM-4.4",
+      "limit": "250000000",
+      "utilisation": "0",
+      "pending": "0",
+      "amount_tested": "150000000",
+      "headroom": "100000000",
+      "display": {
+        "limit": "₹25.00 crore",
+        "utilisation": "₹0",
+        "pending": "₹0",
+        "amount_tested": "₹15.00 crore",
+        "headroom": "₹10.00 crore"
+      },
+      "status": "Conditional",
+      "status_reason": "exposure data as on 2026-09-30; headroom is indicative",
+      "binding": false,
+      "snapshot_as_on": "2026-09-30",
+      "simulated": true
+    },
+    {
+      "name": "Annual limit",
+      "clause": "SIM-4.3",
+      "limit": "5000000000",
+      "utilisation": "1800000000",
+      "pending": "180000000",
+      "amount_tested": "150000000",
+      "headroom": "2870000000",
+      "display": {
+        "limit": "₹500.00 crore",
+        "utilisation": "₹180.00 crore",
+        "pending": "₹18.00 crore",
+        "amount_tested": "₹15.00 crore",
+        "headroom": "₹287.00 crore"
+      },
+      "status": "Conditional",
+      "status_reason": "exposure data as on 2026-09-30; headroom is indicative",
+      "binding": false,
+      "snapshot_as_on": "2026-09-30",
+      "simulated": true
+    },
+    {
+      "name": "Industry limit",
+      "clause": "SIM-3.6",
+      "limit": "500000000",
+      "utilisation": "180000000",
+      "pending": "100000000",
+      "amount_tested": "150000000",
+      "headroom": "70000000",
+      "display": {
+        "limit": "₹50.00 crore",
+        "utilisation": "₹18.00 crore",
+        "pending": "₹10.00 crore",
+        "amount_tested": "₹15.00 crore",
+        "headroom": "₹7.00 crore"
+      },
+      "status": "Conditional",
+      "status_reason": "exposure data as on 2026-09-30; headroom is indicative",
+      "binding": true,
+      "snapshot_as_on": "2026-09-30",
+      "simulated": true
+    },
+    {
+      "name": "Capital market exposure limit",
+      "clause": "SIM-4.2",
+      "limit": "74000000000",
+      "utilisation": "29500000000",
+      "pending": "180000000",
+      "amount_tested": "150000000",
+      "headroom": "44170000000",
+      "display": {
+        "limit": "₹7,400.00 crore",
+        "utilisation": "₹2,950.00 crore",
+        "pending": "₹18.00 crore",
+        "amount_tested": "₹15.00 crore",
+        "headroom": "₹4,417.00 crore"
+      },
+      "status": "Conditional",
+      "status_reason": "exposure data as on 2026-09-30; headroom is indicative",
+      "binding": false,
+      "snapshot_as_on": "2026-09-30",
+      "simulated": true
+    }
+  ],
+  "conclusion": {
+    "text": "Manual review required",
+    "failing": [],
+    "failing_clauses": [],
+    "deviations": [],
+    "manual_review": [
+      "R1",
+      "R4"
+    ],
+    "conditions": [
+      "R7",
+      "LIMIT: Issuer limit",
+      "LIMIT: Annual limit",
+      "LIMIT: Industry limit",
+      "LIMIT: Capital market exposure limit"
+    ],
+    "reasons": [
+      "rules at Manual review: R1, R4",
+      "policy version unconfirmed"
+    ]
+  }
+}

@@ -10,6 +10,7 @@ node_modules/
 dist/
 # Secrets and local state
 .env
+.env.local
 var/
 .claude/settings.local.json
 # Data: never commit bank files or large PDFs
@@ -17,6 +18,8 @@ data/raw/*
 !data/raw/.gitkeep
 data/private/*
 !data/private/.gitkeep
+frontend/public/local/*
+!frontend/public/local/.gitkeep
 # Generated outputs
 outputs/
 *.xlsx

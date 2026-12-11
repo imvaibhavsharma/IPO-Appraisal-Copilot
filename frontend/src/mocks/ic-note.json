@@ -1,0 +1,1249 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+  "case_version": 1,
+  "template_version": "ic-note-template-0.1",
+  "simulated": true,
+  "simulated_label": "Simulated data",
+  "sections": [
+    {
+      "section_id": "3bf083e8-76e9-5194-b063-4e15cb52b464",
+      "version": 1,
+      "order": 1,
+      "section_name": "Executive summary",
+      "reviewer_status": "In review",
+      "paragraphs": [
+        {
+          "paragraph_id": "b6b57268-be1e-58d7-9069-61fc4bee7903",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "Tonbo Imaging India Limited",
+              "fact_id": "13160e0e-847c-53b5-9f24-740d11b24768"
+            },
+            {
+              "text": " proposes an initial public offering made entirely as an offer for sale of up to ",
+              "fact_id": null
+            },
+            {
+              "text": "1,21,74,046",
+              "fact_id": "3195c342-0ec9-537d-9ee8-d881367aa696"
+            },
+            {
+              "text": " equity shares of face value ",
+              "fact_id": null
+            },
+            {
+              "text": "₹2",
+              "fact_id": "69d7ea76-7f08-5d2a-b8b9-dd5fca5994aa"
+            },
+            {
+              "text": " each, at a price band of ",
+              "fact_id": null
+            },
+            {
+              "text": "₹665",
+              "fact_id": "795461ff-817d-59be-a84a-771f07172f02"
+            },
+            {
+              "text": " to ",
+              "fact_id": null
+            },
+            {
+              "text": "₹700",
+              "fact_id": "5aa5fd62-c302-5519-bffc-30315aea4e67"
+            },
+            {
+              "text": " per share.",
+              "fact_id": null
+            }
+          ]
+        },
+        {
+          "paragraph_id": "161995d5-5c13-5fe6-a930-6b66a68f2f7c",
+          "tag": "Calculated",
+          "segments": [
+            {
+              "text": "At the upper band the offer size is ",
+              "fact_id": null
+            },
+            {
+              "text": "₹852.18 crore",
+              "fact_id": "bad6396f-2c08-54b6-8c2b-0c3140571c0a"
+            },
+            {
+              "text": " and the post-issue market capitalisation is ",
+              "fact_id": null
+            },
+            {
+              "text": "₹4,009.75 crore",
+              "fact_id": "3135b417-d068-5ef0-a23d-97294af901fc"
+            },
+            {
+              "text": " (",
+              "fact_id": null
+            },
+            {
+              "text": "₹3,809.26 crore",
+              "fact_id": "02ae9100-409a-5d07-84fa-13e2a245ebd9"
+            },
+            {
+              "text": " at the lower band).",
+              "fact_id": null
+            }
+          ]
+        },
+        {
+          "paragraph_id": "8e3360a7-5dd4-5e9c-9c8b-3742960381ab",
+          "tag": "AI narrative",
+          "segments": [
+            {
+              "text": "As an offer for sale, the proceeds go to the selling shareholders and the company receives none of them.",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "13160e0e-847c-53b5-9f24-740d11b24768",
+          "version": 1,
+          "key": "issuer.legal_name",
+          "display_value": "Tonbo Imaging India Limited",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              217.5,
+              136.8,
+              382.0,
+              147.9
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "3195c342-0ec9-537d-9ee8-d881367aa696",
+          "version": 1,
+          "key": "issue.ofs_shares",
+          "display_value": "1,21,74,046",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              170.2,
+              325.5,
+              215.2,
+              336.5
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "69d7ea76-7f08-5d2a-b8b9-dd5fca5994aa",
+          "version": 1,
+          "key": "issue.face_value",
+          "display_value": "₹2",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              180.2,
+              337.0,
+              248.1,
+              348.0
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1,
+          "key": "issue.price_band_lower",
+          "display_value": "₹665",
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              62.0,
+              214.0,
+              288.0,
+              236.0
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          }
+        },
+        {
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2,
+          "key": "issue.price_band_upper",
+          "display_value": "₹700",
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              292.0,
+              214.0,
+              520.0,
+              236.0
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          }
+        }
+      ],
+      "calculated_facts": [
+        {
+          "record_id": "bad6396f-2c08-54b6-8c2b-0c3140571c0a",
+          "version": 1,
+          "key": "issue_size",
+          "display_value": "₹852.18 crore",
+          "price_basis": "Upper band"
+        },
+        {
+          "record_id": "3135b417-d068-5ef0-a23d-97294af901fc",
+          "version": 1,
+          "key": "market_cap_post_issue",
+          "display_value": "₹4,009.75 crore",
+          "price_basis": "Upper band"
+        },
+        {
+          "record_id": "02ae9100-409a-5d07-84fa-13e2a245ebd9",
+          "version": 1,
+          "key": "market_cap_post_issue",
+          "display_value": "₹3,809.26 crore",
+          "price_basis": "Lower band"
+        }
+      ],
+      "sources": [
+        {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 0,
+          "page_label": null,
+          "section": "Cover page",
+          "bbox": [
+            217.5,
+            136.8,
+            382.0,
+            147.9
+          ],
+          "page_width": 595.44,
+          "page_height": 841.68
+        },
+        {
+          "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+          "file_name": "price_band_ad_en.pdf",
+          "doc_type": "price_band_ad_en",
+          "page_index": 0,
+          "page_label": null,
+          "section": "Price band advertisement",
+          "bbox": [
+            62.0,
+            214.0,
+            288.0,
+            236.0
+          ],
+          "page_width": 595.0,
+          "page_height": 842.0
+        }
+      ],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "d1a10d8d-6ed8-528c-8fb8-252b738cf3c6",
+      "version": 1,
+      "order": 2,
+      "section_name": "Company profile",
+      "reviewer_status": "Draft",
+      "paragraphs": [
+        {
+          "paragraph_id": "f34a17a1-e30c-5b52-81df-a45e09449ed3",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "Tonbo Imaging India Limited",
+              "fact_id": "13160e0e-847c-53b5-9f24-740d11b24768"
+            },
+            {
+              "text": " (CIN ",
+              "fact_id": null
+            },
+            {
+              "text": "U26700KA2003PLC033043",
+              "fact_id": "f4ce9e4f-e2f9-58d9-b373-8596451dfb9f"
+            },
+            {
+              "text": ").",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "13160e0e-847c-53b5-9f24-740d11b24768",
+          "version": 1,
+          "key": "issuer.legal_name",
+          "display_value": "Tonbo Imaging India Limited",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              217.5,
+              136.8,
+              382.0,
+              147.9
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "f4ce9e4f-e2f9-58d9-b373-8596451dfb9f",
+          "version": 1,
+          "key": "issuer.cin",
+          "display_value": "U26700KA2003PLC033043",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              325.3,
+              150.6,
+              440.4,
+              161.7
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        }
+      ],
+      "calculated_facts": [],
+      "sources": [
+        {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 0,
+          "page_label": null,
+          "section": "Cover page",
+          "bbox": [
+            217.5,
+            136.8,
+            382.0,
+            147.9
+          ],
+          "page_width": 595.44,
+          "page_height": 841.68
+        }
+      ],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "0b17d078-8dbe-5730-b228-939524c72071",
+      "version": 2,
+      "order": 3,
+      "section_name": "Issue details",
+      "reviewer_status": "Changes since approval",
+      "paragraphs": [
+        {
+          "paragraph_id": "e57ad959-8bca-5a39-b2fe-943e03b9dae3",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "The bid/offer opens on ",
+              "fact_id": null
+            },
+            {
+              "text": "15 Oct 2026",
+              "fact_id": "51312981-ac97-5128-8db1-25958e0d2ea9"
+            },
+            {
+              "text": " and closes on ",
+              "fact_id": null
+            },
+            {
+              "text": "19 Oct 2026",
+              "fact_id": "6676d9c4-d0d8-5200-9685-af8f630fccd8"
+            },
+            {
+              "text": "; the anchor investor bidding date is ",
+              "fact_id": null
+            },
+            {
+              "text": "14 Oct 2026",
+              "fact_id": "7f080b7f-cd91-5440-ab93-c644096fc70e"
+            },
+            {
+              "text": ". The minimum bid is ",
+              "fact_id": null
+            },
+            {
+              "text": "21",
+              "fact_id": "dee54d0a-d47d-55b4-be95-3aa3bc915c2c"
+            },
+            {
+              "text": " equity shares.",
+              "fact_id": null
+            }
+          ]
+        },
+        {
+          "paragraph_id": "e39966d0-6763-51ba-a937-b1ec3054e52b",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "The book running lead managers are ",
+              "fact_id": null
+            },
+            {
+              "text": "JM Financial Limited, IIFL Capital Services Limited",
+              "fact_id": "97f89be7-c786-5db5-85eb-e6e107a07065"
+            },
+            {
+              "text": "; the registrar is ",
+              "fact_id": null
+            },
+            {
+              "text": "KFin Technologies Limited",
+              "fact_id": "c60b8d3b-31ba-5a41-9cd7-a8f055f18aed"
+            },
+            {
+              "text": ".",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "51312981-ac97-5128-8db1-25958e0d2ea9",
+          "version": 1,
+          "key": "issue.bid_open",
+          "display_value": "15 Oct 2026",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 1,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              348.0,
+              555.7,
+              395.2,
+              566.7
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "6676d9c4-d0d8-5200-9685-af8f630fccd8",
+          "version": 1,
+          "key": "issue.bid_close",
+          "display_value": "19 Oct 2026",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 1,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              519.5,
+              555.7,
+              566.7,
+              566.7
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "7f080b7f-cd91-5440-ab93-c644096fc70e",
+          "version": 1,
+          "key": "issue.anchor_date",
+          "display_value": "14 Oct 2026",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 1,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              138.7,
+              549.9,
+              237.7,
+              560.9
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "dee54d0a-d47d-55b4-be95-3aa3bc915c2c",
+          "version": 1,
+          "key": "issue.lot_size",
+          "display_value": "21",
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              62.0,
+              252.0,
+              330.0,
+              270.0
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          }
+        },
+        {
+          "record_id": "97f89be7-c786-5db5-85eb-e6e107a07065",
+          "version": 1,
+          "key": "issue.brlms",
+          "display_value": "JM Financial Limited, IIFL Capital Services Limited",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 1,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              194.9,
+              416.9,
+              281.5,
+              428.0
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        },
+        {
+          "record_id": "c60b8d3b-31ba-5a41-9cd7-a8f055f18aed",
+          "version": 1,
+          "key": "issue.registrar",
+          "display_value": "KFin Technologies Limited",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 1,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              64.6,
+              497.7,
+              175.6,
+              508.7
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          }
+        }
+      ],
+      "calculated_facts": [],
+      "sources": [
+        {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 1,
+          "page_label": null,
+          "section": "Cover page",
+          "bbox": [
+            348.0,
+            555.7,
+            395.2,
+            566.7
+          ],
+          "page_width": 595.44,
+          "page_height": 841.68
+        },
+        {
+          "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+          "file_name": "price_band_ad_en.pdf",
+          "doc_type": "price_band_ad_en",
+          "page_index": 0,
+          "page_label": null,
+          "section": "Price band advertisement",
+          "bbox": [
+            62.0,
+            252.0,
+            330.0,
+            270.0
+          ],
+          "page_width": 595.0,
+          "page_height": 842.0
+        }
+      ],
+      "locked": false,
+      "approval": {
+        "approved_by": "Demo Reviewer",
+        "approved_at": "2026-10-13T05:00:00Z",
+        "bound_versions": [
+          {
+            "record_id": "1faed2bd-cf43-5959-8e2c-18944e6705e5",
+            "version": 1
+          }
+        ]
+      },
+      "changes_since_approval": [
+        {
+          "record_type": "field",
+          "record_id": "1faed2bd-cf43-5959-8e2c-18944e6705e5",
+          "label": "Listing exchanges",
+          "from_version": 1,
+          "to_version": 2,
+          "reason": "New Chittorgarh candidate raised a Conflict"
+        }
+      ],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "bdc34b3d-e569-5371-bb3f-67d4500eb95c",
+      "version": 1,
+      "order": 4,
+      "section_name": "Financial performance",
+      "reviewer_status": "Draft",
+      "paragraphs": [
+        {
+          "paragraph_id": "ac0cfc17-2d34-55c3-8d7c-ba36caa3f1e0",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "Restated consolidated revenue from operations was ",
+              "fact_id": null
+            },
+            {
+              "text": "₹428.19 crore",
+              "fact_id": "f4061f19-8bac-526d-bc7c-f3311efc32be"
+            },
+            {
+              "text": " in FY24, ",
+              "fact_id": null
+            },
+            {
+              "text": "₹469.08 crore",
+              "fact_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f"
+            },
+            {
+              "text": " in FY25 and ",
+              "fact_id": null
+            },
+            {
+              "text": "₹362.65 crore",
+              "fact_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37"
+            },
+            {
+              "text": " in FY26.",
+              "fact_id": null
+            }
+          ]
+        },
+        {
+          "paragraph_id": "02e918ae-945a-5fa7-b1eb-f6dffafab6af",
+          "tag": "Calculated",
+          "segments": [
+            {
+              "text": "Revenue grew ",
+              "fact_id": null
+            },
+            {
+              "text": "9.55%",
+              "fact_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e"
+            },
+            {
+              "text": " in FY25 and changed by ",
+              "fact_id": null
+            },
+            {
+              "text": "-22.69%",
+              "fact_id": "e04511c7-41c3-56c2-8248-9df29a3bcaa6"
+            },
+            {
+              "text": " in FY26; PAT margin was ",
+              "fact_id": null
+            },
+            {
+              "text": "14.03%",
+              "fact_id": "a841ad0b-0b87-5d73-822e-184980c65882"
+            },
+            {
+              "text": " in FY26.",
+              "fact_id": null
+            }
+          ]
+        },
+        {
+          "paragraph_id": "33001967-33db-5982-aea5-21abb5446108",
+          "tag": "Extracted",
+          "segments": [
+            {
+              "text": "Restated profit after tax was ",
+              "fact_id": null
+            },
+            {
+              "text": "₹68.54 crore",
+              "fact_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c"
+            },
+            {
+              "text": ", ",
+              "fact_id": null
+            },
+            {
+              "text": "₹72.76 crore",
+              "fact_id": "1119271d-4d33-56ce-a335-bce09caab6e4"
+            },
+            {
+              "text": " and ",
+              "fact_id": null
+            },
+            {
+              "text": "₹50.88 crore",
+              "fact_id": "d987d72d-e418-5bd6-9f46-8f9663c03653"
+            },
+            {
+              "text": " for FY24 to FY26; the three months ended June 30, 2026 show ",
+              "fact_id": null
+            },
+            {
+              "text": "(₹17.74 crore)",
+              "fact_id": "ebcb0123-c2f1-583c-a66d-bf52376ea29a"
+            },
+            {
+              "text": ".",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
+          "version": 1,
+          "key": "financial.revenue_from_operations",
+          "display_value": "₹428.19 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              486.5,
+              136.2,
+              518.0,
+              146.2
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
+          "version": 1,
+          "key": "financial.revenue_from_operations",
+          "display_value": "₹469.08 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              438.5,
+              136.2,
+              470.0,
+              146.2
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37",
+          "version": 1,
+          "key": "financial.revenue_from_operations",
+          "display_value": "₹362.65 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              390.2,
+              136.2,
+              421.8,
+              146.2
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
+          "version": 1,
+          "key": "financial.pat",
+          "display_value": "₹68.54 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              493.3,
+              407.1,
+              518.0,
+              417.1
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "1119271d-4d33-56ce-a335-bce09caab6e4",
+          "version": 1,
+          "key": "financial.pat",
+          "display_value": "₹72.76 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              445.3,
+              407.1,
+              470.0,
+              417.1
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653",
+          "version": 1,
+          "key": "financial.pat",
+          "display_value": "₹50.88 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              397.0,
+              407.1,
+              421.8,
+              417.1
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
+          "record_id": "ebcb0123-c2f1-583c-a66d-bf52376ea29a",
+          "version": 1,
+          "key": "financial.pat",
+          "display_value": "(₹17.74 crore)",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              342.8,
+              407.1,
+              373.6,
+              417.1
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        }
+      ],
+      "calculated_facts": [
+        {
+          "record_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e",
+          "version": 1,
+          "key": "revenue_growth_yoy",
+          "display_value": "9.55%",
+          "price_basis": null
+        },
+        {
+          "record_id": "e04511c7-41c3-56c2-8248-9df29a3bcaa6",
+          "version": 1,
+          "key": "revenue_growth_yoy",
+          "display_value": "-22.69%",
+          "price_basis": null
+        },
+        {
+          "record_id": "a841ad0b-0b87-5d73-822e-184980c65882",
+          "version": 1,
+          "key": "pat_margin",
+          "display_value": "14.03%",
+          "price_basis": null
+        }
+      ],
+      "sources": [
+        {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 93,
+          "page_label": "89",
+          "section": "Restated financial information",
+          "bbox": [
+            486.5,
+            136.2,
+            518.0,
+            146.2
+          ],
+          "page_width": 595.32,
+          "page_height": 841.92
+        }
+      ],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "87531787-050c-5058-aab6-11828a8e839b",
+      "version": 1,
+      "order": 5,
+      "section_name": "Strengths",
+      "reviewer_status": "Draft",
+      "paragraphs": [],
+      "verified_facts": [],
+      "calculated_facts": [],
+      "sources": [],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": "No verified facts yet for this section"
+    },
+    {
+      "section_id": "08712dc8-16f1-554c-9bbc-be7c710c5572",
+      "version": 1,
+      "order": 6,
+      "section_name": "Key risks",
+      "reviewer_status": "Draft",
+      "paragraphs": [],
+      "verified_facts": [],
+      "calculated_facts": [],
+      "sources": [],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": "No verified facts yet for this section"
+    },
+    {
+      "section_id": "05857d67-54eb-578a-9e0d-e9bca4ef6964",
+      "version": 1,
+      "order": 7,
+      "section_name": "Valuation and peers",
+      "reviewer_status": "Draft",
+      "paragraphs": [
+        {
+          "paragraph_id": "99e8a1f3-38ff-50ed-a5a2-e05b85da00a6",
+          "tag": "Calculated",
+          "segments": [
+            {
+              "text": "On FY26 diluted EPS of ",
+              "fact_id": null
+            },
+            {
+              "text": "₹8.88",
+              "fact_id": "4af5f4ca-62a5-56d5-958f-f9813db5b1e2"
+            },
+            {
+              "text": ", the issue is priced at ",
+              "fact_id": null
+            },
+            {
+              "text": "74.89x",
+              "fact_id": "7ba62dd9-06ea-5496-89b1-52b3c92ee5d3"
+            },
+            {
+              "text": " to ",
+              "fact_id": null
+            },
+            {
+              "text": "78.83x",
+              "fact_id": "c7549969-1960-53b8-b8fa-a31729e6f775"
+            },
+            {
+              "text": " earnings.",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "4af5f4ca-62a5-56d5-958f-f9813db5b1e2",
+          "version": 1,
+          "key": "financial.diluted_eps",
+          "display_value": "₹8.88",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              406.0,
+              579.2,
+              421.8,
+              589.2
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        }
+      ],
+      "calculated_facts": [
+        {
+          "record_id": "7ba62dd9-06ea-5496-89b1-52b3c92ee5d3",
+          "version": 1,
+          "key": "pe",
+          "display_value": "74.89x",
+          "price_basis": "Lower band"
+        },
+        {
+          "record_id": "c7549969-1960-53b8-b8fa-a31729e6f775",
+          "version": 1,
+          "key": "pe",
+          "display_value": "78.83x",
+          "price_basis": "Upper band"
+        }
+      ],
+      "sources": [
+        {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 93,
+          "page_label": "89",
+          "section": "Restated financial information",
+          "bbox": [
+            406.0,
+            579.2,
+            421.8,
+            589.2
+          ],
+          "page_width": 595.32,
+          "page_height": 841.92
+        }
+      ],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "a813b6b9-6625-53b0-808b-1cf72593a0be",
+      "version": 1,
+      "order": 8,
+      "section_name": "Anchor analysis",
+      "reviewer_status": "Draft",
+      "paragraphs": [
+        {
+          "paragraph_id": "f8df7919-71e5-5c66-8579-9e518122f5e1",
+          "tag": "Calculated",
+          "segments": [
+            {
+              "text": "Anchor investors were allocated ",
+              "fact_id": null
+            },
+            {
+              "text": "₹255.36 crore",
+              "fact_id": "f8ef77b2-e76e-53fd-b046-a9a1619d5ea0"
+            },
+            {
+              "text": ", ",
+              "fact_id": null
+            },
+            {
+              "text": "29.97%",
+              "fact_id": "0c16c2a4-6e93-5793-932a-d35e3b1aa4fc"
+            },
+            {
+              "text": " of the offer at the upper band.",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [
+        {
+          "record_id": "f8ef77b2-e76e-53fd-b046-a9a1619d5ea0",
+          "version": 1,
+          "key": "anchor.total_amount",
+          "display_value": "₹255.36 crore",
+          "source": {
+            "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
+            "file_name": "anchor_allocation.pdf",
+            "doc_type": "anchor_filing",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Anchor allocation",
+            "bbox": [
+              300.0,
+              690.0,
+              540.0,
+              708.0
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          }
+        }
+      ],
+      "calculated_facts": [
+        {
+          "record_id": "0c16c2a4-6e93-5793-932a-d35e3b1aa4fc",
+          "version": 1,
+          "key": "anchor_share_of_issue",
+          "display_value": "29.97%",
+          "price_basis": "Upper band"
+        }
+      ],
+      "sources": [
+        {
+          "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
+          "file_name": "anchor_allocation.pdf",
+          "doc_type": "anchor_filing",
+          "page_index": 0,
+          "page_label": null,
+          "section": "Anchor allocation",
+          "bbox": [
+            300.0,
+            690.0,
+            540.0,
+            708.0
+          ],
+          "page_width": 595.0,
+          "page_height": 842.0
+        }
+      ],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "2fac8fd4-825d-5ba0-bf5a-5362cad64762",
+      "version": 1,
+      "order": 9,
+      "section_name": "Policy compliance and limits",
+      "reviewer_status": "Draft",
+      "paragraphs": [
+        {
+          "paragraph_id": "db84e391-8f39-5982-a66c-aa6edc63d25c",
+          "tag": "Calculated",
+          "segments": [
+            {
+              "text": "The policy checks give: R1 Manual review; R2 Pass; R3 Pass; R4 Manual review; R5 Pass; R6 Pass; R7 Conditional. Overall: Manual review required. Limits and headroom use Simulated data.",
+              "fact_id": null
+            }
+          ]
+        }
+      ],
+      "verified_facts": [],
+      "calculated_facts": [],
+      "sources": [],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": false,
+      "empty_reason": null
+    },
+    {
+      "section_id": "82e1a109-741f-55da-8de6-2f9e72c96936",
+      "version": 1,
+      "order": 10,
+      "section_name": "Recommendation",
+      "reviewer_status": "Draft",
+      "paragraphs": [],
+      "verified_facts": [],
+      "calculated_facts": [],
+      "sources": [],
+      "locked": false,
+      "approval": null,
+      "changes_since_approval": [],
+      "requires_human": true,
+      "empty_reason": "Written and signed by a human; the system never recommends"
+    }
+  ]
+}

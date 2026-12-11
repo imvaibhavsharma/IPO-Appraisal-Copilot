@@ -58,7 +58,7 @@ backend/app/
   catalogue/    fields, calculations, policy_rules, source_hierarchy, sections, ic_note_template (YAML)
   workers/      queue + worker loop
 backend/tests/  pytest; implemented tests: health, hashing, audit_chain
-frontend/       React app (stubs until the new build on 16 Dec)
+frontend/       React app (owner Rashmi): mocks-first, built against docs/api-contract.md
 data/           raw/ and private/ (gitignored), simulated/, gold/
 docs/           design.md, build-plan.md, file-ownership.md, decisions/, references/
 ```

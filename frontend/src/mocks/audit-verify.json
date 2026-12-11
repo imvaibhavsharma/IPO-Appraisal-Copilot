@@ -1,0 +1,10 @@
+{
+  "_mock": {
+    "illustrative": true,
+    "note": "Illustrative mock. Facts from data/gold (confirmed against the Tonbo RHP); bank figures are Simulated data; IDs, users, timestamps and non-RHP citations are made up. Regenerate with backend/scripts/make_frontend_mocks.py."
+  },
+  "case_id": "403f65ed-db4b-5a28-810b-fd1c5b974c0f",
+  "ok": true,
+  "events_checked": 19,
+  "first_bad_seq": null
+}

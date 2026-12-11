@@ -255,10 +255,10 @@ SNAPSHOT = date(2026, 9, 30)
 def simulated_limits():
     """Simulated data: exposure_summary.csv and pending_commitments.csv, Tonbo in Defence and Aerospace."""
     return [
-        LimitInput("Issuer limit", "SIM-4.1", D("250000000"), D("0"), D("0")),
-        LimitInput("Annual limit", "SIM-4.2", D("5000000000"), D("1800000000"), D("180000000")),
+        LimitInput("Issuer limit", "SIM-4.4", D("250000000"), D("0"), D("0")),
+        LimitInput("Annual limit", "SIM-4.3", D("5000000000"), D("1800000000"), D("180000000")),
         LimitInput("Industry limit", "SIM-3.6", RULES["R6"].value, D("180000000"), D("100000000")),
-        LimitInput("Capital market exposure limit", "SIM-4.4", D("74000000000"), D("29500000000"), D("180000000")),
+        LimitInput("Capital market exposure limit", "SIM-4.2", D("74000000000"), D("29500000000"), D("180000000")),
     ]
 
 
@@ -284,7 +284,7 @@ def test_stale_or_future_exposure_snapshot_is_manual_review():
     assert {r.status for r in stale} == {MANUAL}
     future = evaluate_limits(simulated_limits(), D("1"), snapshot_as_on=date(2026, 10, 20), as_of=date(2026, 10, 14))
     assert {r.status for r in future} == {MANUAL}
-    gaps = evaluate_limits([LimitInput("Issuer limit", "SIM-4.1", D("1"), None)], D("1"), snapshot_as_on=SNAPSHOT,
+    gaps = evaluate_limits([LimitInput("Issuer limit", "SIM-4.4", D("1"), None)], D("1"), snapshot_as_on=SNAPSHOT,
                            as_of=date(2026, 10, 14))
     assert gaps[0].status == MANUAL and gaps[0].headroom is None
 
