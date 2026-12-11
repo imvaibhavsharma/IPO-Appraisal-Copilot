@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: copilot, POSTGRES_PASSWORD: copilot, POSTGRES_DB: copilot}
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  api:
+    build: ./backend
+    env_file: .env
+    environment: {DATABASE_URL: "postgresql+psycopg://copilot:copilot@db:5432/copilot"}
+    ports: ["8000:8000"]
+    depends_on: [db]
+    volumes: ["./backend:/app", "./var:/app/var"]
+  # worker: same image, command: python -m app.workers.worker  (enable when implemented)
+volumes:
+  pgdata:

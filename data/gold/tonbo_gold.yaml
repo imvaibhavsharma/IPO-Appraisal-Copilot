@@ -1,0 +1,21 @@
+# Gold set for Tonbo Imaging India Ltd. Values below were collected from public
+# pages during the idea phase. Each must be confirmed against the RHP and given
+# its RHP page before it counts as gold (status: to_confirm -> confirmed).
+case: tonbo-imaging
+appraisal_as_of: "2026-10-14"
+fields:
+  issue.type:                {expected: ofs,          status: to_confirm, note: "100% offer for sale, no fresh issue"}
+  issue.ofs_shares:          {expected: "12174046",   status: to_confirm}
+  issue.face_value:          {expected: "2",          status: to_confirm, unit: INR_per_share}
+  issue.price_band_lower:    {expected: "665",        status: to_confirm, unit: INR_per_share}
+  issue.price_band_upper:    {expected: "700",        status: to_confirm, unit: INR_per_share}
+  issue.lot_size:            {expected: "21",         status: to_confirm}
+  issue.anchor_date:         {expected: "2026-10-14", status: to_confirm}
+  issue.bid_open:            {expected: "2026-10-15", status: to_confirm}
+  issue.bid_close:           {expected: "2026-10-19", status: to_confirm}
+  issue.brlms:               {expected: ["JM Financial", "IIFL Capital Services"], status: to_confirm}
+  issue.registrar:           {expected: "KFin Technologies", status: to_confirm}
+  issue.listing_exchanges:   {expected: null, status: open, note: "aggregators disagree (BSE only vs NSE+BSE); confirm from RHP"}
+  anchor.total_amount:       {expected: "2553600000", status: to_confirm, unit: INR, note: "INR 255.36 crore"}
+derived_checks:
+  issue_size_upper_band:     {expected: "8521832200", note: "12,174,046 x 700 = INR 852.18 crore"}

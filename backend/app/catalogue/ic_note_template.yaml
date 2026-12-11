@@ -1,0 +1,13 @@
+# IC Note section template (design §4.9, §5.4). Swapped for the bank's
+# template when it arrives.
+sections:
+  - Executive summary
+  - Company profile
+  - Issue details
+  - Financial performance
+  - Strengths
+  - Key risks
+  - Valuation and peers
+  - Anchor analysis
+  - Policy compliance and limits
+  - Recommendation   # always left empty; mandatory human sign-off

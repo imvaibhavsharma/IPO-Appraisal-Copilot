@@ -1,0 +1,20 @@
+"""
+Domain exception classes (pipeline failures, guard violations).
+
+Inputs:   -
+Outputs:  exception classes
+Tests:    -
+Design:   docs/design.md §9.2, §15
+Status:   done (see docs/file-ownership.md)
+"""
+
+class PipelineError(Exception):
+    """A stage failed after retries; case moves to a named Failed state."""
+
+
+class MixedBasisError(ValueError):
+    """A metric received consolidated and standalone inputs together."""
+
+
+class NarrativeGuardError(ValueError):
+    """Generated text contains an unverified number or unknown placeholder."""

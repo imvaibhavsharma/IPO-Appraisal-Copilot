@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Node
+node_modules/
+dist/
+# Secrets and local state
+.env
+var/
+.claude/settings.local.json
+# Data: never commit bank files or large PDFs
+data/raw/*
+!data/raw/.gitkeep
+data/private/*
+!data/private/.gitkeep
+# Generated outputs
+outputs/
+*.xlsx
+*.docx
+!backend/templates/*.xlsx
+!backend/templates/*.docx
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

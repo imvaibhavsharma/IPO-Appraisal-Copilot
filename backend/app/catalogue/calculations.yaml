@@ -1,0 +1,16 @@
+# Calculation catalogue (design §7). Definitions are provisional until aligned
+# cell by cell with the bank's sample IPO Working.
+metrics:
+  - {key: revenue_growth_yoy, formula: "Revenue(t) / Revenue(t-1) - 1", unit: ratio, nm_when: "base <= 0"}
+  - {key: ebitda_margin, formula: "EBITDA / Revenue from operations", unit: ratio, nm_when: "revenue <= 0"}
+  - {key: pat_margin, formula: "PAT / Revenue from operations", unit: ratio}
+  - {key: roe, formula: "PAT attributable to owners / Net worth", unit: ratio, nm_when: "net worth <= 0"}
+  - {key: debt_to_equity, formula: "Total borrowings / Net worth", unit: x, nm_when: "net worth <= 0"}
+  - {key: market_cap_post_issue, formula: "Post-issue shares x Price", unit: INR, price_basis: both}
+  - {key: pe, formula: "Price / Diluted EPS (latest FY)", unit: x, price_basis: both, nm_when: "EPS <= 0"}
+  - {key: pb, formula: "Market cap / Post-issue net worth", unit: x, price_basis: both}
+  - {key: free_float_post_issue, formula: "1 - Promoter group shares / Post-issue shares", unit: ratio}
+  - {key: anchor_share_of_issue, formula: "Anchor amount / Issue size", unit: ratio}
+  - {key: bank_holding_post_allotment, formula: "(Existing shares + Amount tested / Price) / Post-issue shares", unit: ratio, price_basis: both}
+  - {key: stop_loss_trigger_price, formula: "Acquisition price x 0.95", unit: INR_per_share, price_basis: both}
+  # ... full list in design §7.1 and §7.2

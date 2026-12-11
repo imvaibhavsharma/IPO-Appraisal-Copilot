@@ -1,0 +1,63 @@
+# Policy rules R1–R7. Status: draft (thresholds from problem statement, Task 4).
+# Clause references are placeholders until the bank's policy extract arrives;
+# until then the overall result is capped at Manual review (design §8).
+# Loaded with yaml.safe_load and evaluated with a fixed operator set. Never code.
+rules_version: "0.1.0-draft"
+policy_version: "UNCONFIRMED"
+rules:
+  - id: R1
+    description: Credit rating BBB- stable or better
+    clause: "Problem statement, Task 4"
+    input: issuer.credit_rating
+    operator: rating_at_least
+    threshold: {rating: "BBB-", outlook_in: [Stable, Positive]}
+    price_band: none
+    on_missing: manual_review
+  - id: R2
+    description: Post-issue market cap >= INR 2,000 crore
+    clause: "Problem statement, Task 4"
+    input: metric.market_cap_post_issue
+    operator: gte
+    threshold: {value: "20000000000", unit: INR}
+    price_band: both          # Pass at both; Conditional if upper only; Fail at both
+    on_missing: manual_review
+  - id: R3
+    description: Profitable in each of the preceding three full fiscal years
+    clause: "Problem statement, Task 4"
+    input: financial.pat_last_3_fy
+    operator: all_gt
+    threshold: {value: "0"}
+    price_band: none
+    on_missing: manual_review
+  - id: R4
+    description: Post-issue free float >= 10%
+    clause: "Problem statement, Task 4"
+    input: metric.free_float_post_issue
+    operator: gte
+    threshold: {value: "0.10"}
+    price_band: both_if_fresh_issue
+    on_missing: manual_review
+  - id: R5
+    description: Bank holding after allotment below 1%
+    clause: "Problem statement, Task 4"
+    input: metric.bank_holding_post_allotment
+    operator: lt
+    threshold: {value: "0.01"}
+    price_band: both_lower_worst_case
+    on_missing: manual_review
+  - id: R6
+    description: Industry or group allotment <= INR 50 crore
+    clause: "Problem statement, Task 4"
+    input: metric.industry_group_exposure_after
+    operator: lte
+    threshold: {value: "500000000", unit: INR}
+    price_band: none
+    on_missing: manual_review
+  - id: R7
+    description: 5% stop-loss from acquisition price
+    clause: "Problem statement, Task 4"
+    input: metric.stop_loss_trigger_price
+    operator: monitoring_condition   # always Conditional, never Pass
+    threshold: {value: "0.95"}
+    price_band: both_before_allotment
+    on_missing: conditional

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ipo-appraisal-copilot"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7",
+  "pydantic-settings>=2.3",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "alembic>=1.13",
+  "pyyaml>=6.0",
+  "pymupdf>=1.24",
+  "pdfplumber>=0.11",
+  "openpyxl>=3.1",
+  "docxtpl>=0.18",
+  "boto3>=1.34",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+ocr = ["pytesseract>=0.3", "camelot-py>=0.11"]
+openai = ["openai>=1.40"]
+
+# Only `app` is the package. tests/, migrations/ and templates/ sit beside it.
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["catalogue/*.yaml", "llm/prompts/*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F", "UP", "B"]

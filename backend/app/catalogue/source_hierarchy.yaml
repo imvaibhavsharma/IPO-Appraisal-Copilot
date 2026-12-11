@@ -1,0 +1,16 @@
+# Source ranking from the problem statement (design §9.1). Applied per field,
+# only among sources that legitimately contain that field.
+default_order:
+  - rhp                 # latest version, then addenda
+  - official_filing     # exchange, issuer or lead-manager
+  - anchor_filing
+  - investment_policy
+  - approved_snapshot
+never_a_fact_source:
+  - previous_note       # format and logic reference only
+field_overrides:
+  anchor.*: [anchor_filing, official_filing, rhp]
+  issue.price_band: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
+  issue.lot_size: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
+compare_pairs:
+  - [price_band_ad_en, price_band_ad_hi]   # mismatch is a Conflict

@@ -1,0 +1,125 @@
+# File ownership and status
+
+Every stub file has a contract header (purpose, inputs, outputs, tests). To take a file: put your name in Owner, set Status to `in progress`, and open a branch named `feat/<file-name>`. Mark `done` only when its tests pass.
+
+Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`. `slice` marks files needed for the Dec 15 vertical slice.
+
+| # | File | Area | Purpose | Owner | Status | Slice |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | `backend/app/main.py` | API | FastAPI application entry point | Vaibhav | done |  |
+| 2 | `backend/app/config.py` | Core | Typed settings read from environment variables (.env in local dev) | Vaibhav | done |  |
+| 3 | `backend/app/api/deps.py` | API | Request dependencies: DB session, current user, role checks enforced on every request |  | stub |  |
+| 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions |  | stub | ✓ |
+| 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image |  | stub | ✓ |
+| 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value |  | stub | ✓ |
+| 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk |  | stub |  |
+| 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) |  | stub |  |
+| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports |  | stub |  |
+| 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV |  | stub |  |
+| 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory |  | stub | ✓ |
+| 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS |  | stub | ✓ |
+| 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |
+| 14 | `backend/app/core/audit_chain.py` | Core | Hash chain for append-only audit events | Vaibhav | done |  |
+| 15 | `backend/app/core/decimal_ctx.py` | Core | Fixed Decimal context and safe conversion | Vaibhav | done |  |
+| 16 | `backend/app/core/errors.py` | Core | Domain exception classes (pipeline failures, guard violations) | Vaibhav | done |  |
+| 17 | `backend/app/models/base.py` | Data model | SQLAlchemy declarative base and shared columns (id, version, created_at) |  | stub | ✓ |
+| 18 | `backend/app/models/case.py` | Data model | Case: issuer, IPO type, issue type, appraisal as-of time, state, pinned versions |  | stub | ✓ |
+| 19 | `backend/app/models/case_version.py` | Data model | Case Version: frozen manifest of record IDs + versions and its hash |  | stub | ✓ |
+| 20 | `backend/app/models/document.py` | Data model | Document: checksum identity, type, scope (case/bank), confidentiality, replaces-link |  | stub | ✓ |
+| 21 | `backend/app/models/page.py` | Data model | Page: PDF index, printed label, section, text-layer/OCR flag, word boxes reference |  | stub | ✓ |
+| 22 | `backend/app/models/field_candidate.py` | Data model | Field Candidate: one value per source/method with page and bounding box |  | stub | ✓ |
+| 23 | `backend/app/models/extracted_field.py` | Data model | Extracted Field Record (required record): resolved value, availability, validation status, basis |  | stub | ✓ |
+| 24 | `backend/app/models/calculated_metric.py` | Data model | Calculated Metric Record (required record): result or NM, formula, inputs, price basis |  | stub | ✓ |
+| 25 | `backend/app/models/compliance_test.py` | Data model | Compliance Test Record (required record): rule, clause, threshold, actual per band, status |  | stub | ✓ |
+| 26 | `backend/app/models/ic_note_section.py` | Data model | IC Note Section (required record): facts, narrative, sources, reviewer status, lock flag |  | stub | ✓ |
+| 27 | `backend/app/models/audit_event.py` | Data model | Audit Event (required record): actor, action, before/after, reason, prev hash, hash |  | stub | ✓ |
+| 28 | `backend/app/models/exception.py` | Data model | Exception: type, severity, blocking, linked records, status, resolution |  | stub | ✓ |
+| 29 | `backend/app/models/snapshot.py` | Data model | Snapshot: source, URL, data as-of, retrieved at, stale and post-decision flags |  | stub | ✓ |
+| 30 | `backend/app/models/policy_rule.py` | Data model | Policy Rule: versioned rule rows loaded from catalogue/policy_rules.yaml |  | stub | ✓ |
+| 31 | `backend/app/models/pending_commitment.py` | Data model | Pending Commitment: amounts approved for other open IPOs |  | stub | ✓ |
+| 32 | `backend/app/models/user.py` | Data model | User: role (Analyst, Reviewer, IC member, Admin) and confidentiality clearance |  | stub | ✓ |
+| 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
+| 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
+| 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
+| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction |  | stub | ✓ |
+| 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates |  | stub | ✓ |
+| 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection |  | stub |  |
+| 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation |  | stub | ✓ |
+| 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label |  | stub | ✓ |
+| 41 | `backend/app/pipeline/s2_parse/ocr.py` | 2 Parse/OCR | OCR for scanned pages: Textract (English) with Tesseract fallback; Hindi via vision model |  | stub |  |
+| 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (pdfplumber/Camelot); header paths per cell; joins multi-page tables |  | stub | ✓ |
+| 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP pages by the running section header (SEBI ICDR headings) |  | stub | ✓ |
+| 44 | `backend/app/pipeline/s3_classify/llm_fallback.py` | 3 Classify | LLM labels only pages the rules could not label |  | stub |  |
+| 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by header path |  | stub | ✓ |
+| 46 | `backend/app/pipeline/s4_extract/vision_reader.py` | 4 Extract | Method B: vision model reads the page image independently |  | stub |  |
+| 47 | `backend/app/pipeline/s4_extract/text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, risks, objects) as cited candidates |  | stub | ✓ |
+| 48 | `backend/app/pipeline/s4_extract/anchor.py` | 4 Extract | Parses the anchor allocation file into per-investor rows with category |  | stub |  |
+| 49 | `backend/app/pipeline/s5_validate/normalise.py` | 5 Validate | Parses numbers straight to Decimal; units (₹ lakh/crore/million), brackets, dashes, periods, basis |  | stub | ✓ |
+| 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance |  | stub | ✓ |
+| 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis |  | stub |  |
+| 52 | `backend/app/pipeline/s5_validate/availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable |  | stub | ✓ |
+| 53 | `backend/app/pipeline/s5_validate/confidence.py` | 5 Validate | Assigns rule-based High/Medium/Low bands |  | stub |  |
+| 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time |  | stub |  |
+| 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric |  | stub | ✓ |
+| 56 | `backend/app/pipeline/s6_calculate/graph.py` | 6 Calculate | Metric dependency graph; cycle check at start-up; downstream recompute set |  | stub |  |
+| 57 | `backend/app/pipeline/s6_calculate/financial.py` | 6 Calculate | Financial metrics: growth, CAGR, margins, ROE, ROCE, D/E, coverage, days, cash conversion |  | stub | ✓ |
+| 58 | `backend/app/pipeline/s6_calculate/issue_valuation.py` | 6 Calculate | Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV/EBITDA, P/B, free float |  | stub | ✓ |
+| 59 | `backend/app/pipeline/s6_calculate/anchor_metrics.py` | 6 Calculate | Anchor share of issue/QIB, top-5 concentration, mix by category |  | stub |  |
+| 60 | `backend/app/pipeline/s6_calculate/bank_metrics.py` | 6 Calculate | Bank holding after allotment, stop-loss trigger, headroom per limit |  | stub |  |
+| 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects |  | stub | ✓ |
+| 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review |  | stub | ✓ |
+| 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale |  | stub | ✓ |
+| 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit |  | stub | ✓ |
+| 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations |  | stub | ✓ |
+| 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built |  | stub | ✓ |
+| 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets |  | stub | ✓ |
+| 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every cell with Python |  | stub |  |
+| 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Fills the IC Note docxtpl template; tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice |  | stub | ✓ |
+| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims |  | stub |  |
+| 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |
+| 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
+| 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark |  | stub |  |
+| 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) |  | stub | ✓ |
+| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the ChatGPT API |  | stub |  |
+| 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version |  | stub |  |
+| 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ |  | stub | ✓ |
+| 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider (Claude family), temperature 0, pinned model ID |  | stub |  |
+| 79 | `backend/app/llm/providers/openai_api.py` | LLM | ChatGPT API provider, Public documents only |  | stub |  |
+| 80 | `backend/app/llm/prompts/classify_page.v1.md` | LLM | Prompt: Label an RHP page with one of the 13 sections, or 'unknown'. |  | stub |  |
+| 81 | `backend/app/llm/prompts/extract_field_group.v1.md` | LLM | Prompt: Extract one field group as strict JSON with raw text, unit as printed, period, page, box. |  | stub |  |
+| 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: Read numbers from a page image for the listed fields; never compute or infer. |  | stub |  |
+| 83 | `backend/app/llm/prompts/narrative_section.v1.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. |  | stub |  |
+| 84 | `backend/app/workers/queue.py` | Workers | Queue abstraction: inline (local dev) or SQS (visibility heartbeat, DLQ) |  | stub |  |
+| 85 | `backend/app/workers/worker.py` | Workers | Worker loop: pulls jobs, runs idempotent stage functions, moves failures to Failed states |  | stub |  |
+| 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
+| 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
+| 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields |  | draft | ✓ |
+| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations |  | draft |  |
+| 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections |  | draft |  |
+| 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
+| 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 |  | stub |  |
+| 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
+| 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 |  | stub |  |
+| 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands |  | stub |  |
+| 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 |  | stub |  |
+| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
+| 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
+| 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
+| 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. |  | stub | ✓ |
+| 101 | `frontend/src/pages/Overview.tsx` | Frontend | Case overview: stages, exception counts, conclusion banner. |  | stub |  |
+| 102 | `frontend/src/pages/ReviewWorkspace.tsx` | Frontend | Three-pane review: record list, value detail with candidates, source page with highlight. |  | stub | ✓ |
+| 103 | `frontend/src/pages/PolicyChecks.tsx` | Frontend | R1–R7 table with status per price band and limits/headroom. |  | stub |  |
+| 104 | `frontend/src/pages/Exceptions.tsx` | Frontend | Exception report grouped by type/severity; resolve or accept with reason. |  | stub |  |
+| 105 | `frontend/src/pages/IcNotePreview.tsx` | Frontend | IC Note sections with Extracted/Calculated/AI tags and section approval. |  | stub |  |
+| 106 | `frontend/src/pages/AuditTrail.tsx` | Frontend | Audit events with hash-chain verification badge and export. |  | stub |  |
+| 107 | `frontend/src/components/PdfViewer.tsx` | Frontend | PDF.js page viewer that draws the cited bounding box. |  | stub | ✓ |
+| 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. |  | stub |  |
+| 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers |  | draft | ✓ |
+| 110 | `data/simulated/ (3 files)` | Data | Create synthetic exposure, commitments and policy extract |  | stub |  |
+| 111 | `scripts/eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage |  | stub |  |
+| 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
+| 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
+| 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |
+| 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) |  | stub | ✓ |
+| 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
+| 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |

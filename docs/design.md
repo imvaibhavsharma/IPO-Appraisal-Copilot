@@ -1,0 +1,715 @@
+# AUreka UC2 – IPO Appraisal Copilot: System Design & Architecture
+
+Dec 5, 2026 · Vaibhav Sharma · exported from the team design doc (rev 63)
+
+## 1. Purpose, scope and design principles
+
+The IPO Appraisal Copilot turns a bank's IPO documents into a cited, policy-checked first draft of the IPO Working, IC Note, Exception Report and Audit Trail. Humans review and approve every output. The system never makes or executes an investment decision.
+
+**Users.** DCM analyst (maker), senior reviewer (checker), Investment Committee member, administrator (policy and templates).
+
+**In scope (MVP).** Document ingestion with OCR, cited field extraction, source validation and conflicts, deterministic calculations, configurable policy checks, Excel and Word/PDF generation, exception report, reviewer workflow, versioning and audit trail. Reference case: Tonbo Imaging India Limited.
+
+**Out of scope.** Placing bids, any order or trade execution, live scraping of unapproved sites, writing the recommendation, and any automated investment decision.
+
+### Design principles
+
+1. **LLM extracts, code computes, rules decide, human approves.** The LLM never does arithmetic, never applies a policy threshold and never writes a number into narrative text.
+2. **No fact without a source.** Every value carries its file, PDF page index, printed page label, section and bounding box. Calculated values carry the lineage of their inputs.
+3. **Never silently pick.** When sources disagree beyond tolerance, the system raises an exception and a human chooses, with a recorded reason.
+4. **Never invent.** A missing value is stored as Not available, Not applicable or Pending, never guessed. Not applicable is decided by a rule (for example, an OFS-only issue has no fresh issue), never by the LLM.
+5. **Uncertainty blocks conclusions.** Uncertain inputs, a redacted clause or an unconfirmed policy version turn a check into Manual review.
+6. **Append-only, tamper-evident history.** Source data is never overwritten. Every human and system action is an audit event, hash-chained to the one before it.
+7. **Reproducible runs.** Results are cached by file, model, prompt and code version, so a re-run returns the same output. Temperature 0 lowers variation but the cache is what guarantees it.
+8. **Generic, not Tonbo-specific.** Sections are located by standard SEBI ICDR headings, not page numbers. Templates handle Mainboard and SME IPOs, with or without a fresh issue.
+9. **Point-in-time correctness.** Each case has an appraisal as-of time. Data published after it (subscription results, listing price) is excluded from the analysis, so the note never uses information the bank could not have had.
+10. **Consistent snapshots.** Every output is generated from one frozen case version and stamped with its manifest hash. Outputs never mix values from two versions.
+11. **Fail visibly, resume safely.** A failed stage leaves the case in a named error state that can be retried. Outputs from a case with open critical exceptions are watermarked Draft and cannot be approved.
+
+## 2. Architecture
+
+> Architecture diagram: see `docs/references/architecture.pdf` (8 pipeline stages, review loop, shared services).
+
+Documents enter once, pass through eight stages that each write versioned records, and reach the reviewer as a draft. A correction re-runs only validation, calculation, policy checks and generation; outputs leave the system only after approval. Confidential bank files are processed by Bedrock alone.
+
+## 3. End-to-end flow
+
+One appraisal is a **Case** (one IPO). A case has an **appraisal as-of time** (for Tonbo, the anchor date, 14 October 2026), and it pins the policy version, rules version, template version and exposure snapshot it uses. The case moves through seven stages that match the MVP journey in the problem statement. Each stage writes records and audit events; nothing later overwrites what an earlier stage stored.
+
+1. **Ingestion.** The analyst creates a Case and uploads files straight to S3 through presigned URLs, entering document type, source owner and confidentiality. The system checks file type, size and safety, computes a SHA-256 checksum and writes a Document record.
+2. **Public inputs.** The analyst uploads approved snapshots with two timestamps: when the data was published (data as-of) and when it was captured (retrieved at). Data published after the appraisal as-of time is marked Post-decision and excluded from analysis.
+3. **Extraction.** Pages are parsed (text layer first, OCR where needed) and classified by section. Section-specific extractors write candidate values, one per source, with page and bounding box.
+4. **Analytics.** Candidates are normalised (unit, period, sign). The validation layer resolves each field from its candidates, runs accounting checks and raises exceptions. The calculation engine computes every metric.
+5. **Compliance.** The policy engine runs each rule against resolved values, the exposure snapshot and the bank's pending commitments, at both price-band ends where price matters.
+6. **Output.** The case is frozen into a new case version. The generator builds the IPO Working, IC Note, Exception Report and Audit Trail from that version only, and stamps each file with the version and manifest hash.
+7. **Review.** The reviewer resolves exceptions, corrects values with a reason and approves each IC Note section. Approvals are bound to the record versions they saw.
+
+A correction re-runs only the steps downstream of what changed: a wrong table choice re-runs extraction onward; a corrected value re-runs validation onward; a rule change re-runs policy and output. Any approval whose underlying values changed returns to Changes since approval.
+
+### Case states
+
+Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived. Each processing state can move to a named Failed state (for example Failed: OCR) that keeps all completed work and can be retried from the failed stage. An approved case is read-only; changes after approval open a new case version that needs fresh approval.
+
+## 4. Module design
+
+Ten modules, each with one job and a clear contract. Modules talk through the database and a job queue, never by passing loose text. Every job is idempotent: running it twice gives the same records, not duplicates.
+
+### 4.1 Ingestion service
+
+- Files go straight to S3 through presigned URLs, so a 30 MB RHP never passes through the API server.
+- Safety checks before processing: file size limit, type detected from content (not the extension), encrypted or corrupt PDFs rejected, macros stripped from Office files, malware scan.
+- Metadata captured per file: document ID (UUID), file name, document type (RHP, DRHP, addendum, anchor letter, policy, exposure summary, snapshot, template, rating rationale), version or date, source owner, confidentiality (Public, Internal, Confidential), SHA-256 checksum, ingestion timestamp, uploaded by.
+- Identity is the checksum, never the file name. The same checksum in a case is linked, not reprocessed.
+- A new version of a document is declared by the analyst (same case and document type, "replaces" link), never inferred from a matching file name. The old version stays and a version diff is produced.
+- Bank-level documents (policy extract, exposure summary) are stored once at bank level and referenced by cases, not uploaded per case.
+- Policy version and effective date are read from the policy header and must be confirmed by a human before any rule runs.
+
+### 4.2 Parsing and OCR
+
+- Pages are processed one at a time in a streaming loop, so memory use stays flat on a 554-page RHP.
+- Per page: try the PDF text layer (PyMuPDF), keeping word coordinates. Page rotation is normalised so landscape tables highlight correctly.
+- Each page stores both its PDF page index and its printed page label (RHPs number pages differently from the PDF). Citations show the printed label.
+- No usable text layer, or a scanned page: OCR with word-level boxes. English pages through Amazon Textract, with Tesseract as fallback if Textract is unavailable. Hindi pages (the Jansatta ad) through a Bedrock vision model, extracting only numbers and key fields. Hindi OCR quality is tested on Day 1.
+- Tables: pdfplumber or Camelot for ruled tables; Textract tables for scanned ones. Each cell keeps its row and column header text and its box. Tables that continue on the next page are joined by matching column headers.
+- Page images are rendered on demand at a fixed resolution and cached, not all at once.
+
+### 4.3 Page classifier
+
+- Labels each RHP page with its section, first by rules on the running section header that RHPs print on every page, then by an LLM only for pages the rules cannot label.
+- Sections: Offer document summary, Risk factors, Capital structure, Objects of the offer, Basis for offer price, Industry overview, Our business, Management, Promoters and promoter group, Restated financial information, Other financial information, Outstanding litigation, Offer structure.
+- Extractors receive only the tables and pages they need, split into chunks that fit the model's context. A 60-page financial section is sent table by table, never whole.
+
+### 4.4 Field extractors
+
+- One extractor per field group (Section 6), returning strict JSON validated against a schema: value, raw text, unit as printed, period label, page, bounding box, and the table header path. Invalid JSON is retried once with the validation error, then raised as an exception; it is never patched by guesswork.
+- Two independent methods for numeric table fields: (a) table parser on the text layer plus header mapping, (b) a vision model reading the page image. Because they read different representations, a shared misread is unlikely.
+- A value is auto-accepted only when both methods agree after normalisation and it passes every accounting check that covers it. Fields no check covers need method agreement plus a valid unit and period.
+- LLM calls have timeouts, retries with backoff for throttling, and a circuit breaker; a provider outage pauses the case in a resumable state.
+- Results are cached by checksum, page range, model ID, prompt version and extractor code version.
+- The sample IC Note and previous notes are never passed to extractors.
+
+### 4.5 Normalisation
+
+- Each value has a dimension with its own base unit: currency in ₹, counts in shares, ratios as decimals, per-share values in ₹ per share, dates as ISO dates. The original value and unit are kept.
+- Currency units come from the table's unit note (₹ million, ₹ lakh, ₹ crore); a table without a unit note is a Low confidence exception, never assumed.
+- Numbers: parsed from strings straight into `Decimal` (never through float). Indian and Western grouping, brackets as negatives, en dash as nil, footnote markers stripped and kept as notes, OCR fixes for the rupee symbol. Foreign-currency figures keep their currency and are not converted without a dated rate.
+- Periods are structured: type (full year, stub, as-on date), start date, end date and months. FY26 means April 2025 to March 2026. Stub periods are never mixed with full years in growth figures.
+- Dates: one parser with day-first rules. Timestamps are stored in UTC and shown in IST.
+
+**Reporting basis: consolidated by default, standalone on a toggle.** Every financial value carries a basis, Consolidated or Standalone. Extractors read both restated statements when the RHP gives both. Consolidated is the default view because it covers the whole group; if the issuer has no subsidiaries, only standalone exists and it becomes the default, labelled as such. A toggle in the review workspace switches every financial value, metric, accounting check and table between the two bases. The calculation engine refuses inputs from different bases in one metric, so the two are never mixed.
+
+### 4.6 Validation and field resolver
+
+- Collects every candidate value for a field across sources and resolves it using the per-field source hierarchy (Section 9).
+- Candidates within rounding tolerance: resolved automatically to the highest-ranked source and logged. Beyond tolerance: Conflict exception; the field stays unresolved and dependents are marked Unsupported until a reviewer picks a value.
+- Runs accounting checks (Section 7.3). A failed check lowers confidence on the fields involved and raises an exception.
+- Marks missing mandatory fields as critical or non-critical, and applies rule-based Not applicable (for example, fresh issue fields on an OFS-only issue).
+- Flags market snapshots that are stale or published after the appraisal as-of time.
+
+### 4.7 Calculation engine
+
+- Pure Python functions using `Decimal` with a fixed precision context, one per metric, registered with formula text, the matching Excel formula, inputs, unit and period rule.
+- Works on unrounded base values. Rounding happens only for display, using the bank's rounding convention.
+- Guards: division by zero, negative denominators (result shown as NM), non-comparable periods, missing or conflicting inputs (result marked Unsupported).
+- Metrics form a dependency graph that is checked for cycles at start-up. A corrected field re-computes only what depends on it.
+- Price-dependent metrics are computed at both the lower and upper band.
+
+### 4.8 Policy engine
+
+- Rules live in a versioned YAML file, loaded with a safe loader and evaluated with a fixed set of operators. Rules can never run code.
+- Each rule: ID, clause reference, description, inputs, operator, threshold, price-band handling, and status logic for missing or uncertain inputs.
+- Status per rule: Pass, Fail, Conditional or Manual review. A rule with an uncertain input returns Manual review, never Fail or Pass.
+- Limits module: issuer, annual, industry or group, and capital market exposure limits. Headroom subtracts both the exposure snapshot and the **pending commitments ledger** (amounts already approved for other open IPOs), so two IPOs in the same week cannot each use the same headroom.
+- Policy deviations: a human with the right authority can record an approved deviation from a failed rule, with reference and reason. The rule stays Fail; the deviation is shown beside it.
+- Rule edits need maker-checker approval and create a new rules version. A case keeps the rules version it ran with until a reviewer re-runs it.
+
+### 4.9 Output generator
+
+- Reads one frozen case version only, so a background job can never mix old and new values into one output.
+- IPO Working (Excel, openpyxl): an Inputs sheet with values and source columns, calculation sheets with live Excel formulas referencing input cells (guarded with IFERROR to show NM), and sheets for Policy tests, Anchor analysis, Exceptions and Sources. Financial sheets come in a consolidated and a standalone version. A dedicated LibreOffice worker recalculates the file in an isolated profile with a timeout, and every formula result must match the Python engine at display precision before export. Sheets are protected; the system, not the spreadsheet, is the source of truth.
+- IC Note (Word through a docxtpl template, PDF through LibreOffice): sections come from a configurable template. Each paragraph is tagged Extracted, Calculated or AI narrative. Citations show the printed page label. Financial sections use the default basis, with a standalone summary table in an appendix.
+- Narrative guard: the LLM writes text with placeholders bound to verified field and metric IDs; code fills the numbers. Unknown placeholder IDs are rejected. A post-check compares every number in the final text, including number words and formatting variants (34.2%, 0.342, ₹34.2 crore), against verified data; dates and section numbers are allow-listed. Factual claims without a placeholder or citation (for example "market leader") are flagged for review.
+- Reviewer-edited narrative is locked. Regeneration refreshes the numbers inside locked text and proposes other changes as a diff, never overwriting human edits.
+- Recommendation section is left empty with a mandatory reviewer sign-off.
+- Every file is stamped with case ID, case version, manifest hash, template version and generation time. Files from a case with open critical exceptions are watermarked Draft.
+- Numbers display in Indian format (lakh and crore grouping) unless the template says otherwise.
+
+### 4.10 Review workspace
+
+- Three-pane view: the record list, the value detail with all candidates and history, and the source page with the cited box highlighted. A basis toggle switches every financial view between consolidated and standalone.
+- Actions: comment, correct a value (reason required), resolve a conflict (pick candidate, reason), accept an exception as known risk (reason required), approve or reject an IC Note section, regenerate outputs.
+- Original candidates are never changed; a correction creates a new version of the resolved field.
+- Optimistic locking with a version number prevents two reviewers overwriting each other.
+- A section approval stores the versions of the records it used. If any of them changes, the approval is withdrawn and the section shows what changed.
+
+## 5. Data model
+
+The five record types the problem statement requires are stored with exactly its field names, plus system fields. Supporting records hold candidates, documents, snapshots, exceptions, rules, commitments and versions. All records are versioned and append-only (PostgreSQL).
+
+One field can have values from several sources. Each source's value is a **Field Candidate**; the **Extracted Field Record** holds the resolved value and points to the candidate it came from. This is what lets the system show a conflict instead of hiding it.
+
+### 5.1 Extracted Field Record (required)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| field name | text | Key from the field catalogue, e.g. `revenue_from_operations` |
+| value | Decimal, text or date | Resolved value in the dimension's base unit |
+| unit | text | Base unit, plus original unit as printed |
+| period | structured | Type (full year, stub, as-on), start, end, months, label such as FY26 |
+| source file | Document ID | Document of the chosen candidate |
+| page/section | structured | PDF page index, printed page label, section, bounding box |
+| confidence | High, Medium, Low | Rule-based bands (Section 9.3), not an uncalibrated score |
+| validation status | enum | Extracted, Auto-validated, Conflict, Reviewer-confirmed, Overridden, Reviewer-entered |
+| system fields |  | reporting basis (Consolidated, Standalone, Not applicable), availability (Available, Not available critical, Not available non-critical, Not applicable, Pending), chosen candidate ID, version, created at |
+
+Availability and validation are two separate fields, because "missing" and "conflicting" are different questions.
+
+### 5.2 Calculated Metric Record (required)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| metric | text | Key from the calculation catalogue |
+| result | Decimal or NM | Unrounded; NM when not meaningful |
+| formula | text | Human-readable formula and the Excel formula |
+| inputs | list | Field or metric IDs with their versions |
+| period | structured | Must be comparable across inputs |
+| unit | text | ₹, shares, %, x, days |
+| exception status | enum | None, Division by zero, Negative denominator, Non-comparable period, Unsupported (missing input), Conflict in input |
+| system fields |  | reporting basis, price basis (lower band, upper band, none), calculation code version, version |
+
+### 5.3 Compliance Test Record (required)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| rule | text | Rule ID and description |
+| policy clause | text | Exact clause reference and policy version |
+| threshold | structured | Operator, value, unit, e.g. ≥ 20,000,000,000 ₹ |
+| actual value | structured | Value per price basis, each linked to its metric |
+| status | enum | Pass, Fail, Conditional, Manual review |
+| reviewer note | text | Required when a reviewer overrides a status or records a deviation |
+| system fields |  | status reason, inputs used, reporting basis used, rules version, deviation reference |
+
+### 5.4 IC Note Section (required)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| section name | text | From the template, e.g. Executive summary |
+| verified facts | list | Extracted Field IDs with versions |
+| calculated facts | list | Calculated Metric IDs with versions |
+| narrative | text | Generated text with placeholders resolved; locked once a reviewer edits it |
+| sources | list | Document and printed page for every fact |
+| reviewer status | enum | Draft, In review, Approved, Changes requested, Changes since approval |
+
+### 5.5 Audit Event (required)
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| user/system action | text | Actor (user ID or system component) and action type |
+| timestamp | datetime | Stored in UTC, shown in IST |
+| before/after value | json | Old and new value of the record |
+| reason | text | Mandatory for human corrections, overrides and deviations |
+| version | int | Record version after the action |
+| system fields |  | record type and ID, source file, page/section, model ID, prompt version, code version, previous event hash, event hash |
+
+Each event stores the hash of the previous event, so any edit or deletion in the log breaks the chain and is detected. The audit log export uses the columns the problem statement lists: source file, page/section, original value, revised value, reviewer, rationale, timestamp, version.
+
+### 5.6 Supporting records
+
+| Record | Fields |
+| --- | --- |
+| Case | ID, issuer, IPO type (Mainboard, SME), issue type (fresh, OFS, both), appraisal as-of time, state, pinned policy, rules, template and exposure versions, key dates, created by |
+| Case Version | case ID, version number, manifest (every record ID and version used), manifest hash, created at, approval status |
+| Field Candidate | field name, reporting basis, value, raw text, unit as printed, period, document ID, page index and label, bounding box, method (parser, vision, OCR), model and prompt version |
+| Document | document ID, file name, type, version or date, replaces (previous document ID), scope (case or bank), source owner, confidentiality, checksum, ingestion timestamp, storage path, page count, OCR flag |
+| Snapshot | document ID, source name, URL, data as-of time, retrieved at, captured by, stale flag, post-decision flag |
+| Exception | ID, type (Section 9.2), severity, blocking flag, linked records, description, status (Open, Resolved, Accepted as risk), resolution, rationale, resolved by, timestamp |
+| Policy Rule | rule ID, clause reference, policy version, inputs, operator, threshold, price-band handling, missing-input behaviour, active flag, approved by |
+| Pending Commitment | case ID, issuer, group, industry, amount, status (approved, bid placed, allotted, released), as-of time |
+| User | ID, name, role (Analyst, Reviewer, IC member, Admin), confidentiality clearance |
+
+## 6. Field catalogue (draft)
+
+This draft list covers the seven field groups the problem statement names. It is replaced by the official mandatory field list once the Detailed Data Document arrives. Critical means a missing value blocks a policy check or a core IC Note section. Financial fields are captured on both consolidated and standalone bases where the RHP gives both.
+
+| Group | Field | Primary source | Critical |
+| --- | --- | --- | --- |
+| Issuer | Legal name, CIN, incorporation date, registered office | RHP: General information | Yes |
+| Issuer | Industry and sector (mapped to the bank's classification) | RHP: Our business, Industry overview | Yes |
+| Issuer | Promoters, promoter group, group companies | RHP: Promoters and promoter group | Yes |
+| Issuer | Credit rating, agency, outlook, rating date, status (including withdrawn or issuer not cooperating) | Rating rationale | Yes |
+| Issue | Issue type (fresh, OFS, both), fresh issue amount, OFS shares and sellers | RHP: Offer document summary | Yes |
+| Issue | Price band, lot size, face value | Price band ad, exchange page | Yes |
+| Issue | Bid open, close, anchor date, allotment, listing dates | RHP, exchange page | Yes |
+| Issue | Category reservation (QIB, NII, retail, anchor, employee) | RHP: Offer structure | Yes |
+| Issue | Book running lead managers, registrar, listing exchanges | RHP | No |
+| Shareholding | Pre-issue shares, post-issue shares, promoter and promoter group holding pre and post, locked-in shares | RHP: Capital structure | Yes |
+| Financial | Revenue from operations, other income, total income | RHP: Restated consolidated and standalone statements | Yes |
+| Financial | EBITDA, depreciation, finance cost, PBT, exceptional items, tax, PAT | RHP: Restated consolidated and standalone statements | Yes |
+| Financial | Total assets, net worth, total borrowings, cash and equivalents | RHP: Restated balance sheet | Yes |
+| Financial | Trade receivables, inventories, trade payables | RHP: Restated balance sheet | No |
+| Financial | Cash flow from operations, capex | RHP: Restated cash flow | No |
+| Financial | Basic and diluted EPS, weighted average shares, NAV per share | RHP: Other financial information | Yes |
+| Financial | Company-reported KPIs | RHP: Basis for offer price | No |
+| Valuation | Listed peers and their P/E, EV/EBITDA, P/B as stated | RHP: Basis for offer price | Yes |
+| Market | Subscription by category and day | Exchange snapshot | No |
+| Market | Market prices for peers, if used (data as-of on or before the appraisal as-of time) | Approved snapshot | No |
+| Risk | Top risk factors with severity | RHP: Risk factors | Yes |
+| Risk | Outstanding litigation and amounts, contingent liabilities | RHP: Outstanding litigation, financials | Yes |
+| Risk | Related party transactions, promoter pledges, auditor qualifications | RHP | No |
+| Risk | Customer and supplier concentration | RHP: Our business, Risk factors | No |
+| Objects | Uses of fresh issue proceeds with amounts; OFS proceeds to sellers | RHP: Objects of the offer | Yes |
+| Anchor | Anchor investors, shares, amount, price, scheme, category (MF, insurer, FPI, others) | Anchor allocation file | Yes |
+| Anchor | Lock-in schedule (50% for 30 days, 50% for 90 days) | Anchor file, RHP | No |
+| Bank internal | Existing holding in issuer, existing exposure by issuer, group and industry, annual utilisation, bank net worth and capital market exposure limit, pending commitments | Exposure summary (as on date) | Yes |
+
+For Tonbo, the issue is entirely an offer for sale with no fresh issue, so fresh issue fields are stored as Not applicable and proceeds go to selling shareholders.
+
+## 7. Calculation catalogue
+
+Every metric below is a registered function with its formula written out. Definitions are provisional and will be aligned cell by cell with the bank's sample IPO Working, because numerical accuracy is judged against the bank's definitions. All financial metrics use the latest full fiscal years unless stated; stub periods are reported separately. Each metric is computed separately for each reporting basis.
+
+### 7.1 Financial metrics
+
+| Metric | Formula | Edge cases |
+| --- | --- | --- |
+| Revenue growth (YoY) | Revenue(t) ÷ Revenue(t−1) − 1 | Full years only; negative or zero base gives NM |
+| Revenue CAGR | (Revenue(last) ÷ Revenue(first))^(1 ÷ n) − 1, where n = number of years between the two periods | Needs positive values at both ends, else NM |
+| EBITDA | As defined in the bank's sample (with or without other income) | RHP-reported EBITDA kept as a separate field and compared |
+| EBITDA margin | EBITDA ÷ Revenue from operations | Negative revenue gives NM |
+| PAT margin | PAT ÷ Revenue from operations (or Total income, per sample) |  |
+| ROE | PAT attributable to owners ÷ Net worth (closing or average, per sample) | Negative net worth gives NM |
+| ROCE | EBIT ÷ (Net worth + Borrowings, less cash if the sample does so) | Negative capital employed gives NM |
+| Debt to equity | Total borrowings ÷ Net worth | Negative net worth gives NM |
+| Interest coverage | EBIT ÷ Finance cost | Zero finance cost: shown as "No finance cost", not infinity |
+| Receivable, inventory, payable days | Closing balance ÷ Revenue (or COGS) × days in period | Stub period uses its own day count |
+| Cash conversion | CFO ÷ EBITDA | Negative EBITDA gives NM |
+| Other income share | Other income ÷ PBT | Negative PBT gives NM; flags one-off income |
+
+### 7.2 Issue, valuation and allocation metrics
+
+| Metric | Formula | Edge cases |
+| --- | --- | --- |
+| Fresh issue shares | Fresh issue amount ÷ Price | Zero for an OFS-only issue (Tonbo) |
+| Post-issue shares | Pre-issue shares + Fresh issue shares | Price-dependent only when there is a fresh issue |
+| Market cap (post-issue) | Post-issue shares × Price | At lower and upper band |
+| Post-issue net worth | Pre-issue net worth + fresh issue proceeds net of issue expenses | Equals pre-issue net worth for an OFS-only issue |
+| P/E | Price ÷ Diluted EPS of the latest full year | Negative EPS gives NM |
+| EV/EBITDA | (Market cap + Borrowings − Cash and equivalents, plus fresh proceeds as cash where applicable) ÷ EBITDA | Negative EBITDA gives NM |
+| P/B | Market cap ÷ Post-issue net worth | Negative net worth gives NM |
+| Premium to peer median | Issuer multiple ÷ Median peer multiple − 1 | Peers with NM are excluded and listed; peer prices must be dated on or before the appraisal as-of time |
+| Free float (post-issue) | 1 − (Promoter and promoter group shares ÷ Post-issue shares) | Exclusions follow the policy clause definition |
+| Anchor share of issue | Anchor amount ÷ Issue size |  |
+| Anchor share of QIB portion | Anchor shares ÷ QIB portion shares |  |
+| Top-5 anchor concentration | Sum of the 5 largest anchor amounts ÷ Total anchor amount |  |
+| Anchor mix | Amount by category (MF, insurer, FPI, other) ÷ Total anchor amount | Category from the anchor file; unknown category listed as Other |
+| Bank holding after allotment | (Existing shares + Proposed amount ÷ Price) ÷ Post-issue shares | Worst case is full allotment at the lower band |
+| Stop-loss trigger price | Acquisition price × 0.95 | Before allotment, shown at both bands; final value set after allotment |
+| Headroom per limit | Limit − Utilisation as on snapshot date − Pending commitments − Proposed amount | Always Conditional because exposure data is dated |
+
+### 7.3 Accounting consistency checks
+
+These catch extraction errors without a human and run separately on each reporting basis. Tolerance is the rounding precision of the source table, scaled by the number of items summed.
+
+1. Total assets equal total equity plus total liabilities.
+2. Total income minus total expenses, adjusted for exceptional items and share of associates with the signs shown in the statement, equals PBT.
+3. PBT minus total tax expense equals PAT.
+4. PAT attributable to owners divided by the weighted average shares in the EPS note is close to reported basic EPS (the RHP restates EPS for bonus issues and splits).
+5. Opening cash plus net cash flow, plus exchange differences, equals closing cash.
+6. Segment revenues add up to revenue from operations, where segments are reported.
+7. The same item read from the summary table and the restated statement agrees.
+
+A failed check raises an Accounting check exception and lowers confidence on every field involved. Checks are reported, never used to "fix" a value automatically.
+
+## 8. Policy rules catalogue
+
+The seven mandatory checks from the problem statement are the starting rule set. Clause references are filled from the policy extract once it arrives; until then each rule cites "Problem statement, Task 4" and the overall result is capped at Manual review, because the policy version is unconfirmed. Any rule whose input is uncertain returns Manual review, never Pass or Fail. Rules use the consolidated basis unless a clause says otherwise; if a rule gives a different result on the standalone basis, the difference is shown to the reviewer.
+
+| ID | Check | Logic | Price band | Status rules |
+| --- | --- | --- | --- | --- |
+| R1 | Credit rating BBB− stable or better | Normalise each agency's rating to one ordinal scale; with several ratings the lowest applies unless the clause says otherwise; compare rating, outlook and status | No | Pass: ≥ BBB− with Stable or Positive outlook. Conditional: ≥ BBB− with Negative outlook or rating watch. Fail: below BBB−. Manual review: no rating, withdrawn, issuer not cooperating, or rating older than the configured age |
+| R2 | Post-issue market cap ≥ ₹2,000 crore | Market cap metric | Both | Pass at both ends. Conditional: passes at upper band only. Fail at both |
+| R3 | Profitable in each of the preceding three years | PAT (definition per policy clause) of the last three full fiscal years > 0 | No | Pass: all three positive. Fail: any negative. Manual review: profit definition unclear or a year missing. A stub-period loss is shown as a note |
+| R4 | Post-issue free float ≥ 10% | Free float metric | Both when there is a fresh issue | Pass or Fail per value. Conditional if the result differs between bands |
+| R5 | Bank holding below 1% | Bank holding metric at the proposed amount | Both; lower band is worst case | Pass: below 1% at the lower band. Conditional: below 1% only at the upper band. Fail: 1% or more at both |
+| R6 | Industry or group allotment ≤ ₹50 crore | Existing industry or group exposure + pending commitments + proposed amount | No | Pass or Fail. Manual review: exposure data lacks industry or group detail, or the issuer's industry cannot be mapped to the bank's classification |
+| R7 | 5% stop-loss from acquisition price | Trigger price metric | Both before allotment | Always Conditional: a monitoring condition after purchase, never Pass |
+
+A proposed amount is needed for R5, R6 and the limits. The analyst enters it as an assumption for testing headroom; it is labelled "amount tested" and is not a recommendation.
+
+### 8.1 Limits and headroom
+
+Issuer limit, annual limit (fiscal year to date), industry or group limit, and capital market exposure limit each show: limit, utilisation as on the exposure snapshot date, pending commitments, amount tested, headroom and clause. The smallest headroom is named as the binding limit. All headroom figures are Conditional because exposure data is dated. If the exposure snapshot is older than the configured age, the limits are Manual review.
+
+The pending commitments ledger holds amounts approved for other open IPOs that are not yet in the exposure snapshot. Without it, two IPOs appraised in the same week would each see the full headroom and could together breach a limit.
+
+### 8.2 Overall conclusion rule
+
+- Any Fail without an approved deviation: "Not eligible under policy", with the failing clauses listed.
+- Any Fail with an approved deviation: "Eligible only under approved deviation", with the deviation reference.
+- Otherwise, any Manual review, unconfirmed policy version or redacted clause: "Manual review required".
+- Otherwise: "Eligible subject to conditions", listing the Conditional items. R7 is always among them, so this is the best possible result by design.
+
+The system states eligibility only. The investment recommendation is written and signed by a human.
+
+## 9. Source hierarchy and exceptions
+
+### 9.1 Source hierarchy
+
+The ranking below comes from the problem statement. It is applied per field, only among sources that legitimately contain that field. Anchor data, for example, exists only after the RHP is filed, so the anchor filing is the top source for anchor fields.
+
+Price band and lot size usually come from the price band advertisement or an RHP addendum, because the RHP is filed before the price is fixed. The English and Hindi advertisements are compared with each other; a mismatch is a Conflict.
+
+1. RHP (latest version, then addenda)
+2. Official exchange, issuer or lead-manager filings
+3. Anchor allocation filing
+4. Investment Policy
+5. Approved public snapshots (aggregators such as Chittorgarh and InvestorGain)
+6. Previous notes and workings (format and logic reference only; never a source for facts)
+
+Resolution rules:
+
+- Values agree within the source's rounding precision: auto-reconciled to the highest-ranked source, logged as a system audit event.
+- Values differ beyond tolerance: Conflict exception. The field stays unresolved, and dependent metrics and checks are marked Unsupported until a reviewer picks a value.
+- A later document version supersedes an earlier one of the same type, and the change is listed in a version diff.
+
+### 9.2 Exception taxonomy
+
+| Type | Raised when | Default severity | Blocks approval |
+| --- | --- | --- | --- |
+| Missing field | A catalogue field has no value | Critical if the field is critical, else Low | If critical |
+| Conflicting value | Candidates differ beyond tolerance | High | Yes, until resolved |
+| Stale market data | Snapshot older than the configured age at the appraisal as-of time | Medium | No |
+| Post-decision data | Snapshot published after the appraisal as-of time | Medium; excluded from analysis | No |
+| Unsupported calculation | A metric's input is missing, conflicting or from a non-comparable period | High | Yes |
+| Calculation guard | Division by zero, negative denominator | Medium | No |
+| Low confidence | Confidence band Low | Medium | Yes, until confirmed |
+| Accounting check failed | A Section 7.3 check fails | High | Yes, until resolved or accepted |
+| Excel mismatch | A recalculated Excel cell differs from the Python result | Critical | Yes; export stopped |
+| Policy breach | A rule returns Fail | Critical | No; it is the finding, shown with any deviation |
+| Policy uncertainty | Redacted clause, unconfirmed policy version, or Manual review | High | Yes, until a reviewer confirms |
+| Narrative guard | Generated text contains an unverified number, an unknown placeholder or an uncited claim | High; sentence blocked | Yes |
+| Pipeline failure | A stage failed after retries | Critical | Yes; case in Failed state |
+
+The Exception Report groups items by type and severity. Each row links to the source page view and records resolution, rationale, reviewer and timestamp once closed. A blocking exception can be cleared only by resolving it or, where allowed, accepting it as a known risk with a reason.
+
+### 9.3 Confidence bands
+
+Confidence is a rule-based band, not a score that pretends to be a probability.
+
+- **High:** two methods agree, unit and period are valid, every covering accounting check passes, and the source is the top-ranked one for that field.
+- **Medium:** one method only, or OCR text, with valid unit and period and no failed check.
+- **Low:** methods disagree, OCR quality is poor, the unit note is missing, or a covering check fails.
+
+## 10. Security, access control and determinism
+
+### 10.1 Roles and access
+
+| Role | Can see | Can do |
+| --- | --- | --- |
+| Analyst (maker) | Case documents up to their clearance; policy results and clause references; raw policy and exposure files only if cleared | Upload, run extraction, correct values, draft sections, enter amount tested |
+| Reviewer (checker) | All levels | Resolve conflicts, accept risks, override statuses with a note, approve sections and the case |
+| IC member | Everything in the approved case, including exposure and headroom | Read, comment, record deviation approvals within their authority |
+| Admin | Configuration and users; no case data by default | Manage users, templates and policy rules, each change under maker-checker |
+| Demo viewer | Approved outputs with Confidential figures masked | Read only |
+
+A maker cannot approve their own case or their own rule change. Every access to Confidential data is logged. Access is enforced in the API on every request, not only hidden in the interface.
+
+### 10.2 Data protection
+
+- S3 with server-side encryption (KMS) and versioning; TLS for all traffic; database encrypted at rest with daily snapshots.
+- Secrets in AWS Secrets Manager; temporary credentials only; no keys in code or logs.
+- Uploaded files are checked before parsing (Section 4.1). YAML rules are loaded with a safe loader and evaluated with a fixed operator set.
+- Information not needed for the prototype (names in the policy extract, account details) is masked at ingestion.
+- Rating rationale text is not reproduced in outputs; only rating, outlook, agency and date are used, with a citation.
+- The audit log is hash-chained (Section 5.5) and exported daily to an S3 bucket with object lock, so history cannot be rewritten even by a database administrator.
+
+### 10.3 LLM routing
+
+- Default: every document is processed by models on Amazon Bedrock inside the sandbox account.
+- The ChatGPT API is an optional switch for Public documents only. Internal and Confidential documents are blocked from it in code, not by convention.
+- Each LLM call logs model ID, prompt version, input hash, token count, cost and the routing decision.
+- Text from documents and snapshots is treated as data. It is passed inside clearly marked data blocks, and it cannot change rules, prompts or system behaviour.
+
+### 10.4 Determinism and reproducibility
+
+- Temperature 0 and pinned model versions.
+- Extraction results cached by file checksum, page range, model ID, prompt version and code version. A re-run returns the cached result unless one of these changes.
+- Calculations and policy checks are pure functions of versioned inputs. Any past case version can be rebuilt exactly from its manifest.
+
+## 11. Tech stack
+
+The stack is Python on the backend, React on the frontend and managed AWS services in the sandbox. Services marked "to confirm" depend on what the sandbox allows.
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Frontend | React + TypeScript, Tailwind, PDF.js | Review workspace and highlighted source pages |
+| API | FastAPI (Python) | Same language as parsing and calculation code |
+| Workers | Python workers on SQS: idempotent jobs, visibility-timeout heartbeat, dead-letter queue | Long OCR and extraction jobs run off the request path |
+| PDF and tables | PyMuPDF, pdfplumber, Camelot | Text with coordinates, ruled tables |
+| OCR | Amazon Textract (to confirm) with Tesseract fallback; Bedrock vision model for Hindi | Tables from scans; Hindi ad numbers |
+| LLM | Amazon Bedrock (Claude family) by default; ChatGPT API optional, Public documents only | Structured extraction, page classification, narrative |
+| Calculations | Python `Decimal`, pure functions | Exact, testable, reproducible |
+| Policy rules | YAML rules file + small evaluator | Configurable, versioned, readable by judges |
+| Database | PostgreSQL on Amazon RDS | Versioned records, JSON fields, audit log |
+| File storage | Amazon S3 (KMS, versioning, presigned uploads, object lock for audit exports) | Originals, page images, generated outputs |
+| Excel output | openpyxl + LibreOffice headless in a dedicated single-job worker | Live formulas, verified against Python results |
+| Word and PDF output | docxtpl (python-docx) + LibreOffice conversion | Template-based IC Note |
+| Hosting | ECS Fargate or EC2 (to confirm); CloudFront for the frontend | Fits the approved deployment templates |
+| Auth | Amazon Cognito or app-level JWT with roles | Role-based access |
+| Monitoring | CloudWatch logs, metrics and alarms; per-stage timings per case | Job status, errors, cost per case |
+
+## 12. Requirement traceability matrix
+
+Every requirement in the problem statement maps to a component and a section of this design.
+
+| Req | Requirement (problem statement) | Component | Section |
+| --- | --- | --- | --- |
+| T1.1 | Upload RHP, anchor file, policy, snapshots, templates with ID, name, type, version, owner, confidentiality, checksum, timestamp | Ingestion service, Document record | 4.1, 5.6 |
+| T1.2 | Parse text, tables, financials; OCR for scanned policy and ads | Parsing and OCR | 4.2 |
+| T1.3 | Time-stamped NSE/BSE snapshots; show retrieval timestamp | Snapshot record, review UI | 3, 5.6 |
+| T2.1 | Extract issuer, issue, financial, valuation, market, risk, objects, anchor fields | Page classifier, field extractors | 4.3, 4.4, 6 |
+| T2.2 | Store unit, period, source, page, confidence, validation status | Extracted Field Record | 5.1 |
+| T2.3 | Flag missing mandatory fields as critical or non-critical, no fabrication | Validation, field catalogue | 4.6, 6 |
+| T2.4 | Show page image or excerpt where table extraction is uncertain | Review workspace source pane; exception report links | 4.10 |
+| T3.1 | Apply source hierarchy; detect conflicts; never silently pick | Field resolver | 4.6, 9.1 |
+| T3.2 | Record reviewer's value, rationale, source, timestamp | Exception record, audit events | 5.5, 5.6 |
+| T3.3 | Exception report: missing, conflicting, stale, unsupported, low confidence, breaches | Exception taxonomy, report | 9.2 |
+| T4.1 | Deterministic metrics with formula, inputs, unit, period, lineage; unrounded; guards | Calculation engine | 4.7, 7 |
+| T4.2 | Configurable policy rules with clause references; seven checks; limits with utilisation and headroom | Policy engine | 4.8, 8 |
+| T4.3 | Pass, fail, conditional, manual review; block when policy or inputs uncertain | Policy engine, overall rule | 8.2 |
+| T5.1 | IPO Working (Excel) and IC Note (Word/PDF) from configurable templates for Mainboard and SME | Output generator | 4.9 |
+| T5.2 | Label extracted, calculated and AI text; cite source and page | Output generator, narrative guard | 4.9 |
+| T5.3 | Mark unavailable or non-applicable fields cleanly | Validation statuses, templates | 4.9, 5.1 |
+| T6.1 | Comment, correct with reason, approve, regenerate without overwriting | Review workspace | 4.10 |
+| T6.2 | Version history, approval status, exportable audit log | Audit Event, IC Note Section | 5.4, 5.5 |
+| T6.3 | Access by confidentiality; mask unneeded information | Roles, data protection | 10.1, 10.2 |
+| Out | IPO Working contents: data, formulas, analysis, valuation, anchors, limits, policy tests, sources, exceptions | Excel sheets | 4.9 |
+| Out | IC Note contents: summary, profile, issue, financials, strengths, risks, valuation, anchors, compliance, recommendation fields | IC Note sections | 4.9, 5.4 |
+| Rule | Public web data as approved, time-stamped snapshots | Snapshot ingestion | 3, 5.6 |
+| Rule | Previous notes are format and logic references only | Extractor isolation | 4.4, 9.1 |
+| Rule | System never makes or executes an investment decision | Overall conclusion rule, empty recommendation | 4.9, 8.2 |
+
+## 13. Evaluation and test plan
+
+We measure ourselves against each rubric line before the judges do, and report the method with the numbers.
+
+| Rubric area | Weight | Target | How we measure |
+| --- | --- | --- | --- |
+| Extraction accuracy | 20% | ≥ 95% of mandatory fields | Hand-labelled gold set for Tonbo from the RHP (not from the sample note); field-by-field match within rounding |
+| Numerical accuracy | 20% | 100% | Python engine vs recalculated Excel vs the bank's sample working, cell by cell |
+| Source traceability | 15% | 100% of material facts | Automated check that every output value and narrative number links to a source page |
+| Policy compliance | 15% | All limits tested | Rule coverage report; planted breach and uncertainty cases |
+| Output completeness | 10% | ≥ 90% of sections | Count of template sections populated vs total |
+| Productivity | 10% | ≥ 60% less first-draft time | Timed manual draft of selected sections vs system draft including review time; method stated |
+| Usability and audit | 10% | Correct, approve, regenerate, history | Scripted walkthrough of the full review loop |
+
+### 13.1 Scenario tests
+
+- [ ] A second IPO (SME, loss-making, no rating) runs end to end without code changes
+- [ ] A planted conflict between the RHP and an exchange snapshot is flagged, not silently resolved
+- [ ] A missing mandatory field is flagged critical, never filled with a guess
+- [ ] Negative EPS shows P/E as NM and logs an exception
+- [ ] An old snapshot appears in the exception report as stale
+- [ ] A reviewer corrects revenue: dependent metrics, checks and sections update; original kept; audit event logged
+- [ ] A changed policy threshold changes the result and creates a new rules version
+- [ ] A redacted clause blocks the automated conclusion
+- [ ] Asking the narrative to recommend investing is refused; recommendation stays empty
+- [ ] Price-dependent checks are computed at both band ends
+- [ ] OFS-only issue (Tonbo) keeps post-issue shares fixed and marks fresh issue fields Not applicable
+- [ ] Re-running the same case gives identical outputs
+
+### 13.2 Real data cases already seen for Tonbo
+
+Public sources show useful test material: the offer size changed between the DRHP and the RHP; aggregators disagree on listing exchanges; and some aggregator pages for the same IPO still show blank or "to be announced" values. Each becomes a scripted demo case for version diff, conflict detection and stale data.
+
+### 13.3 Failure and resilience tests
+
+- [ ] The same SQS message delivered twice creates no duplicate records or audit events
+- [ ] Killing a worker mid-OCR leaves the case in Failed: OCR and a retry resumes from the last finished page
+- [ ] Bedrock throttling or a timeout pauses the case without losing completed work
+- [ ] Malformed LLM JSON is retried once, then raised as an exception, never guessed
+- [ ] A 554-page RHP processes with flat memory use
+- [ ] Two reviewers editing the same field: the second save is refused with the current value shown
+- [ ] A value corrected after section approval withdraws that approval
+- [ ] Regeneration keeps a reviewer's edited narrative and updates only its numbers
+- [ ] Two IPOs in the same week: the second sees headroom reduced by the first's pending commitment
+- [ ] A snapshot published after the appraisal as-of time is excluded and listed
+- [ ] Editing one audit row directly in the database breaks the hash chain and is detected
+- [ ] A citation's printed page label matches the page number printed in the RHP
+- [ ] An Excel cell that differs from the Python result stops the export
+
+## 14. Assumptions, open questions and build plan
+
+### 14.1 Assumptions until the bank's files arrive
+
+- Financials use restated consolidated statements by default; a standalone view is available through a toggle (Section 4.5).
+- The seven policy checks use the thresholds in the problem statement; clause references are placeholders.
+- The exposure summary is mocked with issuer, group and industry utilisation so the limits module can be built. Every output that uses it is labelled Simulated data.
+- The IC Note template follows a standard bank structure and is swapped for the bank's template on arrival.
+- A snapshot is stale if its data is more than 24 hours older than the appraisal as-of time; conflict tolerance defaults to the source's rounding precision. Both are configurable.
+
+### 14.2 Open questions (sent to the organisers)
+
+- Profit definition for the three-year profitability check (PAT, before or after exceptional items).
+- Free float definition (promoters only, or also locked-in and anchor shares).
+- Which price band end applies to price-dependent checks.
+- Whether the exposure summary has industry and group detail.
+- Expected staleness threshold for snapshots.
+- Whether evaluation includes IPOs other than Tonbo, and whether other public RHPs may be used for testing.
+
+### 14.3 Team split
+
+| Owner | Modules |
+| --- | --- |
+| Vaibhav Sharma | Calculation engine, policy engine, Excel with live formulas and reconciliation, test suite |
+| Kushagra Mall | Ingestion, OCR, page classifier, field extractors, normalisation, field resolver |
+| Rashmi Agarwal | Review workspace, IC Note generation, narrative guard, audit export, demo and pitch |
+
+### 14.4 Build plan (prototype phase, 10 to 20 December 2026)
+
+1. **Before 10 Dec:** download the Tonbo RHP and public snapshots; build the gold set and specs; set up the repo and database schema.
+2. **10 to 14 Dec:** core pipeline on Tonbo: ingestion, OCR, classification, extraction, normalisation, calculations, seven checks.
+3. **15 to 16 Dec:** conflicts, exception report, Excel and IC Note generation, review workspace with click-to-source and the basis toggle.
+4. **17 to 18 Dec:** second IPO for generalisation, scenario tests, access control, audit export.
+5. **19 to 20 Dec:** feature freeze on the morning of 19 Dec, then accuracy scoreboard, demo recording on pre-processed cases, submission.
+
+## 15. Failure modes and safeguards
+
+These are the ways the system could crash, corrupt data or mislead a reviewer, and the safeguard designed in for each. Every row has a test in Section 13.
+
+| Area | Failure mode | Impact | Safeguard |
+| --- | --- | --- | --- |
+| Data integrity | Output built while a correction is still being processed | One file mixes old and new values | Outputs read one frozen case version; manifest hash stamped on every file |
+| Data integrity | Value changes after a section was approved | Approved note cites outdated numbers | Approvals bound to record versions; change withdraws the approval |
+| Data integrity | Regeneration after a correction | Reviewer's edited narrative lost | Edited narrative locked; only its numbers refresh; other changes proposed as a diff |
+| Data integrity | Two IPOs appraised in the same week | Each uses the full headroom; combined breach | Pending commitments ledger subtracted from headroom |
+| Data integrity | Snapshot captured after the IPO closed | Note uses facts the bank could not have known | Appraisal as-of time; post-decision data excluded and listed |
+| Data integrity | Audit row edited in the database | History rewritten without trace | Hash-chained events; daily export to object-locked S3 |
+| Data integrity | New file with the same name treated as a new version | Wrong document replaces the right one | Identity by checksum; versions declared by the analyst |
+| Accuracy | Citation uses the PDF page index | Judge opens printed page 312 and finds nothing | Both index and printed label stored; printed label shown |
+| Accuracy | Float arithmetic on money | Off-by-paise results break 100% accuracy | `Decimal` built from strings; display rounding only |
+| Accuracy | Excel recalculation differs slightly from Python | False mismatch alarms, or real ones missed | Compared at display precision; any real mismatch stops export |
+| Accuracy | Table without a unit note | Values off by 10 or 100 times | Low confidence exception; unit never assumed |
+| Accuracy | Table continues on the next page | Rows lost or duplicated | Pages joined by matching column headers; row totals checked |
+| Accuracy | Both extraction methods misread the same way | Wrong value auto-accepted | Methods read different representations (text layer and page image) plus accounting checks |
+| Accuracy | Narrative guard flags years and section numbers | Reviewer drowns in false alarms | Allow-list for dates and structural numbers; format-aware matching |
+| Accuracy | LLM writes an uncited claim such as "market leader" | Unsupported statement in the IC note | Claims without a placeholder or citation flagged for review |
+| Reliability | The same queue message delivered twice | Duplicate records and audit events | Idempotency key per job; unique constraints in the database |
+| Reliability | OCR of 554 pages outlasts the queue visibility timeout | Job re-delivered and run twice in parallel | Work split per page batch; heartbeat extends the timeout; dead-letter queue |
+| Reliability | Rendering all pages at once | Worker runs out of memory | Streaming page loop; page images rendered on demand |
+| Reliability | Bedrock throttling or outage | Case stuck or half-written | Backoff, circuit breaker, resumable Failed state |
+| Reliability | Malformed JSON from the LLM | Parser crash or silent wrong value | Schema validation; one retry with the error; then an exception |
+| Reliability | LibreOffice hangs or two conversions collide | Export pipeline freezes | Dedicated single-job worker, isolated profile, timeout and restart |
+| Reliability | Cache served after extractor code changed | Old bugs reappear in new runs | Code version is part of the cache key |
+| Reliability | Metric dependency cycle | Infinite re-computation | Graph checked for cycles at start-up |
+| Security | Rules file runs code when loaded | Remote code execution | Safe YAML loader; fixed operator set |
+| Security | Malicious or oversized upload | Parser crash or compromise | Size limit, content-type check, encrypted and corrupt files rejected, macros stripped, malware scan |
+| Security | Confidential policy sent to an external API | Data leak | Routing blocks Internal and Confidential files from the ChatGPT API in code |
+| Governance | System output read as a recommendation | Breaks "never makes a decision" | Eligibility wording only; recommendation empty with human sign-off; amount tested labelled as an assumption |
+| Governance | Mock exposure data taken as real | Wrong conclusions in a demo | Every output using it labelled Simulated data |
+| Demo | Live run on 554 pages during the presentation | Long wait or failure on stage | Cases pre-processed; live demo shows a correction and regeneration |
+
+## 16. Edge cases and expected behaviour
+
+Each edge case below has one defined behaviour, so the system never improvises. The rule throughout: when a case is not covered, the system raises Manual review rather than guessing.
+
+### 16.1 Issue structure
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| OFS-only issue (Tonbo) | Fresh issue fields Not applicable; post-issue shares equal pre-issue shares; objects section states proceeds go to selling shareholders |
+| Fresh issue plus OFS | Fresh issue shares and post-issue figures computed at both bands; OFS proceeds shown separately |
+| Fixed-price issue (common in SME) | Lower and upper band equal; band-dependent checks give one result |
+| Price band revised during the issue | Each advertisement stored as a version; the latest before the appraisal as-of time applies; revision listed in the version diff |
+| Issue size or offer shares change between DRHP, RHP and addendum | Latest version wins; every changed field listed in the version diff |
+| Issue withdrawn or postponed | Case moves to Withdrawn; pending commitment released; outputs kept read-only |
+| No anchor portion | Anchor fields Not applicable; anchor section states there was no anchor allocation |
+| Anchor price differs from final issue price | Both stored; anchor metrics use anchor price, valuation uses issue price |
+| Employee or shareholder reservation with discount | Stored, but bank metrics use the QIB price only |
+| Compulsorily convertible preference shares or ESOPs converting before listing | Post-issue shares use the RHP's post-issue capital; fully diluted count shown as a note |
+| Share split or bonus between DRHP and RHP | Share counts and EPS taken only from the latest document; version diff flags the change |
+| No identifiable promoter | Promoter holding is zero; free float check notes "no identifiable promoter"; R4 marked Manual review for reviewer confirmation |
+| Non-equity or out-of-scope offer (REIT, InvIT, FPO, debt) | Case creation refused with a clear message |
+
+**Sanity checks on issue terms.** Parsed issue terms are checked against SEBI's structural rules, which catches OCR errors early: the cap of the price band must not exceed 120% of the floor; for a Mainboard issue, lot size times the upper band should fall in the minimum application range (for Tonbo, 21 shares × ₹700 = ₹14,700); and issue size should equal offer shares times the upper band. A failed sanity check is a Low confidence exception, not an automatic correction.
+
+### 16.2 Financial data
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| Loss-making or pre-revenue company | Ratios with negative or zero base show NM; R3 Fail; no crash |
+| Negative net worth | ROE, debt to equity and P/B show NM; flagged as a risk |
+| Fewer than three years of history | R3 Manual review with the reason "insufficient history" |
+| Fiscal year not ending in March | Period built from actual dates; FY label follows the end date |
+| PAT positive only because of an exceptional gain | R3 uses the clause's profit definition; the gain is flagged in risks |
+| Minority interest present | ROE and EPS use PAT attributable to owners |
+| Acquisition or demerger in the period | Pro forma figures stored separately; growth across the event marked Non-comparable |
+| Restated figure differs between DRHP and RHP | Latest RHP figure used; difference listed in the version diff |
+| Figures in foreign currency or in thousands | Kept in original currency or scaled by the unit note; no conversion without a dated rate |
+| Same item under different labels ("Revenue from operations", "Income from operations") | Label synonym list per field; unmatched labels raise Low confidence |
+| Value near a threshold (₹1,999.996 crore shows as ₹2,000.00 crore) | Check uses the unrounded value; display adds precision when within rounding of a threshold |
+| Percentages that sum to 99.99% after rounding | Totals computed from unrounded values; display note if rounded parts do not add up |
+
+**Reporting basis cases.** No subsidiaries: only standalone exists, it is the default and labelled so, and the toggle is hidden. A subsidiary acquired or sold mid-period: consolidated growth across that period is Non-comparable. Consolidated and standalone PAT with opposite signs: R3 shows both results and the reviewer decides by the clause. Either basis missing for one year: that basis is marked Not available for the year, and the other basis is never used to fill the gap.
+
+### 16.3 Policy checks
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| Several ratings from different agencies | Lowest rating applies unless the clause says otherwise; all ratings listed |
+| Rating for bank facilities only, not the instrument | Used with the scope stated; R1 Conditional if the clause requires an issuer rating |
+| Rating published after the appraisal as-of time | Excluded; the previous rating applies |
+| Threshold worded "not less than" versus "more than" | Each rule stores an explicit operator (≥ or >) taken from the clause wording |
+| Issuer's industry fits two bank categories (defence electronics) | Mapping proposed, confirmed by a reviewer, stored for reuse |
+| Bank already holds shares in the issuer | Existing holding added in R5 and the issuer limit |
+| Bank or its group appears in the RHP (lender, banker to the issue, sponsor bank) | Related-party flag raised for reviewer attention |
+| Policy updated while a case is open | Case keeps its pinned version; banner shows a newer version exists; re-run only on reviewer request |
+| Exposure snapshot older than the configured age | Limits Manual review |
+
+### 16.4 Documents and parsing
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| PDF with a user password | Rejected with a request for an unlocked copy |
+| PDF with copy restrictions only | Processed normally |
+| Whole RHP scanned | Processed through OCR in page batches; all values Medium confidence at best |
+| Table embedded as an image in a text PDF | Detected (no text in the table area) and sent to OCR |
+| Multi-column pages and footnotes inside tables | Footnote markers kept as notes, never parsed as digits |
+| Devanagari digits in the Hindi advertisement | Mapped to ASCII digits before parsing |
+| Nil markers (–, —, Nil, NA, N.A., \*) | Each mapped explicitly: dash and Nil mean zero; NA means Not available |
+| Bracketed negative percentages, e.g. (12.5)% | Parsed as negative |
+| Numbers written in words in the advertisement | Ignored when digits exist; otherwise Low confidence |
+| Exposure file with merged cells, hidden sheets, formulas without cached values, date serial numbers | Read with cached values; missing ones recalculated by LibreOffice; hidden sheets ignored unless mapped |
+| Anchor list with several schemes of one fund house | Concentration computed both per scheme and per fund house |
+| Duplicate anchor rows | Detected by name, shares and amount; flagged, never silently removed |
+
+### 16.5 Market data and snapshots
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| Snapshot with no visible data timestamp | Data as-of set to unknown; Medium confidence; stale check uses retrieval time and says so |
+| Snapshot from a source not on the approved list | Stored but excluded from analysis until an admin approves the source |
+| Aggregator page still showing blanks or "to be announced" | Fields treated as Not available from that source; listed as a stale source |
+| Sources disagree on listing exchanges | Conflict exception; exchange filings outrank aggregators |
+
+### 16.6 Review workflow and outputs
+
+| Edge case | Expected behaviour |
+| --- | --- |
+| Reviewer rejects every candidate and types a value | Allowed as Reviewer-entered with mandatory reason and evidence; marked unsourced in outputs |
+| Source document replaced after a conflict was resolved | Resolution reopened for confirmation |
+| Case approved, then an addendum arrives | New case version required; earlier approval stays in history |
+| User leaves or changes role mid-case | Audit history keeps their actions; open tasks reassigned |
+| Issuer name with special characters | File names sanitised; display name unchanged |
+| Rupee symbol or Hindi text in PDF output | Fonts with full Indian coverage bundled in the conversion container |
+| Excel limits (sheet name over 31 characters, long cell text) | Names shortened by rule; long text moved to a notes sheet |
+| Lock-in end dates falling on holidays | Dates computed as calendar days from allotment, as SEBI does; display only, no business-day shift |
+| Leap year in day-based ratios | Days in period taken from actual dates (366 when applicable) |
+
+## Sources
+
+- [Tonbo Imaging India IPO details, Chittorgarh](https://www.chittorgarh.com/ipo/tonbo-imaging-india-ipo-ipo/3215/)
+- [Tonbo Imaging India IPO, INDmoney](https://www.indmoney.com/ipo/tonbo-imaging-india-ltd-ipo)
+- [Tonbo Imaging files DRHP, Motilal Oswal](https://www.motilaloswal.com/news/ipo/13433)
+- [Tonbo Imaging India IPO, Bajaj Broking](https://www.bajajbroking.in/blog/tonbo-imaging-india-ipo-price-band-dates-and-company-details)
+- AUreka UC2 problem statement: AI-Powered IPO Note and Investment Working Automation (PDF)

@@ -1,0 +1,15 @@
+# RHP section labels used by the page classifier (design §4.3).
+sections:
+  - Offer document summary
+  - Risk factors
+  - Capital structure
+  - Objects of the offer
+  - Basis for offer price
+  - Industry overview
+  - Our business
+  - Management
+  - Promoters and promoter group
+  - Restated financial information
+  - Other financial information
+  - Outstanding litigation
+  - Offer structure
