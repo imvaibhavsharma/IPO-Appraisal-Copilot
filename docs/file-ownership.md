@@ -120,7 +120,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
 | 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |
-| 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) |  | stub | ✓ |
+| 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
 | 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
 | 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
@@ -140,3 +140,4 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 132 | `frontend/src/components/StatusBadge.tsx` + `SimulatedBadge.tsx` | Frontend | Status chips; the Simulated data label | Rashmi | done |  |
 | 133 | `frontend/src/components/ui/` | Frontend | shadcn/ui components (button, badge, card, table, tabs, textarea, dialog, separator, skeleton) | Rashmi | done |  |
 | 134 | `frontend/` config (`package.json`, `vite.config.ts`, `tsconfig*.json`, `components.json`, `src/index.css`) | Frontend | Vite, TypeScript, Tailwind v4 design tokens, shadcn setup, /api proxy | Rashmi | done |  |
+| 135 | `backend/tests/test_sanity_checks.py` | Tests | Band cap, Mainboard minimum application value, stated issue size; Fail → Low confidence exception, never corrected | Vaibhav | done | ✓ |
