@@ -22,3 +22,11 @@ class NarrativeGuardError(ValueError):
 
 class AppendOnlyError(RuntimeError):
     """An append-only record (or a frozen column) was updated or deleted. Insert a new version instead."""
+
+
+class NormalisationError(ValueError):
+    """A raw value is malformed or ambiguous. Never guessed: the field gets a Low confidence exception."""
+
+
+class MissingUnitError(NormalisationError):
+    """A currency value has no unit note (lakh, crore, million). The unit is never assumed."""
