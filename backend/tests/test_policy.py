@@ -1,8 +1,325 @@
-"""R1–R7 status rules and conclusion rule from design §8. Fill in as the matching module is implemented."""
+"""Policy engine (design §8): loader, rating scale, R1–R7 status rules, limits and headroom, conclusion rule.
+
+Bank figures are the simulated files in data/simulated/ (Simulated data); Tonbo figures are from the RHP.
+"""
+
+from dataclasses import replace
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+
 import pytest
+import yaml
 
-pytestmark = pytest.mark.skip(reason="module not implemented yet")
+from app.core.errors import NormalisationError
+from app.models.enums import ReportingBasis, RuleStatus
+from app.models.policy_rule import PolicyRule
+from app.pipeline.s5_validate.normalise import fiscal_year, parse_period
+from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+from app.pipeline.s6_calculate.engine import Value, compute
+from app.pipeline.s7_policy.conclusion import (
+    CONCLUSIONS,
+    ELIGIBLE_WITH_CONDITIONS,
+    MANUAL_REVIEW,
+    NOT_ELIGIBLE,
+    UNDER_DEVIATION,
+    conclude,
+)
+from app.pipeline.s7_policy.evaluator import evaluate_rules
+from app.pipeline.s7_policy.limits import LimitInput, evaluate_limits
+from app.pipeline.s7_policy.loader import OPERATORS, PolicyLoadError, load_rules, parse_rules, to_records
+from app.pipeline.s7_policy.rating_scale import at_least, parse_rating
+
+PASS, FAIL, COND, MANUAL = RuleStatus.PASS, RuleStatus.FAIL, RuleStatus.CONDITIONAL, RuleStatus.MANUAL_REVIEW
+RULES = load_rules()
+CONFIRMED = replace(RULES, policy_version="SIM-0.1-confirmed-for-test")
+PARAMS = params_from_policy(yaml.safe_load(
+    (Path(__file__).resolve().parents[1] / "app" / "catalogue" / "policy_rules.yaml").read_text(encoding="utf-8")))
+AS_OF = date(2026, 10, 14)
+FY24, FY25, FY26 = fiscal_year(2024), fiscal_year(2025), fiscal_year(2026)
+Q1 = parse_period("three months period ended June 30, 2026")
+D = Decimal
 
 
-def test_placeholder():
-    pass
+def pat(period, value, basis="Consolidated"):
+    return Value("financial.pat", D(value), basis=ReportingBasis(basis), period=period)
+
+
+def case_values(amount_tested="150000000", rating="CRISIL BBB-/Stable", rating_date=date(2026, 8, 1), **over):
+    values = {
+        "issue.type": Value("issue.type", "ofs"),
+        "issue.fresh_issue_amount": Value("issue.fresh_issue_amount", None, not_applicable=True),
+        "issue.ofs_shares": Value("issue.ofs_shares", D("12174046")),
+        "issue.price_band_lower": Value("issue.price_band_lower", D("665")),
+        "issue.price_band_upper": Value("issue.price_band_upper", D("700")),
+        "shareholding.pre_issue_shares": Value("shareholding.pre_issue_shares", D("57282100")),
+        "shareholding.promoter_post_shares": Value("shareholding.promoter_post_shares", D("40000000")),
+        "bank.existing_holding_shares": Value("bank.existing_holding_shares", D("0")),
+        "case.amount_tested": Value("case.amount_tested", D(amount_tested)),
+        "bank.industry_utilisation": Value("bank.industry_utilisation", D("180000000")),
+        "bank.industry_pending_commitments": Value("bank.industry_pending_commitments", D("100000000")),
+        "issuer.credit_rating": Value("issuer.credit_rating", [{"text": rating, "date": rating_date}]),
+    }
+    values.update(over)
+    values = [v for v in values.values() if v is not None]
+    return values + [pat(FY24, "500"), pat(FY25, "700"), pat(FY26, "520"), pat(Q1, "180")]
+
+
+def run(values, rules=RULES, **kw):
+    metrics = compute(values, params=PARAMS)
+    return {r.rule_id: r for r in evaluate_rules(rules, metrics=metrics, fields=values, as_of=AS_OF, **kw)}
+
+
+# --- loader ---------------------------------------------------------------------------------------------------
+GOOD = """
+rules_version: "t"
+policy_version: "UNCONFIRMED"
+rules:
+  - {id: R2, description: d, clause: c, input: metric.market_cap_post_issue, operator: gte,
+     threshold: {value: "20000000000", unit: INR}, price_band: both, on_missing: manual_review}
+"""
+
+
+def test_catalogue_loads_seven_rules_with_decimal_thresholds():
+    assert [r.id for r in RULES.rules] == [f"R{i}" for i in range(1, 8)]
+    assert RULES["R2"].value == D("20000000000") and RULES["R7"].value == D("0.95")
+    assert RULES.confirmed is False and CONFIRMED.confirmed is True
+    assert {r.operator for r in RULES.rules} <= OPERATORS
+
+
+@pytest.mark.parametrize("bad, match", [
+    (GOOD.replace("operator: gte", "operator: eval"), "operator"),
+    (GOOD.replace("on_missing: manual_review", "on_missing: pass"), "on_missing"),
+    (GOOD.replace('value: "20000000000"', "value: 20000000000.0"), "string"),
+    (GOOD.replace("price_band: both", "price_band: sometimes"), "price_band"),
+    (GOOD.replace("on_missing: manual_review}", "on_missing: manual_review, code: x}"), "unknown"),
+    (GOOD.replace('rules_version: "t"', "rules_version: !!python/object/apply:os.system [echo]"), "YAML"),
+    (GOOD + GOOD.split("rules:\n")[1], "duplicate"),
+])
+def test_loader_rejects_unsafe_or_unknown_rules(bad, match):
+    with pytest.raises(PolicyLoadError, match=match):
+        parse_rules(bad)
+
+
+def test_rules_become_policy_rule_rows():
+    rows = to_records(RULES, created_by="system:test")
+    assert len(rows) == 7 and all(isinstance(r, PolicyRule) for r in rows)
+    r7 = next(r for r in rows if r.rule_id == "R7")
+    assert (r7.input_ref, r7.operator, r7.threshold, r7.policy_version) == (
+        "metric.stop_loss_trigger_price", "monitoring_condition", {"value": "0.95"}, "UNCONFIRMED")
+
+
+# --- rating scale ---------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("text, grade, outlook, watch, status", [
+    ("CRISIL BBB-/Stable", "BBB-", "Stable", False, "active"),
+    ("[ICRA]A+ (Positive)", "A+", "Positive", False, "active"),
+    ("CARE AA; Rating Watch with Negative Implications", "AA", None, True, "active"),
+    ("IND BBB- (Withdrawn)", "BBB-", None, False, "withdrawn"),
+    ("ICRA BB+ (Stable); Issuer Not Cooperating", "BB+", "Stable", False, "not cooperating"),
+    ("Acuite A/Negative", "A", "Negative", False, "active"),
+])
+def test_parse_rating(text, grade, outlook, watch, status):
+    r = parse_rating(text)
+    assert (r.grade, r.outlook, r.watch, r.status) == (grade, outlook, watch, status)
+
+
+def test_short_term_or_unrecognised_ratings_raise():
+    for text in ("CRISIL A1+", "Not rated", ""):
+        with pytest.raises(NormalisationError):
+            parse_rating(text)
+    assert parse_rating("CARE BBB (CE)/Stable").enhanced
+
+
+def test_ordinal_scale():
+    assert at_least("BBB-", "BBB-") and at_least("AAA", "BBB-") and not at_least("BB+", "BBB-")
+
+
+# --- R1 to R7 -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("rating, status", [
+    ("CRISIL BBB-/Stable", PASS),
+    ("CRISIL BBB-/Negative", COND),
+    ("CARE A; Rating Watch with Developing Implications", COND),
+    ("ICRA BB+/Stable", FAIL),
+    ("IND BBB (Withdrawn)", MANUAL),
+    ("ICRA BBB/Stable; Issuer Not Cooperating", MANUAL),
+    ("CARE BBB (CE)/Stable", MANUAL),
+    ("CRISIL A1+", MANUAL),
+])
+def test_r1_rating(rating, status):
+    assert run(case_values(rating=rating))["R1"].status == status
+
+
+def test_r1_lowest_rating_applies_and_age_and_absence():
+    two = Value("issuer.credit_rating", [{"text": "CRISIL A/Stable", "date": date(2026, 8, 1)},
+                                         {"text": "ICRA BBB-/Negative", "date": date(2026, 9, 1)}])
+    assert run(case_values(**{"issuer.credit_rating": two}))["R1"].status == COND
+    assert run(case_values(rating_date=date(2025, 6, 1)))["R1"].status == MANUAL
+    assert run(case_values(rating_date=None))["R1"].status == MANUAL
+    assert run(case_values(**{"issuer.credit_rating": None}))["R1"].status == MANUAL
+
+
+def test_r2_tonbo_market_cap_passes_at_both_bands():
+    r2 = run(case_values())["R2"]
+    assert r2.status == PASS
+    assert r2.actual_value == {"Lower band": "38092596500", "Upper band": "40097470000"}
+
+
+def test_r2_conditional_when_only_upper_band_passes_and_fail_at_both():
+    # 29,500,000 shares: 1,961.75 cr at 665 and 2,065 cr at 700
+    shares = Value("shareholding.pre_issue_shares", D("29500000"))
+    assert run(case_values(**{"shareholding.pre_issue_shares": shares}))["R2"].status == COND
+    shares = Value("shareholding.pre_issue_shares", D("20000000"))
+    assert run(case_values(**{"shareholding.pre_issue_shares": shares}))["R2"].status == FAIL
+
+
+def test_r3_profit_in_each_of_three_full_years():
+    r3 = run(case_values())["R3"]
+    assert r3.status == PASS and r3.actual_value == {"FY24": "500", "FY25": "700", "FY26": "520"}
+    loss = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY25)] + [pat(FY25, "-1")]
+    assert run(loss)["R3"].status == FAIL
+    two_years = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
+    assert run(two_years)["R3"].status == MANUAL
+
+
+def test_r3_stub_loss_is_a_note_and_standalone_difference_is_shown():
+    values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == Q1)] + [pat(Q1, "-50")]
+    values += [pat(FY24, "10", "Standalone"), pat(FY25, "-5", "Standalone"), pat(FY26, "8", "Standalone")]
+    r3 = run(values)["R3"]
+    assert r3.status == PASS
+    assert "stub" in r3.status_reason.lower() and "standalone basis: fail" in r3.status_reason.lower()
+
+
+def test_r4_free_float():
+    assert run(case_values())["R4"].status == PASS                       # 1 - 40.0m / 57.28m = 30.2%
+    promoters = Value("shareholding.promoter_post_shares", D("54000000"))
+    assert run(case_values(**{"shareholding.promoter_post_shares": promoters}))["R4"].status == FAIL
+
+
+def test_r4_differs_between_bands_with_a_fresh_issue():
+    over = {"issue.type": Value("issue.type", "both"),
+            "issue.fresh_issue_amount": Value("issue.fresh_issue_amount", D("5000000000")),
+            "shareholding.pre_issue_shares": Value("shareholding.pre_issue_shares", D("50000000")),
+            "shareholding.promoter_post_shares": Value("shareholding.promoter_post_shares", D("51450000"))}
+    # post-issue shares: 57.52m at 665 (free float 10.6%), 57.14m at 700 (free float 9.96%)
+    r4 = run(case_values(**over))["R4"]
+    assert r4.status == COND and set(r4.actual_value) == {"Lower band", "Upper band"}
+
+
+@pytest.mark.parametrize("amount, status", [("150000000", PASS), ("390000000", COND), ("500000000", FAIL)])
+def test_r5_bank_holding_lower_band_is_worst_case(amount, status):
+    assert run(case_values(amount_tested=amount))["R5"].status == status
+
+
+@pytest.mark.parametrize("amount, status", [("150000000", PASS), ("250000000", FAIL)])
+def test_r6_simulated_defence_demo(amount, status):
+    # Simulated data: Defence utilisation 18 cr + pending 10 cr; testing 15 cr passes, 25 cr fails
+    assert run(case_values(amount_tested=amount))["R6"].status == status
+
+
+def test_r6_without_industry_detail_is_manual_review():
+    assert run(case_values(**{"bank.industry_utilisation": None}))["R6"].status == MANUAL
+
+
+def test_r7_is_always_conditional():
+    r7 = run(case_values())["R7"]
+    assert r7.status == COND
+    assert r7.actual_value == {"Lower band": "631.75", "Upper band": "665.00"}
+
+
+def test_uncertain_input_is_never_pass_or_fail():
+    results = run(case_values(), uncertain_keys=["shareholding.pre_issue_shares", "financial.pat"])
+    for rule_id in ("R2", "R3", "R4", "R5"):
+        assert results[rule_id].status == MANUAL, rule_id
+    conflicted = Value("shareholding.pre_issue_shares", D("57282100"), conflict=True)
+    results = run(case_values(**{"shareholding.pre_issue_shares": conflicted}))
+    assert {results[r].status for r in ("R2", "R4", "R5")} == {MANUAL}
+
+
+def test_missing_inputs_give_manual_review_or_conditional_only():
+    results = run([pat(FY26, "1")])
+    assert {r.status for r in results.values()} <= {MANUAL, COND}
+    assert results["R7"].status == COND                                  # on_missing: conditional (never Pass)
+
+
+def test_results_carry_rule_and_policy_versions():
+    r2 = run(case_values())["R2"]
+    assert (r2.rules_version, r2.policy_version, r2.policy_clause) == ("0.1.0-draft", "UNCONFIRMED",
+                                                                       "Problem statement, Task 4")
+    assert r2.threshold == {"operator": "gte", "value": "20000000000", "unit": "INR"}
+
+
+# --- limits ---------------------------------------------------------------------------------------------------
+SNAPSHOT = date(2026, 9, 30)
+
+
+def simulated_limits():
+    """Simulated data: exposure_summary.csv and pending_commitments.csv, Tonbo in Defence and Aerospace."""
+    return [
+        LimitInput("Issuer limit", "SIM-4.1", D("250000000"), D("0"), D("0")),
+        LimitInput("Annual limit", "SIM-4.2", D("5000000000"), D("1800000000"), D("180000000")),
+        LimitInput("Industry limit", "SIM-3.6", RULES["R6"].value, D("180000000"), D("100000000")),
+        LimitInput("Capital market exposure limit", "SIM-4.4", D("74000000000"), D("29500000000"), D("180000000")),
+    ]
+
+
+def test_limits_headroom_and_binding_limit():
+    rows = {r.name: r for r in evaluate_limits(simulated_limits(), D("150000000"), snapshot_as_on=SNAPSHOT,
+                                              as_of=datetime(2026, 10, 14, 9, 0))}
+    assert rows["Issuer limit"].headroom == D("100000000")
+    assert rows["Industry limit"].headroom == D("70000000")
+    assert rows["Annual limit"].headroom == D("2870000000")
+    assert rows["Capital market exposure limit"].headroom == D("44170000000")
+    assert [n for n, r in rows.items() if r.binding] == ["Industry limit"]
+    assert {r.status for r in rows.values()} == {COND}                   # exposure data is dated
+
+
+def test_negative_headroom_fails():
+    rows = evaluate_limits(simulated_limits(), D("300000000"), snapshot_as_on=SNAPSHOT, as_of=date(2026, 10, 14))
+    status = {r.name: r.status for r in rows}
+    assert status["Issuer limit"] == FAIL and status["Industry limit"] == FAIL and status["Annual limit"] == COND
+
+
+def test_stale_or_future_exposure_snapshot_is_manual_review():
+    stale = evaluate_limits(simulated_limits(), D("1"), snapshot_as_on=date(2026, 8, 31), as_of=date(2026, 10, 14))
+    assert {r.status for r in stale} == {MANUAL}
+    future = evaluate_limits(simulated_limits(), D("1"), snapshot_as_on=date(2026, 10, 20), as_of=date(2026, 10, 14))
+    assert {r.status for r in future} == {MANUAL}
+    gaps = evaluate_limits([LimitInput("Issuer limit", "SIM-4.1", D("1"), None)], D("1"), snapshot_as_on=SNAPSHOT,
+                           as_of=date(2026, 10, 14))
+    assert gaps[0].status == MANUAL and gaps[0].headroom is None
+
+
+# --- conclusion -----------------------------------------------------------------------------------------------
+def test_best_possible_conclusion_is_eligible_subject_to_conditions():
+    values = case_values()
+    results = list(run(values, rules=CONFIRMED).values())
+    c = conclude(results, policy_confirmed=True)
+    assert c.text == ELIGIBLE_WITH_CONDITIONS
+    assert "R7" in c.conditions
+
+
+def test_unconfirmed_policy_caps_at_manual_review():
+    c = conclude(list(run(case_values()).values()), policy_confirmed=RULES.confirmed)
+    assert c.text == MANUAL_REVIEW and any("unconfirmed" in r for r in c.reasons)
+
+
+def test_fail_without_and_with_approved_deviation():
+    results = list(run(case_values(amount_tested="250000000"), rules=CONFIRMED).values())
+    c = conclude(results, policy_confirmed=True)
+    assert c.text == NOT_ELIGIBLE and c.failing == ("R6",)
+    deviated = [replace(r, deviation_reference="DEV-1", deviation_approved_by="cro") if r.rule_id == "R6" else r
+                for r in results]
+    c = conclude(deviated, policy_confirmed=True)
+    assert c.text == UNDER_DEVIATION and c.deviations == ("DEV-1",)
+    unapproved = [replace(r, deviation_reference="DEV-1") if r.rule_id == "R6" else r for r in results]
+    assert conclude(unapproved, policy_confirmed=True).text == NOT_ELIGIBLE
+
+
+def test_limit_breach_counts_as_fail_and_nothing_is_ever_plain_eligible():
+    results = list(run(case_values(), rules=CONFIRMED).values())
+    rows = evaluate_limits(simulated_limits(), D("300000000"), snapshot_as_on=SNAPSHOT, as_of=date(2026, 10, 14))
+    assert conclude(results + rows, policy_confirmed=True).text == NOT_ELIGIBLE
+    no_monitoring = [r for r in results if r.rule_id != "R7"]
+    assert conclude(no_monitoring, policy_confirmed=True).text == MANUAL_REVIEW
+    assert conclude([], policy_confirmed=True).text == MANUAL_REVIEW
+    assert set(CONCLUSIONS) == {NOT_ELIGIBLE, UNDER_DEVIATION, MANUAL_REVIEW, ELIGIBLE_WITH_CONDITIONS}

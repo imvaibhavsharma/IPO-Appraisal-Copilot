@@ -60,16 +60,17 @@ def _counts(c: Any, snapshot_as_on: date, as_of: datetime) -> bool:
 def pending_commitments_total(commitments: Iterable[Any], *, snapshot_as_on: date, as_of: datetime,
                               industry: str | None = None, group: str | None = None,
                               issuer: str | None = None) -> Decimal:
-    """Sum of commitments for exactly one of industry, group or issuer (case-insensitive name match)."""
+    """Sum of counting commitments for one of industry, group or issuer (case-insensitive name match), or for all
+    of them when none is given (annual and capital market exposure limits)."""
     dims = {"industry": industry, "group_name": group, "issuer": issuer}
-    chosen = [(attr, v) for attr, v in dims.items() if v is not None]
-    if len(chosen) != 1:
-        raise ValueError("give exactly one of industry, group or issuer")
-    attr, wanted = chosen[0]
-    wanted = wanted.strip().casefold()
-    return sum((D(c.amount) for c in commitments
-                if (getattr(c, attr) or "").strip().casefold() == wanted and _counts(c, snapshot_as_on, as_of)),
-               Decimal(0))
+    chosen = [(attr, v.strip().casefold()) for attr, v in dims.items() if v is not None]
+    if len(chosen) > 1:
+        raise ValueError("give at most one of industry, group or issuer")
+
+    def selected(c: Any) -> bool:
+        return not chosen or (getattr(c, chosen[0][0]) or "").strip().casefold() == chosen[0][1]
+
+    return sum((D(c.amount) for c in commitments if selected(c) and _counts(c, snapshot_as_on, as_of)), Decimal(0))
 
 
 def params_from_policy(rules: Mapping[str, Any]) -> dict[str, Decimal]:

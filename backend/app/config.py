@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr = SecretStr("")   # Public documents only (enforced in llm/router.py)
     aws_region: str = "ap-south-1"
     snapshot_stale_hours: int = 24
+    exposure_max_age_days: int = 31     # older exposure snapshot: limits are Manual review (design §8.1)
+    rating_max_age_days: int = 365      # older credit rating: R1 is Manual review (design §8 R1)
     decimal_precision: int = 28
 
 

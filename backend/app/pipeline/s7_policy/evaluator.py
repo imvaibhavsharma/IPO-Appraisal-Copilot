@@ -1,9 +1,267 @@
 """
 Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review.
 
+- Operators (no code, no eval): gte, gt, lte, lt, all_gt, rating_at_least, monitoring_condition.
+- Band handling: none; both (Pass at both, Conditional if only one band passes, Fail at neither);
+  both_if_fresh_issue (as both when the metric is band-dependent, else one value); both_lower_worst_case (Pass if
+  the lower band passes, Conditional if only the upper band does); both_before_allotment (shown at both bands).
+- A missing input gives the rule's on_missing status (Manual review or Conditional, never Pass or Fail). An
+  uncertain input (open conflict, low confidence, NM metric, unreadable rating) gives Manual review.
+- monitoring_condition is always Conditional, never Pass.
+- Rules run on the consolidated basis; where standalone data exists and gives another status, the difference is
+  written into the reason for the reviewer.
+
 Inputs:   rules, metrics, fields
-Outputs:  Compliance Test Records
-Tests:    uncertain input never returns Pass or Fail
+Outputs:  RuleResult per rule, field names matching the Compliance Test Record
+Tests:    uncertain input never returns Pass or Fail (tests/test_policy.py)
 Design:   docs/design.md §8
-Status:   stub (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
+
+import operator
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Any
+
+from app.config import settings
+from app.core.errors import NormalisationError
+from app.models.enums import MetricExceptionStatus, PeriodType, PriceBasis, ReportingBasis, RuleStatus
+from app.pipeline.s5_validate.normalise import comparable_for_growth
+from app.pipeline.s6_calculate.engine import MetricResult, Results, Value
+from app.pipeline.s6_calculate.registry import Registry, load_registry
+from app.pipeline.s7_policy import rating_scale
+from app.pipeline.s7_policy.loader import Rule, RuleSet
+
+COMPARE: dict[str, Callable[[Any, Any], bool]] = {"gte": operator.ge, "gt": operator.gt, "lte": operator.le,
+                                                  "lt": operator.lt}
+NA = ReportingBasis.NOT_APPLICABLE
+_LAST_N_FY = re.compile(r"^(?P<key>[a-z_]+\.[a-z0-9_]+)_last_(?P<n>\d+)_fy$")
+
+
+@dataclass(frozen=True)
+class RuleResult:
+    """One Compliance Test Record's content (same field names), before it is stored."""
+    rule_id: str
+    rule_description: str
+    policy_clause: str
+    policy_version: str
+    rules_version: str
+    threshold: dict[str, Any]
+    actual_value: dict[str, Any]
+    status: RuleStatus
+    status_reason: str
+    reporting_basis: ReportingBasis
+    inputs_used: list[dict[str, Any]] = field(default_factory=list)
+    deviation_reference: str | None = None
+    deviation_approved_by: str | None = None
+
+
+class _Outcome:
+    def __init__(self, status: RuleStatus, reason: str, actual: dict[str, Any] | None = None,
+                 used: list[dict[str, Any]] | None = None):
+        self.status, self.reason, self.actual, self.used = status, reason, actual or {}, used or []
+
+
+def _missing(rule: Rule, what: str) -> _Outcome:
+    status = RuleStatus.CONDITIONAL if rule.on_missing == "conditional" else RuleStatus.MANUAL_REVIEW
+    return _Outcome(status, f"{what}; on missing input the rule gives {status.value}")
+
+
+def _uncertain(what: str) -> _Outcome:
+    return _Outcome(RuleStatus.MANUAL_REVIEW, f"uncertain input: {what}")
+
+
+def _field_ref(v: Value) -> dict[str, Any]:
+    return {"kind": "field", "key": v.key, "record_id": v.ref[0] if v.ref else None,
+            "version": v.ref[1] if v.ref else None}
+
+
+class _Evaluator:
+    def __init__(self, rules: RuleSet, metrics: Results, fields: Iterable[Value], as_of: date,
+                 uncertain_keys: Iterable[str], registry: Registry, rating_max_age_days: int):
+        self.rules, self.metrics, self.as_of = rules, metrics, as_of
+        self.fields: dict[str, list[Value]] = {}
+        for v in fields:
+            self.fields.setdefault(v.key, []).append(v)
+        self.uncertain = set(uncertain_keys)
+        self.uncertain_metrics = set(registry.downstream(self.uncertain))
+        self.rating_max_age = timedelta(days=rating_max_age_days)
+
+    # --- scalar rules on metrics ------------------------------------------------------------------------------
+    def _metric_values(self, name: str, basis: ReportingBasis) -> list[MetricResult]:
+        return [r for r in self.metrics.find(name) if r.reporting_basis in (basis, NA)]
+
+    def metric_rule(self, rule: Rule, basis: ReportingBasis) -> _Outcome:
+        name = rule.input.removeprefix("metric.")
+        if name in self.uncertain_metrics:
+            return _uncertain(f"{rule.input} depends on a field under review")
+        results = self._metric_values(name, basis)
+        if not results:
+            return _missing(rule, f"{rule.input} not computed")
+        used = [{"kind": "metric", "key": name, "price_basis": r.price_basis.value,
+                 "value": None if r.value is None else str(r.value)} for r in results]
+        actual = {(r.price_basis.value if r.price_basis != PriceBasis.NONE else "value"):
+                  (str(r.value) if r.value is not None else r.status.value) for r in results}
+        unsupported = [r for r in results if r.status == MetricExceptionStatus.UNSUPPORTED]
+        if unsupported:
+            out = _missing(rule, f"{rule.input}: {unsupported[0].note or 'missing input'}")
+            return _Outcome(out.status, out.reason, actual, used)
+        if bad := [r for r in results if r.status != MetricExceptionStatus.NONE]:
+            return _Outcome(RuleStatus.MANUAL_REVIEW, f"uncertain input: {rule.input} is {bad[0].status.value}",
+                            actual, used)
+
+        if rule.operator == "monitoring_condition":
+            return _Outcome(RuleStatus.CONDITIONAL, "Monitoring condition after purchase: sell trigger at "
+                            + ", ".join(f"{k} {v}" for k, v in actual.items())
+                            + "; final trigger set from the acquisition price after allotment", actual, used)
+
+        compare = COMPARE[rule.operator]
+        passes = {r.price_basis: compare(r.value, rule.value) for r in results}
+        return _Outcome(*self._band_status(rule, passes), actual, used)
+
+    @staticmethod
+    def _band_status(rule: Rule, passes: dict[PriceBasis, bool]) -> tuple[RuleStatus, str]:
+        if set(passes) == {PriceBasis.NONE}:
+            ok = passes[PriceBasis.NONE]
+            return (RuleStatus.PASS, "meets the threshold") if ok else (RuleStatus.FAIL, "breaches the threshold")
+        lower, upper = passes.get(PriceBasis.LOWER), passes.get(PriceBasis.UPPER)
+        if lower is None or upper is None:
+            return RuleStatus.MANUAL_REVIEW, "a price-band end is missing"
+        if rule.price_band == "both_lower_worst_case":
+            if lower:
+                return RuleStatus.PASS, "meets the threshold at the lower band (worst case)"
+            if upper:
+                return RuleStatus.CONDITIONAL, "meets the threshold at the upper band only"
+            return RuleStatus.FAIL, "breaches the threshold at both bands"
+        if lower and upper:
+            return RuleStatus.PASS, "meets the threshold at both bands"
+        if not lower and not upper:
+            return RuleStatus.FAIL, "breaches the threshold at both bands"
+        return RuleStatus.CONDITIONAL, f"meets the threshold at the {'upper' if upper else 'lower'} band only"
+
+    # --- all_gt over the last n full years ------------------------------------------------------------------------
+    def years_rule(self, rule: Rule, basis: ReportingBasis) -> _Outcome:
+        m = _LAST_N_FY.match(rule.input)
+        if not m:
+            return _uncertain(f"{rule.input} is not a supported input")
+        key, n = m["key"], int(m["n"])
+        if key in self.uncertain:
+            return _uncertain(f"{key} is under review")
+        values = [v for v in self.fields.get(key, []) if v.basis in (basis, NA) and v.period is not None]
+        full = sorted((v for v in values if v.period.type == PeriodType.FULL_YEAR), key=lambda v: v.period.end)
+        stubs = [v for v in values if v.period.type == PeriodType.STUB]
+        if not full:
+            return _missing(rule, f"no full-year {key}")
+        if len({v.period.end for v in full}) != len(full) or any(v.conflict for v in full):
+            return _uncertain(f"{key} has conflicting values")
+        last = full[-n:]
+        actual = {v.period.label: (None if v.value is None else str(v.value)) for v in last}
+        used = [_field_ref(v) for v in last]
+        if len(last) < n or any(v.value is None for v in last):
+            out = _missing(rule, f"needs {key} for {n} full years, found {sum(v.value is not None for v in last)}")
+            return _Outcome(out.status, out.reason, actual, used)
+        if not all(comparable_for_growth(a.period, b.period) for a, b in zip(last, last[1:], strict=False)):
+            return _Outcome(RuleStatus.MANUAL_REVIEW, f"the last {n} full years are not consecutive", actual, used)
+        ok = all(v.value > rule.value for v in last)
+        status, reason = ((RuleStatus.PASS, f"above {rule.value} in each of the last {n} full years") if ok else
+                          (RuleStatus.FAIL, "not above the threshold in "
+                           + ", ".join(v.period.label for v in last if not v.value > rule.value)))
+        stub_losses = [v.period.label for v in stubs if v.value is not None and v.period.end > last[-1].period.end
+                       and not v.value > rule.value]
+        if stub_losses:
+            reason += f"; note: stub period below the threshold ({', '.join(stub_losses)})"
+        return _Outcome(status, reason, actual, used)
+
+    # --- R1 credit rating ---------------------------------------------------------------------------------------
+    def rating_rule(self, rule: Rule) -> _Outcome:
+        if rule.input in self.uncertain:
+            return _uncertain(f"{rule.input} is under review")
+        values = self.fields.get(rule.input, [])
+        entries: list[Any] = []
+        for v in values:
+            if v.conflict:
+                return _uncertain(f"{rule.input} has a conflict")
+            if v.value is not None:
+                entries.extend(v.value if isinstance(v.value, list) else [v.value])
+        if not entries:
+            return _missing(rule, "no credit rating")
+        used = [_field_ref(v) for v in values]
+        ratings = []
+        for entry in entries:
+            text, dated = (entry.get("text", ""), entry.get("date")) if isinstance(entry, dict) else (str(entry), None)
+            try:
+                ratings.append((rating_scale.parse_rating(text), dated))
+            except NormalisationError:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"unrecognised rating {text!r}", {"ratings": [text]}, used)
+        actual = {"ratings": [r.raw for r, _ in ratings]}
+        for r, dated in ratings:
+            if r.status != rating_scale.ACTIVE:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating {r.status}: {r.raw}", actual, used)
+            if r.enhanced:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"credit-enhanced rating is not the issuer's own: {r.raw}",
+                                actual, used)
+            if dated is None:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating date unknown: {r.raw}", actual, used)
+            if dated > self.as_of or self.as_of - dated > self.rating_max_age:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating dated {dated} is outside the configured age",
+                                actual, used)
+
+        def severity(r: rating_scale.Rating) -> tuple[int, int]:
+            return r.rank, 1 if (r.watch or r.outlook == "Negative") else 0
+
+        lowest = max((r for r, _ in ratings), key=severity)
+        actual["applied"] = lowest.raw
+        floor = rule.threshold["rating"]
+        if not rating_scale.at_least(lowest.grade, floor):
+            return _Outcome(RuleStatus.FAIL, f"lowest rating {lowest.grade} is below {floor}", actual, used)
+        if lowest.watch or lowest.outlook == "Negative":
+            return _Outcome(RuleStatus.CONDITIONAL, f"{lowest.grade} with negative outlook or rating watch", actual,
+                            used)
+        if lowest.outlook in rule.threshold["outlook_in"]:
+            return _Outcome(RuleStatus.PASS, f"{lowest.grade} {lowest.outlook}", actual, used)
+        return _Outcome(RuleStatus.MANUAL_REVIEW, f"outlook {lowest.outlook or 'not stated'} needs review", actual,
+                        used)
+
+    # --- dispatch -------------------------------------------------------------------------------------------------
+    def outcome(self, rule: Rule, basis: ReportingBasis) -> _Outcome:
+        if rule.operator == "rating_at_least":
+            return self.rating_rule(rule)
+        if rule.operator == "all_gt":
+            return self.years_rule(rule, basis)
+        if rule.input.startswith("metric."):
+            return self.metric_rule(rule, basis)
+        return _uncertain(f"{rule.input} cannot be read by operator {rule.operator}")
+
+    def has_basis(self, rule: Rule, basis: ReportingBasis) -> bool:
+        m = _LAST_N_FY.match(rule.input)
+        key = m["key"] if m else rule.input
+        if key.startswith("metric."):
+            return any(r.reporting_basis == basis for r in self.metrics.find(key.removeprefix("metric.")))
+        return any(v.basis == basis for v in self.fields.get(key, []))
+
+    def evaluate(self, rule: Rule, primary: ReportingBasis) -> RuleResult:
+        out = self.outcome(rule, primary)
+        reason = out.reason
+        basis = primary if self.has_basis(rule, primary) else NA
+        for other in (ReportingBasis.CONSOLIDATED, ReportingBasis.STANDALONE):
+            if other != primary and self.has_basis(rule, other):
+                alt = self.outcome(rule, other)
+                if alt.status != out.status:
+                    reason += f"; {other.value} basis: {alt.status.value} ({alt.reason})"
+        return RuleResult(rule_id=rule.id, rule_description=rule.description, policy_clause=rule.clause,
+                          policy_version=self.rules.policy_version, rules_version=self.rules.rules_version,
+                          threshold={"operator": rule.operator, **rule.threshold}, actual_value=out.actual,
+                          status=out.status, status_reason=reason, reporting_basis=basis, inputs_used=out.used)
+
+
+def evaluate_rules(rules: RuleSet, *, metrics: Results, fields: Iterable[Value], as_of: date,
+                   uncertain_keys: Iterable[str] = (), registry: Registry | None = None,
+                   rating_max_age_days: int | None = None,
+                   primary_basis: ReportingBasis = ReportingBasis.CONSOLIDATED) -> list[RuleResult]:
+    """Every rule once, on the primary basis. uncertain_keys: fields with an open conflict or low confidence."""
+    ev = _Evaluator(rules, metrics, fields, as_of, uncertain_keys, registry or load_registry(),
+                    settings.rating_max_age_days if rating_max_age_days is None else rating_max_age_days)
+    return [ev.evaluate(rule, primary_basis) for rule in rules.rules]
+

@@ -66,11 +66,11 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 58 | `backend/app/pipeline/s6_calculate/issue_valuation.py` | 6 Calculate | Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV/EBITDA, P/B, free float | Vaibhav | done | ✓ |
 | 59 | `backend/app/pipeline/s6_calculate/anchor_metrics.py` | 6 Calculate | Anchor share of issue/QIB, top-5 concentration, mix by category | Vaibhav | done |  |
 | 60 | `backend/app/pipeline/s6_calculate/bank_metrics.py` | 6 Calculate | Bank holding after allotment, stop-loss trigger, headroom per limit | Vaibhav | done |  |
-| 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects |  | stub | ✓ |
-| 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review |  | stub | ✓ |
-| 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale |  | stub | ✓ |
-| 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit |  | stub | ✓ |
-| 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations |  | stub | ✓ |
+| 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects | Vaibhav | done | ✓ |
+| 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review | Vaibhav | done | ✓ |
+| 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale | Vaibhav | done | ✓ |
+| 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit | Vaibhav | done | ✓ |
+| 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations | Vaibhav | done | ✓ |
 | 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built |  | stub | ✓ |
 | 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets |  | stub | ✓ |
 | 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every cell with Python |  | stub |  |
@@ -101,7 +101,7 @@ Status values: `stub` · `draft` (config to confirm) · `in progress` · `done`.
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 |  | stub |  |
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
-| 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 |  | stub |  |
+| 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
 | 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
 | 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
