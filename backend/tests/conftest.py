@@ -5,6 +5,9 @@ import pytest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+# Tests never touch the network, whatever a developer's .env says (environment variables beat .env files).
+os.environ["LLM_PROVIDER"] = "mock"
+
 
 @pytest.fixture
 def engine():
