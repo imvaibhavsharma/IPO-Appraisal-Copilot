@@ -47,8 +47,8 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
 | 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label | Vaibhav | done | ✓ |
 | 41 | `backend/app/pipeline/s2_parse/ocr.py` | 2 Parse/OCR | OCR for scanned pages: Textract (English) with Tesseract fallback; Hindi via vision model |  | stub |  |
-| 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (pdfplumber/Camelot); header paths per cell; joins multi-page tables |  | stub | ✓ |
-| 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP pages by the running section header (SEBI ICDR headings) |  | stub | ✓ |
+| 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (PyMuPDF table finder, pdfplumber's algorithm); header paths per cell; joins multi-page tables | Vaibhav | done | ✓ |
+| 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP/DRHP pages from the table of contents and section headings (SEBI ICDR headings) | Vaibhav | done | ✓ |
 | 44 | `backend/app/pipeline/s3_classify/llm_fallback.py` | 3 Classify | LLM labels only pages the rules could not label |  | stub |  |
 | 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by header path |  | stub | ✓ |
 | 46 | `backend/app/pipeline/s4_extract/vision_reader.py` | 4 Extract | Method B: vision model reads the page image independently |  | stub |  |
@@ -95,7 +95,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
 | 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |
 | 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
-| 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections |  | draft |  |
+| 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections and the headings that start them | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
@@ -145,3 +145,5 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |
 | 138 | `backend/tests/test_storage.py` + `test_file_safety.py` + `test_ingest.py` | Tests | Storage contract (local and S3), file safety, ingest (checksum identity, versions, audit) | Vaibhav | done | ✓ |
 | 139 | `backend/tests/test_text_layer.py` + `test_page_labels.py` | Tests | Streaming, rotation, stored words, idempotent parse; printed labels incl. real RHP gold pages and the DRHP numbering jump | Vaibhav | done | ✓ |
+| 140 | `backend/tests/test_tables.py` | Tests | Header paths, spanning and partial headers, row groups, missed column rule, continued tables joined, rotated pages, cache; real RHP statements | Vaibhav | done | ✓ |
+| 141 | `backend/tests/test_classify_rules.py` | Tests | Contents parsing, heading matching, section mapping; real RHP matches gold and contents; DRHP | Vaibhav | done | ✓ |
