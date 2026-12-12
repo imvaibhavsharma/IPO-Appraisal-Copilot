@@ -161,13 +161,41 @@ def test_classify_document_sets_page_sections_once_and_audits(session, store):
     assert events[0].after_value["toc_entries"] == 4 and events[0].after_value["sections"]["Risk factors"] == 2
 
 
-def test_classify_document_skips_other_document_types(session, store):
+def test_other_documents_get_their_document_type_label(session, store):
     doc = ingest(session, store, rhp_like_pdf(),
                  DocumentMeta("ad.pdf", DocumentType.PRICE_BAND_AD_EN, Confidentiality.PUBLIC),
                  uploaded_by="analyst").document
     parse_document(session, store, doc)
+    pages = classify_document(session, store, doc)
+    assert {p.section for p in pages} == {"Price band advertisement"}
+    assert all(p.section_method == RULE for p in pages)
+
+
+def test_templates_and_previous_notes_get_no_section(session, store):
+    doc = ingest(session, store, rhp_like_pdf(),
+                 DocumentMeta("note.pdf", DocumentType.PREVIOUS_NOTE, Confidentiality.INTERNAL),
+                 uploaded_by="analyst").document
+    parse_document(session, store, doc)
     assert classify_document(session, store, doc) == []
     assert all(p.section_method == NONE for p in session.scalars(select(Page)).all())
+
+
+def test_document_without_contents_or_headings_is_classified_once(session, store):
+    plain = pymupdf.open()
+    plain.new_page(width=595, height=842).insert_text((72, 100), "No headings on this page at all", fontname="helv")
+    doc = ingest(session, store, plain.tobytes(), DocumentMeta("rhp.pdf", DocumentType.RHP, Confidentiality.PUBLIC),
+                 uploaded_by="analyst").document
+    parse_document(session, store, doc)
+    classify_document(session, store, doc)
+    classify_document(session, store, doc)
+    events = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.classified")).all()
+    assert len(events) == 1 and events[0].after_value["unlabelled"] == 1
+
+
+def test_every_document_type_label_is_a_known_type():
+    assert set(CAT.by_doc_type) <= {t.value for t in DocumentType}
+    assert DocumentType.PREVIOUS_NOTE.value not in CAT.by_doc_type
+    assert DocumentType.TEMPLATE.value not in CAT.by_doc_type
 
 
 def sources(node):
@@ -214,6 +242,13 @@ def test_real_drhp_sections_follow_the_page_number_jump(session, store):
     labelled = {p.section for p in pages if p.section}
     assert {"Risk factors", "Capital structure", "Restated financial information", "Offer structure"} <= labelled
     assert sum(p.section_method == NONE for p in pages) == 0
+
+
+def test_gold_sections_are_catalogue_labels():
+    gold = yaml.safe_load(GOLD.read_text(encoding="utf-8"))
+    known = set(CAT.labels) | set(CAT.by_doc_type.values())
+    used = {src["section"] for src in sources(gold) if src.get("section")}
+    assert used and used <= known, used - known
 
 
 def test_sections_file_is_safe_yaml():

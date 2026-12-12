@@ -75,8 +75,9 @@ Ten modules, each with one job and a clear contract. Modules talk through the da
 
 ### 4.3 Page classifier
 
-- Labels each RHP page with its section, first by rules on the running section header that RHPs print on every page, then by an LLM only for pages the rules cannot label.
-- Sections: Offer document summary, Risk factors, Capital structure, Objects of the offer, Basis for offer price, Industry overview, Our business, Management, Promoters and promoter group, Restated financial information, Other financial information, Outstanding litigation, Offer structure.
+- Labels each RHP page with its section, first by rules, then by an LLM only for pages the rules cannot label. The rules read the table of contents and the bold heading that opens each section (the Tonbo RHP prints no running header); headings are mapped to sections in `catalogue/sections.yaml`. Front matter is "Cover page". Pages of sections outside the list below get no section and are not sent to the LLM.
+- Other documents are not split: every page gets one label by document type (Price band advertisement, Price band advertisement (Hindi), Anchor allocation, Exchange filing, Web page snapshot, and so on).
+- Sections: Cover page, Offer document summary, Risk factors, Capital structure, Objects of the offer, Basis for offer price, Industry overview, Our business, Management, Promoters and promoter group, Restated financial information, Other financial information, Outstanding litigation, Offer structure.
 - Extractors receive only the tables and pages they need, split into chunks that fit the model's context. A 60-page financial section is sent table by table, never whole.
 
 ### 4.4 Field extractors

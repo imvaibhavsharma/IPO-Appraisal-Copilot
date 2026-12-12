@@ -210,7 +210,7 @@
             "doc_type": "price_band_ad_en",
             "page_index": 0,
             "page_label": null,
-            "section": "Price band",
+            "section": "Price band advertisement",
             "bbox": [
               317.5,
               645.1,
@@ -278,7 +278,7 @@
             "doc_type": "price_band_ad_en",
             "page_index": 0,
             "page_label": null,
-            "section": "Price band",
+            "section": "Price band advertisement",
             "bbox": [
               381.8,
               645.1,
@@ -346,7 +346,7 @@
             "doc_type": "price_band_ad_en",
             "page_index": 0,
             "page_label": null,
-            "section": "Price band",
+            "section": "Price band advertisement",
             "bbox": [
               466.5,
               679.7,
@@ -378,7 +378,7 @@
             "doc_type": "approved_snapshot",
             "page_index": 1,
             "page_label": null,
-            "section": "Issue information",
+            "section": "Web page snapshot",
             "bbox": [
               45.8,
               253.0,
@@ -634,7 +634,7 @@
             "doc_type": "approved_snapshot",
             "page_index": 0,
             "page_label": null,
-            "section": "IPO details",
+            "section": "Web page snapshot",
             "bbox": [
               40.0,
               318.0,

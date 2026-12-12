@@ -15,6 +15,10 @@ section outside the catalogue (Definitions, Offer procedure, ...) still ends the
 labelled by rule with no section, so the LLM fallback only sees pages the rules could not place at all. With
 no contents page, only catalogue headings count and the front matter is left unlabelled.
 
+Other documents (ads, anchor letter, filings, snapshots, policy) are not split into sections: every page gets
+the label sections.yaml gives their document type. Templates and previous IC notes get none. Each document is
+classified once (one audit event); a second call returns its pages unchanged.
+
 Inputs:   Page text (PDF bytes from storage, Page rows from s2_parse)
 Outputs:  section label or None per page (Page.section, Page.section_method = rule)
 Tests:    tests/test_classify_rules.py: known headers map to the sections; real RHP matches gold and contents
@@ -35,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
 from app.core.storage import Storage
+from app.models.audit_event import AuditEvent
 from app.models.document import Document
 from app.models.enums import ClassificationMethod, DocumentType
 from app.models.page import Page
@@ -68,6 +73,7 @@ class Assignment:
 class SectionCatalogue:
     labels: list[str]
     by_heading: dict[str, str]
+    by_doc_type: dict[str, str]
 
 
 def normalize_heading(text: str) -> str:
@@ -81,7 +87,8 @@ def load_sections(path: Path = SECTIONS_PATH) -> SectionCatalogue:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     labels = [s["label"] for s in data["sections"]]
     by_heading = {normalize_heading(h): s["label"] for s in data["sections"] for h in s.get("headings") or []}
-    return SectionCatalogue(labels, by_heading)
+    by_doc_type = {DocumentType(k).value: v for k, v in (data.get("document_sections") or {}).items()}
+    return SectionCatalogue(labels, by_heading, by_doc_type)
 
 
 def parse_toc(lines: list[str]) -> list[TocEntry]:
@@ -187,19 +194,31 @@ def classify(page_labels: list[str | None], headings: list[list[str]], toc: list
     return out
 
 
+def _classified(session: Session, document: Document) -> bool:
+    return session.scalars(select(AuditEvent.seq).where(
+        AuditEvent.action == "document.classified", AuditEvent.record_id == document.id).limit(1)).first() is not None
+
+
 def classify_document(session: Session, storage: Storage, document: Document) -> list[Page]:
-    """Set Page.section by rule for an RHP or DRHP already parsed by s2; once per document, audited."""
-    if document.doc_type not in OFFER_DOCUMENTS or document.mime_type != "application/pdf":
+    """Set Page.section by rule for a document already parsed by s2; once per document, audited."""
+    catalogue = load_sections()
+    doc_label = catalogue.by_doc_type.get(DocumentType(document.doc_type).value)
+    offer = document.doc_type in OFFER_DOCUMENTS and document.mime_type == "application/pdf"
+    if not offer and doc_label is None:
         return []
     pages = list(session.scalars(select(Page).where(Page.document_id == document.id).order_by(Page.page_index)))
-    if not pages or any(p.section_method == ClassificationMethod.RULE for p in pages):
+    if not pages or _classified(session, document):
         return pages
-    catalogue = load_sections()
-    with pymupdf.open(stream=storage.get(document.storage_path), filetype="pdf") as doc:
-        toc_page, toc = find_toc(doc)
-        titles = {e.title for e in toc} or set(catalogue.by_heading)
-        headings = [find_headings(heading_lines(doc.load_page(i)), titles) for i in range(doc.page_count)]
-    assignments = classify([p.printed_label for p in pages], headings, toc, catalogue, toc_page=toc_page)
+    toc: list[TocEntry] = []
+    toc_page = None
+    if offer:
+        with pymupdf.open(stream=storage.get(document.storage_path), filetype="pdf") as doc:
+            toc_page, toc = find_toc(doc)
+            titles = {e.title for e in toc} or set(catalogue.by_heading)
+            headings = [find_headings(heading_lines(doc.load_page(i)), titles) for i in range(doc.page_count)]
+        assignments = classify([p.printed_label for p in pages], headings, toc, catalogue, toc_page=toc_page)
+    else:
+        assignments = [Assignment(doc_label, None, ClassificationMethod.RULE)] * len(pages)
     for page, a in zip(pages, assignments, strict=True):
         if a.method == ClassificationMethod.RULE:
             page.section, page.section_method = a.section, a.method

@@ -400,13 +400,13 @@
         "file_name": "chittorgarh_2026-10-13T1100.pdf",
         "page_index": 0,
         "page_label": null,
-        "section": "IPO details"
+        "section": "Web page snapshot"
       },
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
       "prev_hash": "b47f9eb9ff0bb27f5c14ee703c06f4642c409dd6872bbe67221db71c7b0fc4b6",
-      "hash": "fa02d98dd5870fea7b9ca549514483fe60b000a4ee56829770560ecc9bbd15af"
+      "hash": "dc67d7df49ad9ec34da52dfd0bd8257d6bea42cadffc1200e72402e0852ac329"
     },
     {
       "seq": 17,
@@ -429,8 +429,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "fa02d98dd5870fea7b9ca549514483fe60b000a4ee56829770560ecc9bbd15af",
-      "hash": "5057cd54780f22fb181ebac5aedfcf2b151fdc627660fc936c51717c59f54b40"
+      "prev_hash": "dc67d7df49ad9ec34da52dfd0bd8257d6bea42cadffc1200e72402e0852ac329",
+      "hash": "ef9c3adf5a272fa93acd4ae848934e3e2d507456a88aa8c183503715ab7c23f5"
     },
     {
       "seq": 18,
@@ -457,13 +457,13 @@
         "file_name": "price_band_ad_en.pdf",
         "page_index": 0,
         "page_label": null,
-        "section": "Price band"
+        "section": "Price band advertisement"
       },
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "5057cd54780f22fb181ebac5aedfcf2b151fdc627660fc936c51717c59f54b40",
-      "hash": "3812aa69b70262832806f007fb21596dab78b12fdd9d95485281c369cdd90b37"
+      "prev_hash": "ef9c3adf5a272fa93acd4ae848934e3e2d507456a88aa8c183503715ab7c23f5",
+      "hash": "4421d9e0b1ae9c8547a02dca960cdbbfd1b66a984b2a2424483332e7a0867bca"
     },
     {
       "seq": 19,
@@ -486,8 +486,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "3812aa69b70262832806f007fb21596dab78b12fdd9d95485281c369cdd90b37",
-      "hash": "b705427e807712fecf4f971c4c2c6c04710ca04650c31e6fe55da627d414d269"
+      "prev_hash": "4421d9e0b1ae9c8547a02dca960cdbbfd1b66a984b2a2424483332e7a0867bca",
+      "hash": "5c6d6b8a9aef98204e342bc1ea53b8a421fa5836d3a2e93da2ef24a09bd4c42a"
     }
   ],
   "next_cursor": null

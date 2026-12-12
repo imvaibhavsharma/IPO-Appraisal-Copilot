@@ -312,7 +312,7 @@ add_field("issue.price_band_lower", "665", src=ad_en_lower,
 add_field("issue.price_band_upper", "700", src=ad_en_upper, version=2, status="Reviewer-confirmed",
           note="Hindi advertisement OCR had low confidence; confirmed against the English advertisement",
           cands=[("700", "`700.00", ad_en_upper, "Text", 2, True), ("700", "₹७००", ad_hi_band, "OCR", 2, False)])
-nse_lot = cite("nse", 1, None, "Issue information", [45.8, 253.0, 314.9, 267.7])
+nse_lot = cite("nse", 1, None, "Web page snapshot", [45.8, 253.0, 314.9, 267.7])
 ad_en_lot = gold_cite(g["issue.lot_size"])
 add_field("issue.lot_size", "21", src=ad_en_lot, confidence="Medium",
           note="Exchange snapshot agrees but is stale at the appraisal as-of time",
@@ -329,7 +329,7 @@ c = gold_cite(g["issue.registrar"])
 add_field("issue.registrar", g["issue.registrar"]["expected"], src=c, value_kind="text",
           cands=[(g["issue.registrar"]["expected"], "KFin Technologies Limited", c, "Text", 1, True)])
 c = gold_cite(g["issue.listing_exchanges"])
-chit = cite("chittorgarh", 0, None, "IPO details", [40.0, 318.0, 300.0, 334.0])
+chit = cite("chittorgarh", 0, None, "Web page snapshot", [40.0, 318.0, 300.0, 334.0])
 add_field("issue.listing_exchanges", None, src=None, value_kind="list", version=2, status="Conflict",
           confidence="Low", exceptions=[EXC["listing_conflict"]],
           note="Sources disagree beyond tolerance; a reviewer must pick a value",
@@ -545,7 +545,7 @@ EXCEPTIONS = [
          description="NSE issue information snapshot (data as of 12 Oct 2026, 18:00 IST) is more than 24 hours "
                      "older than the appraisal as-of time (14 Oct 2026, 09:00 IST).",
          linked=[("document", DOCS["nse"]["document_id"], 1, DOCS["nse"]["file_name"])],
-         source=cite("nse", 1, None, "Issue information", None), created=ts(12, 18, 21)),
+         source=cite("nse", 1, None, "Web page snapshot", None), created=ts(12, 18, 21)),
     dict(key="rating_missing", type="Missing field", severity="Critical", blocking=True, status="Open",
          description="Credit rating is a critical field and no rating rationale has been uploaded.",
          linked=[("field", fid("issuer.credit_rating")[0], 1, "Credit rating")], source=None, created=ts(12, 11, 2)),
@@ -771,8 +771,8 @@ for d_key, idx, label, section in [("rhp", 0, None, "Cover page"), ("rhp", 1, No
                                    ("rhp", 110, "106", "Capital structure"), ("rhp", 119, "115", "Capital structure"),
                                    ("ad_en", 0, None, "Price band advertisement"),
                                    ("ad_hi", 0, None, "Price band advertisement (Hindi)"),
-                                   ("anchor", 3, None, "Anchor allocation"), ("nse", 1, None, "Issue information"),
-                                   ("chittorgarh", 0, None, "IPO details")]:
+                                   ("anchor", 3, None, "Anchor allocation"), ("nse", 1, None, "Web page snapshot"),
+                                   ("chittorgarh", 0, None, "Web page snapshot")]:
     w, h = PAGE_SIZES.get((d_key, idx), A4)
     ocr = d_key == "ad_hi"
     PAGES[f"{DOCS[d_key]['document_id']}:{idx}"] = {

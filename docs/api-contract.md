@@ -142,6 +142,10 @@ investment_policy, exposure_summary, approved_snapshot, rating_rationale, templa
 Confidential documents the user is not cleared for are listed without `file` access (403 on `/file`).
 
 `Page`: `document_id, page_index, page_label, width, height, section, has_text_layer, ocr_engine | null, language, rotation`.
+`section` (also in every `Citation`) is one of the labels in `backend/app/catalogue/sections.yaml`: for an RHP or DRHP,
+`Cover page`, `Risk factors`, `Capital structure`, `Restated financial information`, ...; for other documents one
+label per document type (`Price band advertisement`, `Anchor allocation`, `Web page snapshot`, ...). It is `null` on
+RHP pages of sections outside that list (Definitions, Offer procedure, ...). Show it as text; never branch on it.
 
 ### Fields (Extracted Field Records), candidates and corrections
 

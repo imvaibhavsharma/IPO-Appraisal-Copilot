@@ -10,6 +10,20 @@
 # SUMMARY FINANCIAL INFORMATION is filed under Restated financial information: it is drawn from the restated
 # statements and is where the extractors look for the summary figures. MD&A, the capitalisation statement and
 # financial indebtedness are filed under Other financial information (the rest of Section V).
+#
+# document_sections: documents that are not split into sections get one label for every page, by document type,
+# so a citation from an ad, the anchor letter or a web snapshot still names a section. Templates and previous IC
+# notes get none (they are never cited).
+document_sections:
+  price_band_ad_en: Price band advertisement
+  price_band_ad_hi: Price band advertisement (Hindi)
+  anchor_filing: Anchor allocation
+  official_filing: Exchange filing
+  approved_snapshot: Web page snapshot
+  rhp_addendum: Addendum
+  rating_rationale: Rating rationale
+  investment_policy: Investment policy
+  exposure_summary: Exposure summary
 sections:
   - label: Cover page
     headings: []

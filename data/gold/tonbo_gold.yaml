@@ -38,18 +38,18 @@ fields:
     status: confirmed
     printed: "`665.00"
     note: "RHP shows ₹[●]; the ad's text layer renders ₹ as a backtick (normalise handles it)"
-    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band, bbox: [317.5, 645.1, 359.6, 659.3]}
+    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band advertisement, bbox: [317.5, 645.1, 359.6, 659.3]}
   issue.price_band_upper:
     expected: "700"
     unit: INR_per_share
     status: confirmed
     printed: "`700.00"
-    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band, bbox: [381.8, 645.1, 423.9, 659.3]}
+    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band advertisement, bbox: [381.8, 645.1, 423.9, 659.3]}
   issue.lot_size:
     expected: "21"
     status: confirmed
     note: "'Bids can be made for a minimum of 21 Equity Shares ... and in multiples of 21'; NSE issue information agrees (Bid Lot 21)"
-    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band, bbox: [466.5, 679.7, 479.3, 693.7]}
+    source: {doc: price_band_ad_en, pdf_page_index: 0, page_label: null, section: Price band advertisement, bbox: [466.5, 679.7, 479.3, 693.7]}
   issue.anchor_date:
     expected: "2026-10-14"
     status: confirmed
