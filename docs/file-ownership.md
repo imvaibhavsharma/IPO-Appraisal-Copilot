@@ -141,3 +141,5 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 133 | `frontend/src/components/ui/` | Frontend | shadcn/ui components (button, badge, card, table, tabs, textarea, dialog, separator, skeleton) | Rashmi | done |  |
 | 134 | `frontend/` config (`package.json`, `vite.config.ts`, `tsconfig*.json`, `components.json`, `src/index.css`) | Frontend | Vite, TypeScript, Tailwind v4 design tokens, shadcn setup, /api proxy | Rashmi | done |  |
 | 135 | `backend/tests/test_sanity_checks.py` | Tests | Band cap, Mainboard minimum application value, stated issue size; Fail → Low confidence exception, never corrected | Vaibhav | done | ✓ |
+| 136 | `data/sources.yaml` | Data | Source PDF list: SHA-256, size, date, as-of status, sharing; PDFs live in the team Drive | Vaibhav | done | ✓ |
+| 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |

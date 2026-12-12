@@ -24,7 +24,7 @@ npm run build                  # typecheck + production build (CI runs this)
 | `VITE_DEMO_USER` | Prototype auth: sent as `X-Demo-User` with real API calls |
 
 **Source pages in mock mode.** The PDF viewer loads `/local/<file_name>` in mock mode. Copy these files from
-`data/raw/tonbo/` (ask Vaibhav) into `frontend/public/local/`, keeping the names: `rhp.pdf`, `price_band_ad_en.pdf`,
+the team Drive folder (see `data/README.md`) into `frontend/public/local/`, keeping the names: `rhp.pdf`, `price_band_ad_en.pdf`,
 `anchor_letter.pdf` and `nse_issue_info.pdf`. That folder is gitignored: never commit PDFs. Without a file the viewer
 shows the citation text instead of the page. Citations into those four files have real page and box positions; the
 Hindi ad and the aggregator snapshot are not uploaded yet, so their citations are illustrative.
