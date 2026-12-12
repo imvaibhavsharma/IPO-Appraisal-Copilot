@@ -55,7 +55,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 47 | `backend/app/pipeline/s4_extract/text_fields.py` + `backend/tests/test_text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, rating) from the text layer as cited candidates; prose groups (industry, risks, objects) left to the LLM extractor | Vaibhav | done | ✓ |
 | 48 | `backend/app/pipeline/s4_extract/anchor.py` | 4 Extract | Parses the anchor allocation file into per-investor rows with category |  | stub |  |
 | 49 | `backend/app/pipeline/s5_validate/normalise.py` | 5 Validate | Parses numbers straight to Decimal; units (₹ lakh/crore/million), brackets, dashes, periods, basis | Vaibhav | done | ✓ |
-| 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance |  | stub | ✓ |
+| 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance | Vaibhav | done | ✓ |
 | 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis | Vaibhav | done |  |
 | 52 | `backend/app/pipeline/s5_validate/availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable |  | stub | ✓ |
 | 53 | `backend/app/pipeline/s5_validate/confidence.py` | 5 Validate | Assigns rule-based High/Medium/Low bands |  | stub |  |
@@ -99,7 +99,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 144 | `backend/app/catalogue/row_labels.yaml` + `backend/tests/test_table_reader.py` | Catalogue | Config: which statement and printed row label carry each financial field (method A) | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
-| 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
+| 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 | Vaibhav | done |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 | Vaibhav | done |  |
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
