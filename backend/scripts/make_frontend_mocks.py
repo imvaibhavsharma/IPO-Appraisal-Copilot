@@ -117,15 +117,28 @@ def display(value: Any, unit: str | None) -> str | None:
 
 
 # --- documents and pages ----------------------------------------------------------------------------------------
-RHP_PATH = REPO / "data" / "raw" / "tonbo" / "rhp.pdf"
-PAGE_SIZES: dict[int, tuple[float, float]] = {}
-RHP_CHECKSUM = "sha256-unavailable-run-with-data/raw/tonbo/rhp.pdf"
-if RHP_PATH.exists():
+RAW = REPO / "data" / "raw" / "tonbo"
+PAGE_SIZES: dict[tuple[str, int], tuple[float, float]] = {}      # (doc key, page index) -> (width, height)
+REAL: dict[str, dict[str, Any]] = {}                               # doc key -> real checksum and page count
+
+
+def read_real(doc_key: str, file_name: str, pages: tuple[int, ...]) -> None:
+    """Checksum, page count and page sizes from the real file when it is present locally (data/raw is gitignored)."""
+    path = RAW / file_name
+    if not path.exists():
+        return
     import pymupdf
-    with pymupdf.open(RHP_PATH) as pdf:
-        for i in (0, 1, 93, 110):
-            PAGE_SIZES[i] = (round(pdf[i].rect.width, 2), round(pdf[i].rect.height, 2))
-    RHP_CHECKSUM = hashlib.sha256(RHP_PATH.read_bytes()).hexdigest()
+    with pymupdf.open(path) as pdf:
+        for i in pages:
+            PAGE_SIZES[(doc_key, i)] = (round(pdf[i].rect.width, 2), round(pdf[i].rect.height, 2))
+        REAL[doc_key] = {"checksum": hashlib.sha256(path.read_bytes()).hexdigest(), "page_count": pdf.page_count}
+
+
+read_real("rhp", "rhp.pdf", (0, 1, 93, 110, 119))
+read_real("ad_en", "price_band_ad_en.pdf", (0,))
+read_real("anchor", "anchor_letter.pdf", (3,))
+read_real("nse", "nse_issue_info.pdf", (1,))
+RHP_CHECKSUM = REAL.get("rhp", {}).get("checksum", "sha256-unavailable-run-with-data/raw/tonbo/rhp.pdf")
 
 A4 = (595.0, 842.0)
 DOCS = {
@@ -135,20 +148,24 @@ DOCS = {
                 snapshot=None),
     "ad_en": dict(file_name="price_band_ad_en.pdf", doc_type="price_band_ad_en", version_or_date="2026-10-09",
                   scope="Case", source_owner="Issuer (newspaper advertisement)", confidentiality="Public",
-                  checksum=hashlib.sha256(b"illustrative:ad_en").hexdigest(), ingested_at=ts(12, 10, 7),
-                  page_count=1, ocr_page_indexes=[], simulated=False, snapshot=None),
+                  checksum=REAL.get("ad_en", {}).get("checksum", hashlib.sha256(b"illustrative:ad_en").hexdigest()),
+                  ingested_at=ts(12, 10, 7), page_count=REAL.get("ad_en", {}).get("page_count", 6),
+                  ocr_page_indexes=[], simulated=False, snapshot=None),
     "ad_hi": dict(file_name="price_band_ad_hi.pdf", doc_type="price_band_ad_hi", version_or_date="2026-10-09",
                   scope="Case", source_owner="Issuer (newspaper advertisement)", confidentiality="Public",
                   checksum=hashlib.sha256(b"illustrative:ad_hi").hexdigest(), ingested_at=ts(12, 10, 8),
                   page_count=1, ocr_page_indexes=[0], simulated=False, snapshot=None),
-    "anchor": dict(file_name="anchor_allocation.pdf", doc_type="anchor_filing", version_or_date="2026-10-14",
+    "anchor": dict(file_name="anchor_letter.pdf", doc_type="anchor_filing", version_or_date="2026-10-14",
                    scope="Case", source_owner="Stock exchange filing", confidentiality="Public",
-                   checksum=hashlib.sha256(b"illustrative:anchor").hexdigest(), ingested_at=ts(14, 19, 30),
-                   page_count=2, ocr_page_indexes=[], simulated=False, snapshot=None),
-    "nse": dict(file_name="nse_issue_info_2026-10-12T1805.pdf", doc_type="approved_snapshot",
+                   checksum=REAL.get("anchor", {}).get("checksum", hashlib.sha256(b"illustrative:anchor").hexdigest()),
+                   ingested_at=ts(14, 19, 30), page_count=REAL.get("anchor", {}).get("page_count", 7),
+                   ocr_page_indexes=[], simulated=False, snapshot=None),
+    "nse": dict(file_name="nse_issue_info.pdf", doc_type="approved_snapshot",
                 version_or_date="2026-10-12", scope="Case", source_owner="NSE issue information page",
-                confidentiality="Public", checksum=hashlib.sha256(b"illustrative:nse").hexdigest(),
-                ingested_at=ts(12, 18, 20), page_count=1, ocr_page_indexes=[], simulated=False,
+                confidentiality="Public",
+                checksum=REAL.get("nse", {}).get("checksum", hashlib.sha256(b"illustrative:nse").hexdigest()),
+                ingested_at=ts(12, 18, 20), page_count=REAL.get("nse", {}).get("page_count", 3),
+                ocr_page_indexes=[], simulated=False,
                 snapshot=dict(source_name="NSE issue information", url="https://www.nseindia.com/",
                               data_as_of=ts(12, 18, 0), retrieved_at=ts(12, 18, 5), captured_by=ANALYST["name"],
                               stale=True, post_decision=False)),
@@ -176,7 +193,7 @@ for key, d in DOCS.items():
 
 def cite(doc: str, page_index: int, page_label: str | None, section: str | None, bbox: list[float] | None) -> dict:
     d = DOCS[doc]
-    w, h = PAGE_SIZES.get(page_index, A4) if doc == "rhp" else A4
+    w, h = PAGE_SIZES.get((doc, page_index), A4)
     return {"document_id": d["document_id"], "file_name": d["file_name"], "doc_type": d["doc_type"],
             "page_index": page_index, "page_label": page_label, "section": section, "bbox": bbox,
             "page_width": w, "page_height": h}
@@ -184,7 +201,11 @@ def cite(doc: str, page_index: int, page_label: str | None, section: str | None,
 
 def gold_cite(entry: dict) -> dict:
     s = entry["source"]
-    return cite(s["doc"], s["pdf_page_index"], s["page_label"], s["section"], s["bbox"])
+    doc = GOLD_DOC_KEYS.get(s["doc"], s["doc"])        # gold names documents by type
+    return cite(doc, s["pdf_page_index"], s["page_label"], s["section"], s["bbox"])
+
+
+GOLD_DOC_KEYS = {"price_band_ad_en": "ad_en", "price_band_ad_hi": "ad_hi", "anchor_filing": "anchor"}
 
 
 # --- fields --------------------------------------------------------------------------------------------------
@@ -283,20 +304,20 @@ add_field("issue.ofs_shares", "12174046", src=c,
 c = gold_cite(g["issue.face_value"])
 add_field("issue.face_value", "2", src=c, cands=[("2", "face value of ₹2 each", c, "Text", 1, True)])
 
-ad_en_lower = cite("ad_en", 0, None, "Price band advertisement", [62.0, 214.0, 288.0, 236.0])
-ad_en_upper = cite("ad_en", 0, None, "Price band advertisement", [292.0, 214.0, 520.0, 236.0])
+ad_en_lower = gold_cite(g["issue.price_band_lower"])
+ad_en_upper = gold_cite(g["issue.price_band_upper"])
 ad_hi_band = cite("ad_hi", 0, None, "Price band advertisement (Hindi)", [70.0, 230.0, 510.0, 256.0])
 add_field("issue.price_band_lower", "665", src=ad_en_lower,
-          cands=[("665", "₹665", ad_en_lower, "Text", 2, True), ("665", "₹६६५", ad_hi_band, "OCR", 2, False)])
+          cands=[("665", "`665.00", ad_en_lower, "Text", 2, True), ("665", "₹६६५", ad_hi_band, "OCR", 2, False)])
 add_field("issue.price_band_upper", "700", src=ad_en_upper, version=2, status="Reviewer-confirmed",
           note="Hindi advertisement OCR had low confidence; confirmed against the English advertisement",
-          cands=[("700", "₹700", ad_en_upper, "Text", 2, True), ("700", "₹७००", ad_hi_band, "OCR", 2, False)])
-nse_lot = cite("nse", 0, None, "Issue information", [40.0, 402.0, 250.0, 418.0])
-ad_en_lot = cite("ad_en", 0, None, "Price band advertisement", [62.0, 252.0, 330.0, 270.0])
+          cands=[("700", "`700.00", ad_en_upper, "Text", 2, True), ("700", "₹७००", ad_hi_band, "OCR", 2, False)])
+nse_lot = cite("nse", 1, None, "Issue information", [45.8, 253.0, 314.9, 267.7])
+ad_en_lot = gold_cite(g["issue.lot_size"])
 add_field("issue.lot_size", "21", src=ad_en_lot, confidence="Medium",
           note="Exchange snapshot agrees but is stale at the appraisal as-of time",
           cands=[("21", "Bids can be made for a minimum of 21 Equity Shares", ad_en_lot, "Text", 2, True),
-                 ("21", "Lot size 21", nse_lot, "Text", 5, False)])
+                 ("21", "Bid Lot 21 Equity Shares and in multiples thereof", nse_lot, "Text", 5, False)])
 for key in ("issue.anchor_date", "issue.bid_open", "issue.bid_close"):
     c = gold_cite(g[key])
     add_field(key, g[key]["expected"], src=c, value_kind="date",
@@ -321,9 +342,10 @@ add_field("shareholding.pre_issue_shares", "57282100", src=c,
 add_field("shareholding.promoter_post_shares", None, src=None, cands=[], availability="Pending", status="Extracted",
           confidence=None, exceptions=[EXC["promoter_pending"]],
           note="Shareholding table (RHP printed page 115) not yet extracted")
-anchor_c = cite("anchor", 0, None, "Anchor allocation", [300.0, 690.0, 540.0, 708.0])
-add_field("anchor.total_amount", "2553600000", src=anchor_c, confidence="Medium", unit_as_printed="₹ crore",
-          cands=[("2553600000", "Total 255.36", anchor_c, "Parser", 3, True, NA, None, "₹ crore")])
+anchor_c = gold_cite(g["anchor.total_amount"])
+add_field("anchor.total_amount", g["anchor.total_amount"]["expected"], src=anchor_c, unit_as_printed="₹",
+          cands=[(g["anchor.total_amount"]["expected"], "TOTAL 36,48,013 100.00% 2,55,36,09,100.00", anchor_c,
+                  "Parser", 3, True, NA, None, "₹")])
 
 fin = GOLD["financials"]
 FIN_VALUES: list[Value] = []
@@ -378,7 +400,7 @@ values = [
     Value("issue.price_band_lower", Decimal("665"), ref=fid("issue.price_band_lower")),
     Value("issue.price_band_upper", Decimal("700"), ref=fid("issue.price_band_upper")),
     Value("shareholding.pre_issue_shares", Decimal("57282100"), ref=fid("shareholding.pre_issue_shares")),
-    Value("anchor.total_amount", Decimal("2553600000"), ref=fid("anchor.total_amount")),
+    Value("anchor.total_amount", Decimal(g["anchor.total_amount"]["expected"]), ref=fid("anchor.total_amount")),
     Value("bank.existing_holding_shares", Decimal("0")),
     Value("case.amount_tested", AMOUNT_TESTED),
     Value("bank.industry_utilisation", Decimal("180000000")),
@@ -523,7 +545,7 @@ EXCEPTIONS = [
          description="NSE issue information snapshot (data as of 12 Oct 2026, 18:00 IST) is more than 24 hours "
                      "older than the appraisal as-of time (14 Oct 2026, 09:00 IST).",
          linked=[("document", DOCS["nse"]["document_id"], 1, DOCS["nse"]["file_name"])],
-         source=cite("nse", 0, None, "Issue information", None), created=ts(12, 18, 21)),
+         source=cite("nse", 1, None, "Issue information", None), created=ts(12, 18, 21)),
     dict(key="rating_missing", type="Missing field", severity="Critical", blocking=True, status="Open",
          description="Credit rating is a critical field and no rating rationale has been uploaded.",
          linked=[("field", fid("issuer.credit_rating")[0], 1, "Credit rating")], source=None, created=ts(12, 11, 2)),
@@ -749,9 +771,9 @@ for d_key, idx, label, section in [("rhp", 0, None, "Cover page"), ("rhp", 1, No
                                    ("rhp", 110, "106", "Capital structure"), ("rhp", 119, "115", "Capital structure"),
                                    ("ad_en", 0, None, "Price band advertisement"),
                                    ("ad_hi", 0, None, "Price band advertisement (Hindi)"),
-                                   ("anchor", 0, None, "Anchor allocation"), ("nse", 0, None, "Issue information"),
+                                   ("anchor", 3, None, "Anchor allocation"), ("nse", 1, None, "Issue information"),
                                    ("chittorgarh", 0, None, "IPO details")]:
-    w, h = PAGE_SIZES.get(idx, A4) if d_key == "rhp" else A4
+    w, h = PAGE_SIZES.get((d_key, idx), A4)
     ocr = d_key == "ad_hi"
     PAGES[f"{DOCS[d_key]['document_id']}:{idx}"] = {
         "document_id": DOCS[d_key]["document_id"], "page_index": idx, "page_label": label, "width": w, "height": h,

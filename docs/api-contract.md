@@ -18,7 +18,7 @@ for a change to this file first, then both sides follow it.
 | --- | --- |
 | Base URL | `/api/v1` (Vite proxies `/api` to `http://localhost:8000` in dev) |
 | Format | JSON, `snake_case` keys, UTF-8 |
-| Money and all numbers | **Strings** holding exact decimals in the base unit (`"2553600000"` is ₹255.36 crore). Never parse to JS `number` for arithmetic; the frontend never computes. Show `display_value`, which the server formats with the bank's rounding convention so screens, the IPO Working and the IC Note agree |
+| Money and all numbers | **Strings** holding exact decimals in the base unit (`"2553609100"` is ₹255.36 crore). Never parse to JS `number` for arithmetic; the frontend never computes. Show `display_value`, which the server formats with the bank's rounding convention so screens, the IPO Working and the IC Note agree |
 | Units | `INR`, `INR_per_share`, `shares`, `ratio` (0.25 is 25%), `x`, `days` |
 | Dates and times | Dates `YYYY-MM-DD`. Datetimes ISO 8601 in UTC (`2026-10-14T03:30:00Z`); the UI shows IST |
 | Enums | The design's wording, exactly (`"Manual review"`, `"Not available critical"`, `"Lower band"`); see `frontend/src/api/types.ts` |

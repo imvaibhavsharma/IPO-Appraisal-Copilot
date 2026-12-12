@@ -23,10 +23,11 @@ npm run build                  # typecheck + production build (CI runs this)
 | `VITE_API_BASE_URL` | Default `/api/v1` |
 | `VITE_DEMO_USER` | Prototype auth: sent as `X-Demo-User` with real API calls |
 
-**Source pages in mock mode.** The PDF viewer loads `/local/<file_name>` in mock mode. Copy the Tonbo RHP to
-`frontend/public/local/rhp.pdf` (from `data/raw/tonbo/rhp.pdf`; ask Vaibhav). That folder is gitignored: never commit
-PDFs. Without it the viewer shows the citation text instead of the page. Only RHP citations have real page and box
-positions; the other documents in the mocks are not uploaded yet.
+**Source pages in mock mode.** The PDF viewer loads `/local/<file_name>` in mock mode. Copy these files from
+`data/raw/tonbo/` (ask Vaibhav) into `frontend/public/local/`, keeping the names: `rhp.pdf`, `price_band_ad_en.pdf`,
+`anchor_letter.pdf` and `nse_issue_info.pdf`. That folder is gitignored: never commit PDFs. Without a file the viewer
+shows the citation text instead of the page. Citations into those four files have real page and box positions; the
+Hindi ad and the aggregator snapshot are not uploaded yet, so their citations are illustrative.
 
 ## Rules
 
