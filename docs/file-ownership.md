@@ -17,7 +17,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports |  | stub |  |
 | 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV |  | stub |  |
 | 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
-| 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS |  | stub | ✓ |
+| 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS | Vaibhav | done | ✓ |
 | 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |
 | 14 | `backend/app/core/audit_chain.py` | Core | Hash chain for append-only audit events | Vaibhav | done |  |
 | 15 | `backend/app/core/decimal_ctx.py` | Core | Fixed Decimal context and safe conversion | Vaibhav | done |  |
@@ -42,8 +42,8 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
 | 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction |  | stub | ✓ |
-| 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates |  | stub | ✓ |
-| 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection |  | stub |  |
+| 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates | Vaibhav | done | ✓ |
+| 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
 | 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation |  | stub | ✓ |
 | 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label |  | stub | ✓ |
 | 41 | `backend/app/pipeline/s2_parse/ocr.py` | 2 Parse/OCR | OCR for scanned pages: Textract (English) with Tesseract fallback; Hindi via vision model |  | stub |  |
@@ -143,3 +143,4 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 135 | `backend/tests/test_sanity_checks.py` | Tests | Band cap, Mainboard minimum application value, stated issue size; Fail → Low confidence exception, never corrected | Vaibhav | done | ✓ |
 | 136 | `data/sources.yaml` | Data | Source PDF list: SHA-256, size, date, as-of status, sharing; PDFs live in the team Drive | Vaibhav | done | ✓ |
 | 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |
+| 138 | `backend/tests/test_storage.py` + `test_file_safety.py` + `test_ingest.py` | Tests | Storage contract (local and S3), file safety, ingest (checksum identity, versions, audit) | Vaibhav | done | ✓ |

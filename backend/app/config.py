@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     storage_backend: str = "local"          # local | s3
     storage_root: str = "./var/storage"     # used when storage_backend=local
     s3_bucket: str = ""
+    s3_kms_key_id: str = ""                 # empty: the bucket's default KMS key
+    max_upload_mb: int = 100                # file safety size limit (design §4.1)
     queue_backend: str = "inline"           # inline | sqs
     sqs_queue_url: str = ""
     llm_provider: str = "mock"              # mock | groq | bedrock | openai
