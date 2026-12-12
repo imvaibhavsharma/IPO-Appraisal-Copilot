@@ -160,7 +160,17 @@ class _Evaluator:
         actual = {v.period.label: (None if v.value is None else str(v.value)) for v in last}
         used = [_field_ref(v) for v in last]
         if len(last) < n or any(v.value is None for v in last):
-            out = _missing(rule, f"needs {key} for {n} full years, found {sum(v.value is not None for v in last)}")
+            reason = f"needs {key} for {n} full years, found {sum(v.value is not None for v in last)}"
+            earlier = sorted((v for v in self.fields.get(key, []) if v.basis not in (basis, NA) and v.value is not None
+                              and v.period is not None and v.period.type == PeriodType.FULL_YEAR
+                              and v.period.end < last[0].period.end), key=lambda v: v.period.end)[-(n - len(last)):]
+            if earlier and basis != NA:
+                other = earlier[0].basis.value
+                above = all(v.value > rule.value for v in earlier)
+                reason += (f" on the {basis.value} basis; {', '.join(v.period.label for v in earlier)} reported only "
+                           f"on the {other} basis ({'above' if above else 'not above'} {rule.value} there): a "
+                           f"reviewer decides whether the track record may combine bases")
+            out = _missing(rule, reason)
             return _Outcome(out.status, out.reason, actual, used)
         if not all(comparable_for_growth(a.period, b.period) for a, b in zip(last, last[1:], strict=False)):
             return _Outcome(RuleStatus.MANUAL_REVIEW, f"the last {n} full years are not consecutive", actual, used)

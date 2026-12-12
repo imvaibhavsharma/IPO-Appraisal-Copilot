@@ -7,6 +7,9 @@ period, on unrounded Decimal inputs.
 - Price-dependent metrics run at the lower and upper band (case.price); a metric built on a price-dependent metric
   inherits both bands.
 - Periods: stubs are never mixed with full years; balance-sheet values match the period ending on their date.
+- Across bases: when the year before a basis's first full year exists only on the other basis (Tonbo: FY2024 is
+  standalone, later years consolidated), growth for that first year is reported as Non-comparable period with
+  the reason, never silently left out, and a CAGR notes that its span starts later for that reason.
 - Guards: NM for zero or negative denominators and non-comparable periods; Unsupported for a missing input or a
   Not applicable one that no rule counts as zero; Conflict in input when a value is flagged or appears twice
   (never silently picked). A metric whose input metric is not usable carries that status.
@@ -21,7 +24,7 @@ Status:   done (see docs/file-ownership.md)
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -291,16 +294,51 @@ class _Run:
             return Value(base, None, basis=candidates[0].basis, period=candidates[0].period, conflict=True)
         return candidates[0]
 
+    def earlier_on_other_basis(self, spec: MetricSpec, basis: ReportingBasis) -> tuple[Period, Period,
+                                                                                         ReportingBasis] | None:
+        """(first full year on this basis, the year before it, that year's basis) when the year before exists
+        only on another basis. Field inputs only."""
+        if basis == NA or spec.period not in ("pair", "span"):
+            return None
+        key = next((k.partition("@")[0] for k in spec.input_keys if not k.startswith(("metric.", "case."))), None)
+        if key is None:
+            return None
+        mine = [v.period for v in self.by_key.get(key, []) if v.basis == basis and v.period is not None
+                and v.period.type == PeriodType.FULL_YEAR]
+        if not mine:
+            return None
+        first = min(mine, key=lambda p: p.end)
+        for v in self.by_key.get(key, []):
+            if (v.basis not in (basis, NA) and v.period is not None and v.period.type == PeriodType.FULL_YEAR
+                    and comparable_for_growth(v.period, first)):
+                return first, v.period, v.basis
+        return None
+
     def run(self, params: Mapping[str, Decimal]) -> Results:
         for spec in self.registry:
             for basis in self.spec_bases(spec):
+                cross = self.earlier_on_other_basis(spec, basis)
                 for price in self.spec_prices(spec):
+                    if cross and spec.period == "pair":
+                        first, prior, prior_basis = cross
+                        args = {arg: self.lookup(key, basis, price, first, None)
+                                for arg, key in spec.inputs.items() if "@" not in key}
+                        result = evaluate(spec, args, basis=basis, price_basis=price, period=first, params=params,
+                                          other_period=None, calc_code_version=self.registry.calc_code_version)
+                        self.results.add(replace(result, value=None, status=MS.NON_COMPARABLE_PERIOD, note=(
+                            f"{prior.label} is reported only on the {prior_basis.value} basis; growth across "
+                            f"bases is not computed")))
                     for period, other in self.spec_periods(spec, basis, price):
                         args = {arg: self.lookup(key, basis, price, period, other)
                                 for arg, key in spec.inputs.items()}
-                        self.results.add(evaluate(spec, args, basis=basis, price_basis=price, period=period,
-                                                  params=params, other_period=other,
-                                                  calc_code_version=self.registry.calc_code_version))
+                        result = evaluate(spec, args, basis=basis, price_basis=price, period=period,
+                                          params=params, other_period=other,
+                                          calc_code_version=self.registry.calc_code_version)
+                        if cross and spec.period == "span":
+                            why = (f"starts at {cross[0].label}: {cross[1].label} is reported only on the "
+                                   f"{cross[2].value} basis")
+                            result = replace(result, note=f"{result.note}; {why}" if result.note else why)
+                        self.results.add(result)
         return self.results
 
 

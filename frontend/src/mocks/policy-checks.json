@@ -113,11 +113,6 @@
         "display_value": "Profit above ₹0 in each of the last 3 full years"
       },
       "actual_value": {
-        "FY24": {
-          "value": "685430000",
-          "display_value": "₹68.54 crore",
-          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c"
-        },
         "FY25": {
           "value": "727570000",
           "display_value": "₹72.76 crore",
@@ -129,16 +124,10 @@
           "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653"
         }
       },
-      "status": "Pass",
-      "status_reason": "above 0 in each of the last 3 full years; note: stub period below the threshold (3M ended 30-Jun-2026)",
+      "status": "Manual review",
+      "status_reason": "needs financial.pat for 3 full years, found 2 on the Consolidated basis; FY24 reported only on the Standalone basis (above 0 there): a reviewer decides whether the track record may combine bases; on missing input the rule gives Manual review",
       "reviewer_note": null,
       "inputs_used": [
-        {
-          "kind": "field",
-          "key": "financial.pat",
-          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
-          "version": 1
-        },
         {
           "kind": "field",
           "key": "financial.pat",
@@ -434,6 +423,7 @@
     "deviations": [],
     "manual_review": [
       "R1",
+      "R3",
       "R4"
     ],
     "conditions": [
@@ -444,7 +434,7 @@
       "LIMIT: Capital market exposure limit"
     ],
     "reasons": [
-      "rules at Manual review: R1, R4",
+      "rules at Manual review: R1, R3, R4",
       "policy version unconfirmed"
     ]
   }

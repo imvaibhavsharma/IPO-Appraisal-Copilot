@@ -10,10 +10,10 @@
       "version": 1,
       "metric": "revenue_growth_yoy",
       "label": "Revenue growth (YoY)",
-      "result": "0.095497548979539408999297039",
-      "display_value": "9.55%",
-      "is_nm": false,
-      "exception_status": "None",
+      "result": null,
+      "display_value": null,
+      "is_nm": true,
+      "exception_status": "Non-comparable period",
       "unit": "ratio",
       "formula": "Revenue(t) / Revenue(t-1) - 1",
       "excel_formula": "=IF({prior}<=0,\"NM\",{current}/{prior}-1)",
@@ -22,12 +22,6 @@
           "kind": "field",
           "key": "financial.revenue_from_operations",
           "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
-          "version": 1
-        },
-        {
-          "kind": "field",
-          "key": "financial.revenue_from_operations",
-          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
           "version": 1
         }
       ],
@@ -41,7 +35,7 @@
       "reporting_basis": "Consolidated",
       "price_basis": "None",
       "calc_code_version": "0.1.0",
-      "note": null,
+      "note": "FY24 is reported only on the Standalone basis; growth across bases is not computed",
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -90,8 +84,8 @@
       "version": 1,
       "metric": "revenue_cagr",
       "label": "Revenue CAGR",
-      "result": "-0.0797096031817725104793617239",
-      "display_value": "-7.97%",
+      "result": "-0.2268951991131576703334186066",
+      "display_value": "-22.69%",
       "is_nm": false,
       "exception_status": "None",
       "unit": "ratio",
@@ -107,7 +101,7 @@
         {
           "kind": "field",
           "key": "financial.revenue_from_operations",
-          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
+          "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
           "version": 1
         }
       ],
@@ -121,47 +115,7 @@
       "reporting_basis": "Consolidated",
       "price_basis": "None",
       "calc_code_version": "0.1.0",
-      "note": "FY24 to FY26",
-      "simulated": false,
-      "created_at": "2026-10-13T03:45:00Z"
-    },
-    {
-      "record_id": "587044de-2e5d-5c73-a26e-77d4af53cee4",
-      "version": 1,
-      "metric": "pat_margin",
-      "label": "PAT margin",
-      "result": "0.1600765082708803822611043254",
-      "display_value": "16.01%",
-      "is_nm": false,
-      "exception_status": "None",
-      "unit": "ratio",
-      "formula": "PAT / Revenue from operations",
-      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
-      "inputs": [
-        {
-          "kind": "field",
-          "key": "financial.revenue_from_operations",
-          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
-          "version": 1
-        },
-        {
-          "kind": "field",
-          "key": "financial.pat",
-          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
-          "version": 1
-        }
-      ],
-      "period": {
-        "type": "Full year",
-        "start": "2023-04-01",
-        "end": "2024-03-31",
-        "months": 12,
-        "label": "FY24"
-      },
-      "reporting_basis": "Consolidated",
-      "price_basis": "None",
-      "calc_code_version": "0.1.0",
-      "note": null,
+      "note": "FY25 to FY26; starts at FY25: FY24 is reported only on the Standalone basis",
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -279,6 +233,46 @@
         "label": "3M ended 30-Jun-2026"
       },
       "reporting_basis": "Consolidated",
+      "price_basis": "None",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "9bdf0e9f-774e-505f-a33d-5f30b6fff961",
+      "version": 1,
+      "metric": "pat_margin",
+      "label": "PAT margin",
+      "result": "0.1600765082708803822611043254",
+      "display_value": "16.01%",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "ratio",
+      "formula": "PAT / Revenue from operations",
+      "excel_formula": "=IF({revenue}<=0,\"NM\",{pat}/{revenue})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.revenue_from_operations",
+          "record_id": "b11e3ef0-9438-54dd-a46c-5d2ee9c38b72",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2023-04-01",
+        "end": "2024-03-31",
+        "months": 12,
+        "label": "FY24"
+      },
+      "reporting_basis": "Standalone",
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
@@ -569,6 +563,86 @@
         "label": "FY26"
       },
       "reporting_basis": "Consolidated",
+      "price_basis": "Upper band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "17cd86b7-e646-5b63-b361-f1d9984cab45",
+      "version": 1,
+      "metric": "pe",
+      "label": "P/E",
+      "result": "48.78943506969919295671313280",
+      "display_value": "48.79x",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "x",
+      "formula": "Price / Diluted EPS (latest full year)",
+      "excel_formula": "=IF({eps}<=0,\"NM\",{price}/{eps})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.diluted_eps",
+          "record_id": "d82d7d0a-c025-5440-9926-6778600e6e9d",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_lower",
+          "record_id": "795461ff-817d-59be-a84a-771f07172f02",
+          "version": 1
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2023-04-01",
+        "end": "2024-03-31",
+        "months": 12,
+        "label": "FY24"
+      },
+      "reporting_basis": "Standalone",
+      "price_basis": "Lower band",
+      "calc_code_version": "0.1.0",
+      "note": null,
+      "simulated": false,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
+      "record_id": "1cc15358-3343-5d63-90da-c45ca6fc489e",
+      "version": 1,
+      "metric": "pe",
+      "label": "P/E",
+      "result": "51.35730007336757153338224505",
+      "display_value": "51.36x",
+      "is_nm": false,
+      "exception_status": "None",
+      "unit": "x",
+      "formula": "Price / Diluted EPS (latest full year)",
+      "excel_formula": "=IF({eps}<=0,\"NM\",{price}/{eps})",
+      "inputs": [
+        {
+          "kind": "field",
+          "key": "financial.diluted_eps",
+          "record_id": "d82d7d0a-c025-5440-9926-6778600e6e9d",
+          "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "issue.price_band_upper",
+          "record_id": "5aa5fd62-c302-5519-bffc-30315aea4e67",
+          "version": 2
+        }
+      ],
+      "period": {
+        "type": "Full year",
+        "start": "2023-04-01",
+        "end": "2024-03-31",
+        "months": 12,
+        "label": "FY24"
+      },
+      "reporting_basis": "Standalone",
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,

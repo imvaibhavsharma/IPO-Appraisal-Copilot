@@ -269,7 +269,7 @@
       "version": 1,
       "before": null,
       "after": {
-        "metrics": 23,
+        "metrics": 25,
         "calc_code_version": "0.1.0"
       },
       "reason": null,
@@ -278,7 +278,7 @@
       "prompt_version": null,
       "code_version": "0.1.0",
       "prev_hash": "4616a33f1fd7df2017078cffe5c62a682a2382900b17aca35614047e1d6712f2",
-      "hash": "55dbbbd56574820b1b5663043918d26bc4310240a551924c64a75c9a64272269"
+      "hash": "c6d875926cf8165a7f5894c5977bea79fdeef8afa86abd4e0b395173c5dffa13"
     },
     {
       "seq": 12,
@@ -299,8 +299,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "55dbbbd56574820b1b5663043918d26bc4310240a551924c64a75c9a64272269",
-      "hash": "d30c351d7c0e857d813db07dc0d2bcdb311c4edcbefca8cfea64a49d87822d10"
+      "prev_hash": "c6d875926cf8165a7f5894c5977bea79fdeef8afa86abd4e0b395173c5dffa13",
+      "hash": "f1377b8b5f3fb461d767c66994ec56fe42cd5a1daf46038ad4ad52cc88c464ea"
     },
     {
       "seq": 13,
@@ -322,8 +322,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "d30c351d7c0e857d813db07dc0d2bcdb311c4edcbefca8cfea64a49d87822d10",
-      "hash": "ed06f8db84a5f0171144a868f1968441d0951001943a60e1a9a8b0cc6c114bbb"
+      "prev_hash": "f1377b8b5f3fb461d767c66994ec56fe42cd5a1daf46038ad4ad52cc88c464ea",
+      "hash": "0ecdd2dbb3627867e3b54df6cbd14780f66b8af0f6c9112f90bd59b7fe0d411f"
     },
     {
       "seq": 14,
@@ -346,8 +346,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "ed06f8db84a5f0171144a868f1968441d0951001943a60e1a9a8b0cc6c114bbb",
-      "hash": "c34f655392fba8b311db8202af991958522feff3fd0355481df71ed905e4d2b6"
+      "prev_hash": "0ecdd2dbb3627867e3b54df6cbd14780f66b8af0f6c9112f90bd59b7fe0d411f",
+      "hash": "4080c1cfff2dbb6393725ece8fedde266e665e75dd297bc5f24bcc8560a3326b"
     },
     {
       "seq": 15,
@@ -370,8 +370,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "c34f655392fba8b311db8202af991958522feff3fd0355481df71ed905e4d2b6",
-      "hash": "b47f9eb9ff0bb27f5c14ee703c06f4642c409dd6872bbe67221db71c7b0fc4b6"
+      "prev_hash": "4080c1cfff2dbb6393725ece8fedde266e665e75dd297bc5f24bcc8560a3326b",
+      "hash": "bc4b4693d159b6edd70c144a1c6fd4ea64a07385f828a4fba79ced7f8706d7b9"
     },
     {
       "seq": 16,
@@ -405,8 +405,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "b47f9eb9ff0bb27f5c14ee703c06f4642c409dd6872bbe67221db71c7b0fc4b6",
-      "hash": "dc67d7df49ad9ec34da52dfd0bd8257d6bea42cadffc1200e72402e0852ac329"
+      "prev_hash": "bc4b4693d159b6edd70c144a1c6fd4ea64a07385f828a4fba79ced7f8706d7b9",
+      "hash": "613de599aab193d4c397f924bc4d5d6b9189fc782aae0ba351c76ea01c4f510d"
     },
     {
       "seq": 17,
@@ -429,8 +429,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "dc67d7df49ad9ec34da52dfd0bd8257d6bea42cadffc1200e72402e0852ac329",
-      "hash": "ef9c3adf5a272fa93acd4ae848934e3e2d507456a88aa8c183503715ab7c23f5"
+      "prev_hash": "613de599aab193d4c397f924bc4d5d6b9189fc782aae0ba351c76ea01c4f510d",
+      "hash": "c6a93013e9cb45a0ad3fd9b8495e5744f4b7cf0539f172668a88caa4cf103746"
     },
     {
       "seq": 18,
@@ -462,8 +462,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "ef9c3adf5a272fa93acd4ae848934e3e2d507456a88aa8c183503715ab7c23f5",
-      "hash": "4421d9e0b1ae9c8547a02dca960cdbbfd1b66a984b2a2424483332e7a0867bca"
+      "prev_hash": "c6a93013e9cb45a0ad3fd9b8495e5744f4b7cf0539f172668a88caa4cf103746",
+      "hash": "08153ab523c664b18a9e6a33149591dd45fecadeea2397ad07ac25c3ce4681a7"
     },
     {
       "seq": 19,
@@ -486,8 +486,8 @@
       "model_id": null,
       "prompt_version": null,
       "code_version": "0.1.0",
-      "prev_hash": "4421d9e0b1ae9c8547a02dca960cdbbfd1b66a984b2a2424483332e7a0867bca",
-      "hash": "5c6d6b8a9aef98204e342bc1ea53b8a421fa5836d3a2e93da2ef24a09bd4c42a"
+      "prev_hash": "08153ab523c664b18a9e6a33149591dd45fecadeea2397ad07ac25c3ce4681a7",
+      "hash": "8d789af489983d030e7862f85996d3d1c6353d5f23153a0fc0b4734917cbcb93"
     }
   ],
   "next_cursor": null

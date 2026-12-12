@@ -97,7 +97,20 @@ fields:
 # unit note "(in ₹ million, unless otherwise stated)" at [387.8, 93.9, 523.4, 103.8]. Columns: three months ended
 # June 30, 2026 (stub), and years ended March 31, 2026, 2025, 2024.
 financials:
-  basis: consolidated
+  # The restated financial information mixes bases by period: June 2026, FY2026 and FY2025 are consolidated, FY2024
+  # is standalone ("the restated financial information for Fiscal 2024 is presented on a standalone basis", RHP
+  # printed page 338; the auditor's report, printed page 325, lists the audited statements behind each period).
+  # So FY24 values below are Standalone and the consolidated view has no FY24; growth from FY24 crosses bases and
+  # is not computed. Standalone statements for FY25 and FY26 are only on the company website (RHP printed page
+  # 404 says they are not part of the offer document) and are not used.
+  basis_by_period: {FY24: standalone, FY25: consolidated, FY26: consolidated, 3M Jun-2026: consolidated}
+  basis_source:
+    doc: rhp
+    pdf_page_index: 342
+    page_label: "338"
+    section: Restated financial information
+    bbox: [74.8, 481.3, 513.0, 499.7]
+    quote: "the restated financial information for Fiscal 2024 is presented on a standalone basis"
   source: {doc: rhp, pdf_page_index: 93, page_label: "89", section: Restated financial information}
   financial.revenue_from_operations:
     unit: INR

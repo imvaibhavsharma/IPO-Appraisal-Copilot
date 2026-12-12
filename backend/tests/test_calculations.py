@@ -267,6 +267,21 @@ def test_each_basis_is_computed_separately():
         assert {v.basis for v in r.inputs} - {NA} <= {r.reporting_basis}
 
 
+def test_growth_across_bases_is_reported_not_computed_or_dropped():
+    """Tonbo: FY24 restated on a standalone basis only, FY25 onwards consolidated."""
+    values = [fin("revenue_from_operations", FY24, "4281.89", S), fin("revenue_from_operations", FY25, "4690.80", C),
+              fin("revenue_from_operations", FY26, "3626.48", C)]
+    res = run(values)
+    fy25 = res.one("revenue_growth_yoy", basis=C, period="FY25")
+    assert (fy25.value, fy25.status) == (None, MS.NON_COMPARABLE_PERIOD)
+    assert fy25.note == "FY24 is reported only on the Standalone basis; growth across bases is not computed"
+    assert {v.basis for v in fy25.inputs} == {C}
+    assert res.one("revenue_growth_yoy", basis=C, period="FY26").value == D("3626.48") / D("4690.80") - 1
+    cagr = res.one("revenue_cagr", basis=C)
+    assert "FY25 to FY26" in cagr.note and "FY24 is reported only on the Standalone basis" in cagr.note
+    assert not res.find("revenue_growth_yoy", basis=S)                  # one standalone year: nothing to compare
+
+
 def test_mixed_basis_raises():
     spec = load_registry()["ebitda_margin"]
     with pytest.raises(MixedBasisError):

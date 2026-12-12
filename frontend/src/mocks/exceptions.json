@@ -221,6 +221,50 @@
       "created_at": "2026-10-13T04:11:00Z"
     },
     {
+      "exception_id": "a42b2e00-b4ad-5421-a976-63fcea557afa",
+      "version": 1,
+      "type": "Calculation guard",
+      "severity": "Medium",
+      "blocking": false,
+      "status": "Open",
+      "description": "Revenue growth for FY25 is not computed: FY24 is restated on a standalone basis only (RHP printed page 338) and FY25 on a consolidated basis. FY24 figures are in the Standalone view; R3 needs a reviewer to decide whether the track record may combine bases.",
+      "linked_records": [
+        {
+          "record_type": "metric",
+          "record_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e",
+          "version": 1,
+          "label": "Revenue growth (FY25)"
+        },
+        {
+          "record_type": "rule",
+          "record_id": "ef6513a7-8630-5242-9684-917d353a814d",
+          "version": 1,
+          "label": "R3"
+        }
+      ],
+      "source": {
+        "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+        "file_name": "rhp.pdf",
+        "doc_type": "rhp",
+        "page_index": 342,
+        "page_label": "338",
+        "section": "Restated financial information",
+        "bbox": [
+          74.8,
+          481.3,
+          513.0,
+          499.7
+        ],
+        "page_width": 595.0,
+        "page_height": 842.0
+      },
+      "resolution": null,
+      "rationale": null,
+      "resolved_by": null,
+      "resolved_at": null,
+      "created_at": "2026-10-13T03:45:00Z"
+    },
+    {
       "exception_id": "3cccb45a-b948-5bbc-b4d5-b7d3582cc89a",
       "version": 2,
       "type": "Low confidence",
@@ -264,12 +308,12 @@
     }
   ],
   "counts": {
-    "open": 6,
+    "open": 7,
     "open_blocking": 5,
     "by_severity": {
       "Critical": 2,
       "High": 3,
-      "Medium": 1,
+      "Medium": 2,
       "Low": 0
     },
     "by_type": {
@@ -277,7 +321,8 @@
       "Stale market data": 1,
       "Missing field": 2,
       "Unsupported calculation": 1,
-      "Policy uncertainty": 1
+      "Policy uncertainty": 1,
+      "Calculation guard": 1
     }
   }
 }

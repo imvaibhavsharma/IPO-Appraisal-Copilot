@@ -281,7 +281,8 @@ def add_field(key: str, value: Any, *, src: dict | None, cands: list[tuple], bas
 
 g = GOLD["fields"]
 EXC = {k: uid("exception", k) for k in ("listing_conflict", "nse_stale", "rating_missing", "promoter_pending",
-                                         "free_float_unsupported", "policy_unconfirmed", "price_low_conf")}
+                                         "free_float_unsupported", "policy_unconfirmed", "price_low_conf",
+                                         "growth_cross_basis")}
 
 for key in ("issuer.legal_name", "issuer.cin"):
     c = gold_cite(g[key])
@@ -348,31 +349,41 @@ add_field("anchor.total_amount", g["anchor.total_amount"]["expected"], src=ancho
                   "Parser", 3, True, NA, None, "₹")])
 
 fin = GOLD["financials"]
+BASIS_OF = {label: ReportingBasis(b.capitalize()) for label, b in fin["basis_by_period"].items()}
+bs = fin["basis_source"]
+BASIS_CITE = cite("rhp", bs["pdf_page_index"], bs["page_label"], bs["section"], bs["bbox"])
 FIN_VALUES: list[Value] = []
+STANDALONE_FIELDS: list[dict] = []
 for key in ("financial.revenue_from_operations", "financial.pat", "financial.diluted_eps"):
+    printed_unit = "₹ million" if fin[key]["unit"] == "INR" else "₹"
     for label, v in fin[key]["values"].items():
-        period = PERIODS[label]
+        period, basis = PERIODS[label], BASIS_OF[label]
         src = cite("rhp", 93, "89", fin["source"]["section"], v["bbox"])
-        row = add_field(key, v["expected"], src=src, basis=CONS, period=period,
-                        unit_as_printed="₹ million" if fin[key]["unit"] == "INR" else "₹",
-                        cands=[(v["expected"], v["printed"], src, "Parser", 1, True, CONS, period,
-                                "₹ million" if fin[key]["unit"] == "INR" else "₹"),
-                               (v["expected"], v["printed"], src, "Vision", 1, False, CONS, period,
-                                "₹ million" if fin[key]["unit"] == "INR" else "₹", "qwen/qwen3.8-27b")])
-        FIN_VALUES.append(Value(key, Decimal(v["expected"]), basis=CONS, period=period,
+        row = add_field(key, v["expected"], src=src, basis=basis, period=period, unit_as_printed=printed_unit,
+                        cands=[(v["expected"], v["printed"], src, "Parser", 1, True, basis, period, printed_unit),
+                               (v["expected"], v["printed"], src, "Vision", 1, False, basis, period, printed_unit,
+                                "qwen/qwen3.8-27b")],
+                        note=None if basis == CONS else f"Restated on a standalone basis: \"{bs['quote']}\" "
+                                                        f"(RHP printed page {bs['page_label']})")
+        FIN_VALUES.append(Value(key, Decimal(v["expected"]), basis=basis, period=period,
                                 ref=(row["record_id"], row["version"])))
-
-STANDALONE_FIELDS = []
-for key in ("financial.revenue_from_operations", "financial.pat", "financial.diluted_eps"):
-    for label in ("FY24", "FY25", "FY26", "3M Jun-2026"):
-        STANDALONE_FIELDS.append({**FIELDS[0], "record_id": uid("field", key, STAND.value, label), "version": 1,
-                                  "field_name": key, "label": LABELS[key], "group": "Financial", "critical": True,
-                                  "value": None, "value_kind": "decimal", "display_value": None,
-                                  "unit": UNITS[key], "unit_as_printed": None, "period": period_json(PERIODS[label]),
-                                  "reporting_basis": STAND.value, "availability": "Pending",
-                                  "validation_status": "Extracted", "confidence": None, "source": None,
-                                  "chosen_candidate_id": None, "candidate_count": 0, "open_exception_ids": [],
-                                  "note": "Restated standalone statements not yet extracted", "simulated": False})
+        if basis == STAND:
+            FIELDS.remove(row)
+            STANDALONE_FIELDS.append(row)
+            # the consolidated view has no FY24: Not applicable by rule, with the RHP's own words as the source
+            add_field(key, None, src=BASIS_CITE, basis=CONS, period=period, cands=[], availability="Not applicable",
+                      status="Auto-validated", confidence=None,
+                      note=f"Not applicable by rule: the RHP presents {label} on a standalone basis only "
+                           f"(printed page {bs['page_label']}); see the Standalone view")
+        else:
+            STANDALONE_FIELDS.append({
+                **row, "record_id": uid("field", key, STAND.value, label), "version": 1, "value": None,
+                "display_value": None, "unit_as_printed": None, "reporting_basis": STAND.value,
+                "availability": "Not available non-critical", "validation_status": "Extracted", "confidence": None,
+                "source": None, "chosen_candidate_id": None, "candidate_count": 0, "open_exception_ids": [],
+                "note": "Standalone statements for this period are not in the RHP (printed page 404: company "
+                        "website only, not part of the offer document); the appraisal uses the consolidated basis",
+                "created_by": "system:s5_validate"})
 
 # --- engine runs: metrics, rules, limits ----------------------------------------------------------------------
 commitments = [SimpleNamespace(issuer=r["issuer"], group_name=r["group"] or None, industry=r["industry"],
@@ -421,7 +432,8 @@ results = compute(values, params=params_from_policy(yaml.safe_load(
 METRICS: list[dict] = []
 METRIC_IDS: dict[tuple[str, str, str], str] = {}
 for r in results:
-    if r.metric not in METRIC_LABELS or (r.value is None and r.metric != "free_float_post_issue"):
+    if r.metric not in METRIC_LABELS or (r.value is None and r.metric != "free_float_post_issue"
+                                         and r.status != MetricExceptionStatus.NON_COMPARABLE_PERIOD):
         continue
     mid = uid("metric", r.metric, r.reporting_basis.value, r.price_basis.value, r.period.label if r.period else "-")
     METRIC_IDS[(r.metric, r.price_basis.value, r.period.label if r.period else "-")] = mid
@@ -527,8 +539,8 @@ def metric_fact(metric: str, band: str = "None", period: str = "-") -> dict:
 
 def field_fact(key: str, period: str | None = None) -> dict:
     period = PERIODS[period].label if period in PERIODS else period
-    f = next(x for x in FIELDS if x["field_name"] == key and (period is None or (x["period"] and
-                                                                                 x["period"]["label"] == period)))
+    f = next(x for x in FIELDS + STANDALONE_FIELDS if x["field_name"] == key and x["value"] is not None and (
+        period is None or (x["period"] and x["period"]["label"] == period)))
     return {"kind": "extracted", "record_id": f["record_id"], "version": f["version"], "key": key,
             "display_value": f["display_value"], "price_basis": None, "source": f["source"]}
 
@@ -563,6 +575,12 @@ EXCEPTIONS = [
          description="Policy version is UNCONFIRMED: rule clauses cite the problem statement until the bank's policy "
                      "extract is confirmed. The conclusion is capped at Manual review required.",
          linked=[("rule", RULE_IDS[r], 1, r) for r in RULE_IDS], source=None, created=ts(13, 9, 41)),
+    dict(key="growth_cross_basis", type="Calculation guard", severity="Medium", blocking=False, status="Open",
+         description="Revenue growth for FY25 is not computed: FY24 is restated on a standalone basis only "
+                     f"(RHP printed page {bs['page_label']}) and FY25 on a consolidated basis. FY24 figures are in "
+                     "the Standalone view; R3 needs a reviewer to decide whether the track record may combine bases.",
+         linked=[("metric", METRIC_IDS[("revenue_growth_yoy", "None", "FY25")], 1, "Revenue growth (FY25)"),
+                 ("rule", RULE_IDS["R3"], 1, "R3")], source=BASIS_CITE, created=ts(13, 9, 15)),
     dict(key="price_low_conf", type="Low confidence", severity="Medium", blocking=True, status="Resolved",
          description="Upper price band read from the Hindi advertisement by OCR with low confidence.",
          linked=[("field", fid("issue.price_band_upper")[0], 1, "Price band (upper)")], source=ad_hi_band,
@@ -627,15 +645,16 @@ SECTIONS_SPEC = [
     ]),
     ("Financial performance", "Draft", [
         para("fin-1", "Extracted", "Restated consolidated revenue from operations was ",
-             field_fact("financial.revenue_from_operations", "FY24"), " in FY24, ",
              field_fact("financial.revenue_from_operations", "FY25"), " in FY25 and ",
-             field_fact("financial.revenue_from_operations", "FY26"), " in FY26."),
-        para("fin-2", "Calculated", "Revenue grew ", metric_fact("revenue_growth_yoy", "None", "FY25"),
-             " in FY25 and changed by ", metric_fact("revenue_growth_yoy", "None", "FY26"), " in FY26; PAT margin was ",
-             metric_fact("pat_margin", "None", "FY26"), " in FY26."),
-        para("fin-3", "Extracted", "Restated profit after tax was ", field_fact("financial.pat", "FY24"), ", ",
-             field_fact("financial.pat", "FY25"), " and ", field_fact("financial.pat", "FY26"),
-             " for FY24 to FY26; the three months ended June 30, 2026 show ",
+             field_fact("financial.revenue_from_operations", "FY26"), " in FY26. FY24 is restated on a standalone "
+             "basis only: revenue from operations was ", field_fact("financial.revenue_from_operations", "FY24"),
+             "."),
+        para("fin-2", "Calculated", "Revenue changed by ", metric_fact("revenue_growth_yoy", "None", "FY26"),
+             " in FY26; growth for FY25 is not computed because FY24 is on a different reporting basis. PAT margin "
+             "was ", metric_fact("pat_margin", "None", "FY26"), " in FY26."),
+        para("fin-3", "Extracted", "Restated consolidated profit after tax was ", field_fact("financial.pat", "FY25"),
+             " and ", field_fact("financial.pat", "FY26"), " for FY25 and FY26 (standalone FY24: ",
+             field_fact("financial.pat", "FY24"), "); the three months ended June 30, 2026 show ",
              field_fact("financial.pat", "3M Jun-2026"), "."),
     ]),
     ("Strengths", "Draft", []),

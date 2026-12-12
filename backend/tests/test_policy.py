@@ -181,6 +181,16 @@ def test_r3_profit_in_each_of_three_full_years():
     assert run(two_years)["R3"].status == MANUAL
 
 
+def test_r3_year_only_on_the_other_basis_is_named_for_the_reviewer_never_combined():
+    """Tonbo: FY24 restated on a standalone basis only; FY25 and FY26 consolidated."""
+    values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
+    values.append(pat(FY24, "685.43", "Standalone"))
+    r3 = run(values)["R3"]
+    assert r3.status == MANUAL and r3.actual_value == {"FY25": "700", "FY26": "520"}
+    assert "found 2 on the Consolidated basis" in r3.status_reason
+    assert "FY24 reported only on the Standalone basis (above 0 there)" in r3.status_reason
+
+
 def test_r3_stub_loss_is_a_note_and_standalone_difference_is_shown():
     values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == Q1)] + [pat(Q1, "-50")]
     values += [pat(FY24, "10", "Standalone"), pat(FY25, "-5", "Standalone"), pat(FY26, "8", "Standalone")]
