@@ -90,7 +90,9 @@ class FieldDef:
 def load_catalogue(path: Path | None = None, row_labels: Path | None = None) -> list[FieldDef]:
     data = yaml.safe_load((path or CATALOGUE / "fields.yaml").read_text(encoding="utf-8"))
     rows = yaml.safe_load((row_labels or CATALOGUE / "row_labels.yaml").read_text(encoding="utf-8"))
-    stock = {k for k, v in rows["fields"].items() if v["statement"] == "balance_sheet"}
+    stock = {k for k, v in rows["fields"].items()
+             if "balance_sheet" in (v["statement"] if isinstance(v["statement"], list) else [v["statement"]])
+             or v.get("stock")}
     out = []
     for f in data["fields"]:
         if f.get("na_rule"):

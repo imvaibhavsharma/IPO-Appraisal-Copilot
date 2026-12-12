@@ -12,6 +12,7 @@ from app.pipeline.s2_parse.tables import Row, Table
 from app.pipeline.s4_extract.period_basis import BasisStatement
 from app.pipeline.s4_extract.table_reader import (
     column_period,
+    column_periods,
     load_row_labels,
     match_field,
     read_table,
@@ -23,7 +24,7 @@ RAW = REPO / "data" / "raw" / "tonbo"
 D = Decimal
 C, S = ReportingBasis.CONSOLIDATED, ReportingBasis.STANDALONE
 LABELS = load_row_labels()
-PL = {k: v for k, v in LABELS.labels.items() if LABELS.statement_of[k] == "profit_and_loss"}
+PL = {k: v for k, v in LABELS.labels.items() if "profit_and_loss" in LABELS.statement_of[k]}
 STATEMENTS = [BasisStatement(date(2024, 3, 31), S, 342, "Fiscal 2024 is presented on a standalone basis"),
               BasisStatement(date(2025, 3, 31), C, 329, "audited consolidated financial statements ... 2025"),
               BasisStatement(date(2026, 3, 31), C, 329, "audited consolidated financial statements ... 2026")]
@@ -62,6 +63,8 @@ def test_row_labels_match_exactly_or_before_a_bracket_never_across_words(label, 
     (("For the period", "ended June 30,", "2026"), "3M ended 30-Jun-2026", 3),    # length counted from 1 April
     (("Standalone", "As at", "March 31, 2024"), "As at 31-Mar-2024", None),
     (("Fiscal 2025",), "FY25", 12),
+    (("As at and for the Fiscal ended", "March 31, 2026"), "FY26", 12),
+    (("As at and for the", "three months ended June 30, 2026*"), "3M ended 30-Jun-2026", 3),
     (("For the year ended March 31,", "2026 2025"), None, None),                 # two columns run together
     (("Particulars",), None, None),
 ])
@@ -186,3 +189,67 @@ def test_store_candidates_cites_the_page_once_per_cell_and_audits(session, tmp_p
     assert len(session.scalars(select(FieldCandidate)).all()) == 2
     events = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.table_fields_read")).all()
     assert events[0].after_value["candidates"] == 2 and events[0].after_value["issues"][0]["raw_text"] == "4,281.89 1.00"
+
+
+def test_bare_years_under_a_fiscal_banner_only_when_consecutive():
+    """Page 431 of the Tonbo RHP: "Fiscal" is printed once over 2026 | 2025 | 2024."""
+    cols = [("Particulars",), (), ("Three months ended June 30,", "2026"),
+            ("2026", "(₹ million, unless otherwise stated)"), ("Fiscal", "2025"), ("2024",)]
+    got = {c: p.label if p else None for c, p in column_periods(cols).items()}
+    assert got == {1: None, 2: "3M ended 30-Jun-2026", 3: "FY26", 4: "FY25", 5: "FY24"}
+    odd = [("Particulars",), ("Three months ended June 30,",), ("2025",), ("Fiscal", "2026"), ("2025",)]
+    got = {c: p.label if p else None for c, p in column_periods(odd).items()}
+    assert got == {1: None, 2: None, 3: "FY26", 4: None}       # 2025 | 2026 | 2025 is not a fiscal run
+    assert column_periods([("Particulars",), ("2026",), ("2025",)]) == {1: None, 2: None}   # no banner
+
+
+def test_other_financial_information_reads_stock_lines_as_at_the_period_end():
+    t = table([row("EBITDA (in ₹ million)", "1,046.18", "1,390.64"),
+               row("Net Worth (in ₹ million)", "5,531.59", "4,901.38"),
+               row("Return on Net Worth (%)", "9.75", "20.20")],
+              title="The details of accounting ratios derived from our Restated Consolidated Financial Statements",
+              columns=("As at and for the Fiscal ended March 31, 2026", "As at and for the Fiscal ended March 31, 2025"))
+    res = read_table(t, STATEMENTS)
+    assert not res.issues
+    got = {(c.field_name, c.period.label): c.value for c in res.candidates}
+    assert got == {("financial.ebitda", "FY26"): D("1046180000"), ("financial.ebitda", "FY25"): D("1390640000"),
+                   ("financial.net_worth", "As at 31-Mar-2026"): D("5531590000"),
+                   ("financial.net_worth", "As at 31-Mar-2025"): D("4901380000")}
+    net_debt = table([row("Net Debt (V = (I + II) – (III + IV))", "774.31", "(237.89)"),
+                      row("EBITDA (VI)", "1,046.18", "1,390.64")], title="")
+    assert table_statement(net_debt, LABELS) == "other_financial_information"      # markers match like labels
+
+
+def test_a_section_reads_only_its_own_statements():
+    pl = table([row("Revenue from Operations", "1", "2", "3")])
+    assert table_statement(pl, LABELS, only=("other_financial_information",)) is None
+    res = read_table(pl, STATEMENTS, only=("other_financial_information",))
+    assert not res.candidates and not res.issues                # an MD&A P&L is not a second P&L, nor an issue
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="RHP not in data/raw (shared via Drive)")
+def test_real_rhp_accounting_ratios_reconciliation_and_capitalisation():
+    import pymupdf
+
+    from app.pipeline.s2_parse.tables import extract_tables
+    from app.pipeline.s4_extract.period_basis import find_basis_statements
+    from app.pipeline.s4_extract.table_reader import read_tables
+
+    data = (RAW / "rhp.pdf").read_bytes()
+    with pymupdf.open(stream=data) as doc:
+        statements = find_basis_statements((i, p.get_text()) for i, p in enumerate(doc))
+    res = read_tables(extract_tables(data, [408, 431, 448]), statements, only=("other_financial_information",))
+    assert not res.issues
+    got: dict = {}
+    for c in res.candidates:
+        got.setdefault((c.field_name, c.period.label, c.basis), set()).add((c.page_index, c.value))
+    ebitda = {"3M ended 30-Jun-2026": ("-130370000", C), "FY26": ("1046180000", C), "FY25": ("1390640000", C),
+              "FY24": ("1123240000", S)}
+    for period, (v, basis) in ebitda.items():                   # accounting ratios, reconciliation, net debt table
+        assert got[("financial.ebitda", period, basis)] == {(408, D(v)), (431, D(v))}
+    assert got[("financial.net_worth", "As at 31-Mar-2026", C)] == {(408, D("5531590000"))}
+    assert got[("financial.net_worth", "As at 31-Mar-2024", S)] == {(408, D("2301300000"))}
+    assert got[("financial.total_borrowings", "As at 30-Jun-2026", C)] == {(448, D("1297160000"))}
+    cash = {k[1]: v for k, v in got.items() if k[0] == "financial.cash_and_equivalents"}   # net debt table
+    assert cash == {"As at 30-Jun-2026": {(431, D("71400000"))}, "As at 31-Mar-2026": {(431, D("161790000"))},
+                    "As at 31-Mar-2025": {(431, D("1009720000"))}, "As at 31-Mar-2024": {(431, D("856740000"))}}

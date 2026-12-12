@@ -17,8 +17,10 @@ from app.pipeline.s2_parse.text_layer import page_words
 from app.pipeline.s2_parse.tables import (
     Row,
     Table,
+    _phrases,
     assign_groups,
     extract_tables,
+    find_unit,
     is_value,
     join_continued,
     merge_wrapped,
@@ -371,3 +373,21 @@ def test_real_rhp_new_statement_title_on_the_next_page_is_not_a_continuation():
     assert [t.pages for t in tables] == [[93], [94]]
     assert "cash flows" in tables[1].text_above.lower()
     assert not any(r.label == "Finance costs" for r in tables[0].rows)        # the cash flow adjustment line
+
+
+@pytest.mark.parametrize("text, unit", [
+    ("(₹ in million)", "₹ million"),
+    ("(₹ million, unless otherwise stated)", "₹ million"),
+    ("(in ₹ lakhs)", "₹ lakh"),
+    ("₹ 700 per share", None),
+])
+def test_unit_note_forms(text, unit):
+    assert find_unit(text) == unit
+
+
+def test_stacked_header_lines_never_merge_backwards():
+    """Page 408 of the Tonbo RHP: "2024" ends a header line at x 506 and "2026*", a line lower in the first column,
+    starts at x 310; a word starting left of the phrase end begins a new phrase."""
+    words = [(478, 359, 504, 369, "March"), (506, 359, 517, 369, "31,"), (488, 369, 506, 379, "2024"),
+             (310, 373.5, 331, 383.5, "2026*")]
+    assert [p[3] for p in _phrases(words)] == ["March 31,", "2024", "2026*"]

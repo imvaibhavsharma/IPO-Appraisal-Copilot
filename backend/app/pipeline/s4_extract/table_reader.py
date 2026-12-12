@@ -1,14 +1,21 @@
 """
 Method A: maps parsed table cells to catalogue fields by row label and column header (design §4.4).
 
-- Statement: each table is a balance sheet, P&L or cash flow by its title (the text printed above it), else by its
-  marker rows (catalogue/row_labels.yaml). A field is read only from a table of its own statement, so the cash
-  flow's "Finance costs" adjustment is never the P&L line. A table of no known statement gives nothing.
+- Statement: each table is a balance sheet, P&L, cash flow or other financial information (accounting ratios,
+  non-GAAP reconciliations, capitalisation statement) by its title (the text printed above it), else by its marker
+  rows (catalogue/row_labels.yaml), matched like row labels. A field is read only from a table of its own
+  statement, so the cash flow's "Finance costs" adjustment is never the P&L line. A table of no known statement
+  gives nothing. A caller may read only some statements from a section (MD&A gives only other financial
+  information, never a second P&L).
 - Row: the printed label (catalogue/row_labels.yaml), matched exactly or followed by a bracket. Leading dashes and
   case are ignored; a prefix never matches across words ("Total equity" is not "Total equity and liabilities").
-- Column: the period from the column's header path ("For the year ended March 31, 2026" is FY26; "For the period
-  ended June 30, 2026" is a stub counted from the fiscal year start; "As at ..." is an as-on date), and the
-  reporting basis from s4_extract/period_basis.py (the header's own word, else the document's statements).
+- Column: the period from the column's header path ("For the year ended March 31, 2026" and "Fiscal ended March 31,
+  2026" are FY26; "For the period ended June 30, 2026" is a stub counted from the fiscal year start; "As at ..." is an
+  as-on date), and the reporting basis from s4_extract/period_basis.py (the header's own word, else the document's
+  statements). A bare year is a fiscal year only under a printed "Fiscal" banner: the banner's column and the bare
+  years beside it must run in consecutive years ("2026 | Fiscal 2025 | 2024"), else the column has no period.
+  A stock line (a balance sheet line, or a line row_labels.yaml marks stock) in an "as at and for the year" or a
+  fiscal column is read as at the period's end.
 - Value: parsed from the printed string into Decimal; currency through the table's unit note into ₹. Per-share
   values stay in ₹ per share.
 - Never a guess. A cell that is not one number (two values run together where a column rule was missed), a column
@@ -40,10 +47,10 @@ from sqlalchemy.orm import Session
 from app.core.audit_chain import append_event
 from app.core.errors import NormalisationError
 from app.models.document import Document
-from app.models.enums import ExtractionMethod, ReportingBasis
+from app.models.enums import ExtractionMethod, PeriodType, ReportingBasis
 from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
-from app.pipeline.s2_parse.tables import Table
+from app.pipeline.s2_parse.tables import Table, find_unit
 from app.pipeline.s4_extract.period_basis import BasisStatement, column_bases
 from app.pipeline.s5_validate.normalise import NumberKind, Period, parse_number, parse_period, unit_multiplier
 
@@ -100,30 +107,39 @@ def normalise_label(label: str) -> str:
 @dataclass(frozen=True)
 class RowLabels:
     labels: dict[str, list[str]]                       # field -> normalised printed labels
-    statement_of: dict[str, str]                       # field -> statement
+    statement_of: dict[str, tuple[str, ...]]           # field -> the statements that print it
     titles: dict[str, list[str]]                       # statement -> title phrases
     markers: dict[str, list[str]]                      # statement -> marker row labels
     suffixes: tuple[str, ...] = ("(",)                 # what may follow a label: a bracket, "of face value ..."
+    stocks: frozenset[str] = frozenset()               # fields read as at a date: balance sheet or marked stock
+
+
+def _statements(f: dict) -> tuple[str, ...]:
+    """A field's `statement`: one name, or a list when issuers print the line in more than one place."""
+    s = f["statement"]
+    return tuple(s) if isinstance(s, list) else (s,)
 
 
 def load_row_labels(path: Path | None = None) -> RowLabels:
     data = yaml.safe_load((path or _CATALOGUE / "row_labels.yaml").read_text(encoding="utf-8"))
     fields = data["fields"]
     return RowLabels({k: [normalise_label(x) for x in f["labels"]] for k, f in fields.items()},
-                     {k: f["statement"] for k, f in fields.items()},
+                     {k: _statements(f) for k, f in fields.items()},
                      {k: [x.lower() for x in s["titles"]] for k, s in data["statements"].items()},
                      {k: [normalise_label(x) for x in s["markers"]] for k, s in data["statements"].items()},
-                     tuple(normalise_label(x) for x in data.get("suffixes", ["("])))
+                     tuple(normalise_label(x) for x in data.get("suffixes", ["("])),
+                     frozenset(k for k, f in fields.items() if "balance_sheet" in _statements(f) or f.get("stock")))
 
 
-def table_statement(table: Table, row_labels: RowLabels) -> str | None:
-    """Balance sheet, P&L or cash flow: by the title above the table, else by its marker rows; None if neither
-    or if either names more than one."""
+def table_statement(table: Table, row_labels: RowLabels, only: Iterable[str] | None = None) -> str | None:
+    """The table's statement, among `only` if given: by the title above the table, else by its marker rows; None
+    if neither or if either names more than one."""
+    allowed = set(row_labels.titles) if only is None else set(only)
     title = _SPACES.sub(" ", table.text_above.lower())
-    found = {k for k, phrases in row_labels.titles.items() if any(p in title for p in phrases)}
+    found = {k for k, phrases in row_labels.titles.items() if k in allowed and any(p in title for p in phrases)}
     if not found:
-        rows = {normalise_label(r.label) for r in table.rows}
-        found = {k for k, markers in row_labels.markers.items() if rows & set(markers)}
+        found = {k for k, markers in row_labels.markers.items() if k in allowed
+                 and any(match_field(r.label, {k: markers}, row_labels.suffixes) for r in table.rows)}
     return found.pop() if len(found) == 1 else None
 
 
@@ -148,7 +164,8 @@ _DATE = rf"(?:{_MONTHS})\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}\s+(?:{_MONTHS}),?\s+\
 _PERIOD_PHRASES = [                                   # (pattern, how the match becomes a parse_period input)
     (re.compile(rf"\b(three|six|nine|twelve|\d{{1,2}})[- ]months?(?: period)? ended,? ({_DATE})"),
      lambda m: (f"{m.group(1)} months ended {m.group(2)}", None)),
-    (re.compile(rf"\b(?:financial )?year ended,? ({_DATE})"), lambda m: (f"year ended {m.group(1)}", None)),
+    (re.compile(rf"\b(?:(?:financial |fiscal )?year|fiscal) ended,? ({_DATE})"),
+     lambda m: (f"year ended {m.group(1)}", None)),
     (re.compile(rf"\bperiod ended,? ({_DATE})"), lambda m: (m.group(1), "flow")),
     (re.compile(rf"\bas (?:at|on),? ({_DATE})"), lambda m: (f"as at {m.group(1)}", None)),
     (re.compile(r"\b(?:fiscal|fy) ?(\d{4}|\d{2})\b"), lambda m: (f"fy{m.group(1)}", None)),
@@ -179,22 +196,61 @@ def column_period(header: Iterable[str], fy_end_month: int = 3) -> Period | None
     return found.popitem()[1] if len(found) == 1 else None
 
 
+_BARE_YEAR = re.compile(r"^((?:19|20)\d{2})\*?$")
+_BANNER = re.compile(r"^(?:fiscal|financial year|fiscal year)s?$")
+
+
+def column_periods(columns: list[tuple[str, ...]], fy_end_month: int = 3) -> dict[int, Period | None]:
+    """The period of each data column. A bare year (unit notes aside) takes a "Fiscal" banner printed over its
+    neighbours only when the banner column and the adjacent bare-year columns run in consecutive years."""
+    periods = {c: column_period(h, fy_end_month) for c, h in enumerate(columns) if c}
+
+    def bare(c: int) -> int | None:
+        rest = [x for x in columns[c] if not find_unit(x)]
+        m = _BARE_YEAR.match(rest[0].strip()) if len(rest) == 1 else None
+        return int(m.group(1)) if m and periods.get(c) is None else None
+
+    for c, header in enumerate(columns):
+        parts = [x.strip().lower() for x in header if not find_unit(x)]
+        if not c or len(parts) != 2 or not _BANNER.match(parts[0]) or not _BARE_YEAR.match(parts[1]):
+            continue
+        run = [(c, int(_BARE_YEAR.match(parts[1]).group(1)))]
+        for step in (-1, 1):
+            k = c + step
+            while 0 < k < len(columns) and not columns[k]:
+                k += step                                 # an empty spacer column
+            while 0 < k < len(columns) and bare(k) is not None:
+                run.append((k, bare(k)))
+                k += step
+        run.sort()
+        years = [y for _, y in run]
+        steps = {b - a for a, b in zip(years, years[1:], strict=False)}
+        if len(run) > 1 and steps in ({1}, {-1}):
+            for k, y in run:
+                periods[k] = periods[k] or parse_period(f"fy{y}", fy_end_month=fy_end_month)
+    return periods
+
+
 def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels: RowLabels | None = None,
-               field_types: dict[str, str] | None = None) -> ReadResult:
+               field_types: dict[str, str] | None = None, only: Iterable[str] | None = None) -> ReadResult:
+    """`only`: the statements to read from this table (others give nothing, not even issues)."""
     row_labels = load_row_labels() if row_labels is None else row_labels
     field_types = load_field_types() if field_types is None else field_types
-    statement = table_statement(table, row_labels)
+    statement = table_statement(table, row_labels, only)
     if statement is None:
         out = ReadResult()
+        wanted = {k: v for k, v in row_labels.labels.items()
+                  if only is None or set(row_labels.statement_of[k]) & set(only)}
         for row in table.rows:
-            if (key := match_field(row.label, row_labels.labels, row_labels.suffixes)) and any(row.cells):
+            if (key := match_field(row.label, wanted, row_labels.suffixes)) and any(row.cells):
                 out.issues.append(ReadIssue(key, row.page_index, row.label_bbox, row.label,
-                                            f"{row.label!r}: the table's statement (balance sheet, P&L or cash flow) "
-                                            "is not known from its title or rows; not read"))
+                                            f"{row.label!r}: the table's statement (balance sheet, P&L, cash flow or "
+                                            "other financial information) is not known from its title or rows; not read"))
         return out
-    labels = {k: v for k, v in row_labels.labels.items() if row_labels.statement_of[k] == statement}
-    bases = {cb.col: cb for cb in column_bases(table, list(statements))}
-    periods = {c: column_period(h) for c, h in enumerate(table.columns) if c}
+    labels = {k: v for k, v in row_labels.labels.items() if statement in row_labels.statement_of[k]}
+    periods = column_periods(table.columns)
+    ends = {c: p.end for c, p in periods.items() if p is not None}
+    bases = {cb.col: cb for cb in column_bases(table, list(statements), ends)}
     out = ReadResult()
     for row in table.rows:
         key = match_field(row.label, labels, row_labels.suffixes)
@@ -217,6 +273,8 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
             if period is None:
                 issue(f"no single period in the column header {' '.join(header)!r}")
                 continue
+            if key in row_labels.stocks and period.type != PeriodType.AS_ON:
+                period = parse_period(f"as at {period.end:%d %B %Y}")
             cb = bases.get(c)
             if cb is None or cb.basis is None:
                 issue(f"reporting basis of {period.label} unknown: {cb.reason if cb else 'no evidence'}")

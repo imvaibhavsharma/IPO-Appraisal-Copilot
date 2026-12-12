@@ -54,7 +54,8 @@ ACTOR = "system:s2_parse"
 _NUM = re.compile(r"^\(?\s*[-–—]?\s*(?:₹|rs\.?)?\s*\d+(?:,\d{2,3})*(?:\.\d+)?\s*\)?\s*%?\s*[*#^†]*$", re.I)
 _NIL = {"-", "–", "—", "[●]", "nil", "na", "n.a.", "n.a", "not applicable"}
 _YEAR = re.compile(r"^(?:19|20)\d\d$")
-_UNIT = re.compile(r"(?:in\s+(?:₹|rs\.?|inr)\s*|(?:₹|rs\.?|inr)\s+in\s+|in\s+)(million|lakh|crore)s?"
+_UNIT = re.compile(r"(?:in\s+(?:₹|rs\.?|inr)\s*|(?:₹|rs\.?|inr)\s+in\s+|in\s+|\(\s*(?:₹|rs\.?|inr)\s*)"
+                   r"(million|lakh|crore)s?"
                    r"(?:\s+of\s+(?:indian\s+)?rupees)?", re.I)
 _NOTE = re.compile(r"^(.*\S)\s+(\d{1,2}(?:\.\d{1,2})?(?:\s*\(?[a-z]\)?)?)$")
 _PHRASE_GAP = 3.5          # pt between words of one header phrase
@@ -63,7 +64,7 @@ _INSIDE = 0.75             # share of a header phrase inside one column that mak
 _MAX_HEADER_ROWS = 6
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
 _TOP_MARGIN = 0.06         # running header band, fraction of page height
-CODE_VERSION = "v2"         # in the cache key: a change to what is parsed invalidates cached tables
+CODE_VERSION = "v3"         # in the cache key: a change to what is parsed invalidates cached tables
 _EDGE_TOL = 3.0            # pt column edges may differ between a table and its continuation
 
 Box = tuple[float, float, float, float]
@@ -180,11 +181,12 @@ def _union(boxes: list[Box]) -> Box | None:
 
 
 def _phrases(words: list[tuple], breaks: list[float] = ()) -> list[tuple[float, float, float, str]]:
-    """Words grouped into phrases on one text line: (y_centre, x0, x1, text). A phrase never crosses a break."""
+    """Words grouped into phrases on one text line: (y_centre, x0, x1, text). A phrase never crosses a break, and
+    a word that starts left of the phrase's end (the next line of a stacked header) starts a new one."""
     out: list[list] = []
     for w in sorted(words, key=lambda w: (round((w[1] + w[3]) / 2), w[0])):
         yc = (w[1] + w[3]) / 2
-        if (out and abs(out[-1][0] - yc) < (w[3] - w[1]) / 2 and w[0] - out[-1][2] <= _PHRASE_GAP
+        if (out and abs(out[-1][0] - yc) < (w[3] - w[1]) / 2 and -1.0 <= w[0] - out[-1][2] <= _PHRASE_GAP
                 and not any(out[-1][2] <= x <= w[0] for x in breaks)):
             out[-1][2] = max(out[-1][2], w[2])
             out[-1][3] += " " + w[4]

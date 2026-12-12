@@ -34,7 +34,10 @@ from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
 
 OFFER = {DocumentType.RHP, DocumentType.DRHP, DocumentType.RHP_ADDENDUM}
-TABLE_SECTIONS = {"Restated financial information"}
+TABLE_SECTIONS = {                                   # section -> the statements its tables are read for
+    "Restated financial information": ("balance_sheet", "profit_and_loss", "cash_flow"),
+    "Other financial information": ("other_financial_information",),
+}
 
 
 @dataclass
@@ -73,10 +76,11 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
         if doc.doc_type == DocumentType.RHP or basis_doc is None:
             statements, basis_doc = found, doc
-        table_pages = [p.page_index for p in pages if p.section in TABLE_SECTIONS]
-        read = table_reader.read_tables(extract_tables(data, table_pages), found)
-        out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
-        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
+        for section, only in TABLE_SECTIONS.items():
+            table_pages = [p.page_index for p in pages if p.section == section]
+            read = table_reader.read_tables(extract_tables(data, table_pages), found, only=only)
+            out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
     resolved = resolve_case(session, case_id)
     marked = mark_availability(session, case_id, basis_statements=statements,
                                basis_document_id=basis_doc.id if basis_doc else None)

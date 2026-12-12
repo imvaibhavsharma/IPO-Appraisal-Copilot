@@ -8,6 +8,15 @@
 # only from a table of its own statement, so "Finance costs" in a cash flow's adjustments is never the P&L line.
 # Field keys and types are in fields.yaml; this file only says where each field is printed. Spaces around a slash
 # are ignored ("Profit / (Loss)" reads as "profit/(loss)").
+# other_financial_information: the accounting ratios, non-GAAP reconciliations (EBITDA, net debt) and the
+# capitalisation statement, printed outside the restated statements; read only from the Other financial information
+# section, where only this statement is read (MD&A tables never give a second P&L). stock: true marks a line read
+# as at the column's period end (a balance in an "as at and for the year" column), as balance sheet lines are.
+# A field whose line issuers print in more than one statement lists them all (`statement: [...]`): cash and cash
+# equivalents is a balance sheet line, and also the net debt reconciliation's line where the balance sheet prints
+# "Cash and bank balances" (Tonbo). A broader balance sheet label is never mapped to it.
+# Not printed by every issuer, and never derived here: PAT attributable to owners (no non-controlling interest
+# split in a P&L without one) and total borrowings per year (current + non-current is a sum, not a printed line).
 suffixes: ["(", "of face value"]                     # what may follow a listed label
 statements:
   balance_sheet:
@@ -19,6 +28,10 @@ statements:
   cash_flow:
     titles: ["statement of cash flows", "statement of cash flow", "cash flow statement"]
     markers: ["cash flow from operating activities", "cash flows from operating activities"]
+  other_financial_information:
+    titles: ["accounting ratios", "reconciliation of", "reconciles", "capitalisation statement",
+             "capitalization statement"]
+    markers: ["ebitda", "net debt", "net worth"]
 fields:
   financial.revenue_from_operations: {statement: profit_and_loss, labels: ["revenue from operations"]}
   financial.other_income: {statement: profit_and_loss, labels: ["other income"]}
@@ -41,6 +54,11 @@ fields:
   financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
   financial.inventories: {statement: balance_sheet, labels: ["inventories"]}
   financial.trade_receivables: {statement: balance_sheet, labels: ["trade receivables"]}
+  financial.cash_and_equivalents: {statement: [balance_sheet, other_financial_information], stock: true,
+                                   labels: ["cash and cash equivalents"]}
+  financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
+  financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth"]}
+  financial.total_borrowings: {statement: other_financial_information, stock: true, labels: ["total borrowings"]}
   financial.cfo: {statement: cash_flow,
                   labels: ["net cash from operating activities", "net cash generated from operating activities",
                            "net cash (used in) / generated from operating activities",

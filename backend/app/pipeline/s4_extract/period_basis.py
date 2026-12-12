@@ -111,14 +111,16 @@ def _header_basis(header: Iterable[str]) -> ReportingBasis | None:
     return _BASIS[words.pop()] if len(words) == 1 else None
 
 
-def column_bases(table: Table, statements: Iterable[BasisStatement]) -> list[ColumnBasis]:
-    """Basis of every body column that holds values, with its evidence."""
+def column_bases(table: Table, statements: Iterable[BasisStatement],
+                 ends: dict[int, date] | None = None) -> list[ColumnBasis]:
+    """Basis of every body column that holds values, with its evidence. `ends`: period ends the caller read for
+    columns whose header prints none of its own (a bare year under a "Fiscal" banner)."""
     by_period = basis_by_period(statements)
     used = sorted({c.col for c in table.cells()})
     out = []
     for c in used:
         header = table.columns[c] if c < len(table.columns) else ()
-        end = header_period_end(header)
+        end = header_period_end(header) or (ends or {}).get(c)
         printed = None if c in table.header_gaps else _header_basis(header)
         doc_basis, pages = by_period.get(end, (None, ())) if end else (None, ())
         if end and end in by_period and doc_basis is None:
