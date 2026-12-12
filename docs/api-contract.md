@@ -57,8 +57,10 @@ corner (PyMuPDF convention); scale by `rendered_width / page_width`. `bbox` may 
   "page_width": 595.32, "page_height": 841.92 }
 ```
 
-`page_index` is 0-based (PDF.js `pageNumber = page_index + 1`). `page_label` is the printed page number (`null` on
-unnumbered cover pages); always show `page_label` to users, use `page_index` to navigate.
+`page_index` is 0-based (PDF.js `pageNumber = page_index + 1`). `page_label` is the number printed on the page; it is
+`null` wherever nothing is printed (RHP cover pages, short exchange filings, scanned pages until OCR has run) and is
+never guessed. Show `page_label` to users when present, otherwise "PDF page {page_index + 1}"; use `page_index` to
+navigate.
 
 **Period**: `{ "type": "Full year" | "Stub" | "As-on date", "start": "2025-04-01" | null, "end": "2026-03-31", "months": 12 | null, "label": "FY26" }`
 

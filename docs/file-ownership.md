@@ -44,8 +44,8 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction |  | stub | ✓ |
 | 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates | Vaibhav | done | ✓ |
 | 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
-| 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation |  | stub | ✓ |
-| 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label |  | stub | ✓ |
+| 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
+| 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label | Vaibhav | done | ✓ |
 | 41 | `backend/app/pipeline/s2_parse/ocr.py` | 2 Parse/OCR | OCR for scanned pages: Textract (English) with Tesseract fallback; Hindi via vision model |  | stub |  |
 | 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (pdfplumber/Camelot); header paths per cell; joins multi-page tables |  | stub | ✓ |
 | 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP pages by the running section header (SEBI ICDR headings) |  | stub | ✓ |
@@ -144,3 +144,4 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 136 | `data/sources.yaml` | Data | Source PDF list: SHA-256, size, date, as-of status, sharing; PDFs live in the team Drive | Vaibhav | done | ✓ |
 | 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |
 | 138 | `backend/tests/test_storage.py` + `test_file_safety.py` + `test_ingest.py` | Tests | Storage contract (local and S3), file safety, ingest (checksum identity, versions, audit) | Vaibhav | done | ✓ |
+| 139 | `backend/tests/test_text_layer.py` + `test_page_labels.py` | Tests | Streaming, rotation, stored words, idempotent parse; printed labels incl. real RHP gold pages and the DRHP numbering jump | Vaibhav | done | ✓ |
