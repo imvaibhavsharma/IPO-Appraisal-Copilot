@@ -83,3 +83,4 @@ docker compose up --build     # Postgres + API
 - Every output built from `data/simulated/` must be labelled "Simulated data".
 - Keep changes minimal and scoped to the task. Don't refactor unrelated files.
 - Unknowns go in design §14 (assumptions and open questions). Don't guess silently.
+- Never add Co-Authored-By or 'Generated with Claude Code' lines to commit messages or PR descriptions.
