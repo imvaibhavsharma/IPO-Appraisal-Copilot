@@ -28,7 +28,7 @@ from app.models.enums import DocumentType
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import table_reader, text_fields
+from app.pipeline.s4_extract import anchor, table_reader, text_fields
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -65,10 +65,15 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             continue
         out.documents += 1
         classify_document(session, storage, doc)
-        res = text_fields.extract_document(doc.doc_type, text_fields.load_pages(session, storage, doc),
-                                           declared_date=doc.document_date)
+        text_pages = text_fields.load_pages(session, storage, doc)
+        res = text_fields.extract_document(doc.doc_type, text_pages, declared_date=doc.document_date)
         out.text_candidates += len(text_fields.store_candidates(session, case_id, doc, res))
         out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+        if doc.doc_type == DocumentType.ANCHOR_FILING:
+            res = anchor.extract_anchor(text_pages)
+            out.text_candidates += len(text_fields.store_candidates(
+                session, case_id, doc, res, code_version=anchor.CODE_VERSION, action="document.anchor_read"))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         if doc.doc_type not in OFFER:
             continue
         data = storage.get(doc.storage_path)

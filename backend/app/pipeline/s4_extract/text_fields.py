@@ -427,9 +427,9 @@ def load_pages(session: Session, storage: Storage, document: Document) -> list[T
     return out
 
 
-def dedupe_key(checksum: str, c: TextCandidate) -> str:
+def dedupe_key(checksum: str, c: TextCandidate, code_version: str = CODE_VERSION) -> str:
     """One candidate per document, field, page, box and rule, per code version."""
-    parts = [checksum, c.field_name, str(c.page_index), repr(c.bbox), c.rule, CODE_VERSION]
+    parts = [checksum, c.field_name, str(c.page_index), repr(c.bbox), c.rule, code_version]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
@@ -439,11 +439,13 @@ def _stored_value(v: Any) -> Any:
     return v
 
 
-def store_candidates(session: Session, case_id: Any, document: Document, result: TextResult) -> list[FieldCandidate]:
+def store_candidates(session: Session, case_id: Any, document: Document, result: TextResult, *,
+                     code_version: str = CODE_VERSION, action: str = "document.text_fields_read") -> list[FieldCandidate]:
     """Append the candidates not stored before, cited with the page's printed label and section; audit the read.
-    Issues are kept in the audit event's summary and raised as exceptions by s5_validate."""
+    Issues are kept in the audit event's summary and raised as exceptions by s5_validate. Other text-layer readers
+    (anchor.py) store through here with their own code version and audit action."""
     pages = {p.page_index: p for p in session.scalars(select(Page).where(Page.document_id == document.id))}
-    keys = [dedupe_key(document.checksum, c) for c in result.candidates]
+    keys = [dedupe_key(document.checksum, c, code_version) for c in result.candidates]
     stored = set(session.scalars(select(FieldCandidate.dedupe_key).where(FieldCandidate.dedupe_key.in_(keys))))
     added = []
     for c, key in zip(result.candidates, keys, strict=True):
@@ -454,7 +456,7 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         fc = FieldCandidate(
             case_id=case_id, field_name=c.field_name, reporting_basis=ReportingBasis.NOT_APPLICABLE,
             raw_text=c.raw_text, unit_as_printed=c.unit_as_printed, base_unit=c.base_unit,
-            table_header_path=[c.rule], method=ExtractionMethod.TEXT, code_version=CODE_VERSION, dedupe_key=key,
+            table_header_path=[c.rule], method=ExtractionMethod.TEXT, code_version=code_version, dedupe_key=key,
             created_by=ACTOR, source_document_id=document.id, page_index=c.page_index,
             page_label=page.printed_label if page else None, section=page.section if page else None,
             bbox=list(c.bbox))
@@ -463,11 +465,11 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         added.append(fc)
     session.flush()
     if added or result.issues:
-        append_event(session, actor=ACTOR, action="document.text_fields_read", record_type="document",
+        append_event(session, actor=ACTOR, action=action, record_type="document",
                      record_id=document.id, source_document_id=document.id,
                      after_value={"candidates": len(added), "skipped_as_stored": len(keys) - len(added),
                                   "fields": sorted({c.field_name for c in result.candidates}),
                                   "issues": [{"field": i.field_name, "page_index": i.page_index, "raw_text": i.raw_text,
                                               "reason": i.reason} for i in result.issues],
-                                  "code_version": CODE_VERSION})
+                                  "code_version": code_version})
     return added
