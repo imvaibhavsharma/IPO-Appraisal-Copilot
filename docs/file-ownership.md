@@ -57,7 +57,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 49 | `backend/app/pipeline/s5_validate/normalise.py` | 5 Validate | Parses numbers straight to Decimal; units (₹ lakh/crore/million), brackets, dashes, periods, basis | Vaibhav | done | ✓ |
 | 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance | Vaibhav | done | ✓ |
 | 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis | Vaibhav | done |  |
-| 52 | `backend/app/pipeline/s5_validate/availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable |  | stub | ✓ |
+| 52 | `backend/app/pipeline/s5_validate/availability.py` + `backend/tests/test_availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable | Vaibhav | done | ✓ |
 | 53 | `backend/app/pipeline/s5_validate/confidence.py` | 5 Validate | Assigns rule-based High/Medium/Low bands |  | stub |  |
 | 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time |  | stub |  |
 | 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric | Vaibhav | done | ✓ |
