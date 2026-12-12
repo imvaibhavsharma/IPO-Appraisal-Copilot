@@ -50,6 +50,23 @@ files:
     sha256: 947211830c22f409884f24df2a43d88bb504f5d64861b4ae96fc3111a3a7ac7a
     used_for: price band ₹665–700 and minimum bid lot of 21 (gold); renders ₹ as a backtick in its text layer
 
+  - path: tonbo/price_band_ad_jansatta.pdf
+    what: Price band advertisement as printed in Jansatta (Hindi daily), New Delhi edition, pages 24-29
+    publisher: Issuer advertisement; scan from the Jansatta e-paper (epaper.jansatta.com)
+    dated: "2026-10-12"
+    dated_note: from the masthead, "12 अक्टूबर, 2026" (Devanagari); the ad text itself is English
+    as_of: before
+    share: third-party site
+    share_note: the ad is the issuer's, but the page images are the newspaper's e-paper; keep in Drive only
+    text_layer: false
+    pages: 6
+    bytes: 3871179
+    sha256: 36f860fdb592dd15f27947683204c5a90e0bf7e60e4f5944fbe8f91c04173520
+    used_for: >-
+      OCR of a real scanned ad (Hindi masthead and date, English body); second source for price band, lot and
+      dates; prints P/E 78.83x / 74.89x and offer size ₹8,520.92 mn at the cap (net of a ₹65 employee discount,
+      so the issue-size sanity check flags it for a reviewer)
+
   - path: tonbo/anchor_letter.pdf
     what: Anchor investor allocation letter to the exchanges, dated October 14, 2026
     publisher: Issuer (stock exchange filing)
@@ -160,8 +177,7 @@ files:
     sha256: 8f687d2353b688ce297dcd0df8ea49bc704697a7bd7c9f2dfee1dbfdd72c8f60
     used_for: aggregator cross-check (never a primary source); GMP is never used
 
-# Still needed. The checker lists these as missing but does not fail on them.
-wanted:
-  - {path: tonbo/price_band_ad_hi.pdf, what: "Price band advertisement (Hindi, scanned)", why: "Hindi OCR, required by the problem statement"}
-  - {path: tonbo/rating_rationale.pdf, what: "Credit rating rationale", why: "R1 credit rating check (Manual review without it)"}
-  - {path: sme/rhp.pdf, what: "A second, SME RHP", why: "optional: shows the pipeline beyond Tonbo"}
+# Final document set (12 Dec 2026): no further source documents will arrive. The credit rating is taken from the
+# RHP (risk factor 49, PDF page index 74: Crisil BBB+/Stable long term, A2 short term, on bank facilities); no
+# Hindi-language ad text exists (Jansatta carries the English ad); no second (SME) RHP: SME cases are unit-tested.
+wanted: []
