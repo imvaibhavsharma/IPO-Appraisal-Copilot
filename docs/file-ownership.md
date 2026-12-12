@@ -41,7 +41,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
-| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction |  | stub | ✓ |
+| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | in progress (stages 2–5 inline) | ✓ |
 | 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates | Vaibhav | done | ✓ |
 | 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
 | 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
@@ -117,7 +117,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. | Rashmi | done |  |
 | 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | in progress | ✓ |
 | 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
-| 111 | `scripts/eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage |  | stub |  |
+| 111 | `scripts/eval_gold.py` + `backend/tests/test_eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage | Vaibhav | done |  |
 | 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
 | 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |

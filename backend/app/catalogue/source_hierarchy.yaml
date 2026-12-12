@@ -17,7 +17,7 @@ document_families:
   rhp_addendum: rhp
   drhp: rhp                         # an earlier version: left out once the RHP is in the case
   price_band_ad_en: official_filing
-  price_band_ad_hi: official_filing # the Jansatta (Hindi daily) advertisement
+  price_band_ad_hi: official_filing # the Jansatta ad: a Hindi daily, but the ad is printed in English (scanned, OCR)
   rating_rationale: official_filing
   exposure_summary: investment_policy   # bank internal records, with the policy
 # Field keys match exactly or as a glob (anchor.*); a key never covers other fields by prefix.
