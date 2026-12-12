@@ -15,10 +15,13 @@ from app.models.enums import Confidentiality, DocumentType
 from app.pipeline.s1_ingest.service import DocumentMeta, ingest
 from app.pipeline.s2_parse.text_layer import page_words
 from app.pipeline.s2_parse.tables import (
+    Row,
     Table,
+    assign_groups,
     extract_tables,
     is_value,
     join_continued,
+    merge_wrapped,
     page_tables,
     parse_tables,
     tables_key,
@@ -191,6 +194,84 @@ def test_missing_column_rule_recovered_from_value_alignment():
     assert table.columns[1] == ("2026",) and table.columns[2] == ("FY2026",)
 
 
+def row(label, *cells, indent=65.0, bold=False, page=0):
+    cells = list(cells) or ["", ""]
+    return Row(page_index=page, label=label, indent=indent, cells=cells, boxes=[None] * len(cells), bold=bold)
+
+
+def groups_of(rows):
+    assign_groups(rows)
+    return {r.label: tuple(r.groups) for r in rows}
+
+
+def test_group_without_total_ends_when_rows_step_back_out():
+    g = groups_of([row("ASSETS", bold=True), row("Non-current assets", bold=True), row("Plant", "1", "2"),
+                   row("Financial assets"), row("Investments", "1", "2", indent=82),
+                   row("Loans", "1", "2", indent=82), row("Other non-current assets", "1", "2"),
+                   row("Total non-current assets", "3", "4", bold=True), row("Total assets", "3", "4", bold=True)])
+    assert g["Investments"] == g["Loans"] == ("ASSETS", "Non-current assets", "Financial assets")
+    assert g["Other non-current assets"] == ("ASSETS", "Non-current assets")      # stepped out of Financial assets
+    assert g["Total non-current assets"] == ("ASSETS",) and g["Total assets"] == ()
+
+
+def test_cash_flow_groups_closed_by_net_cash_rows_and_bold_subtotals():
+    g = groups_of([row("Cash flow from operating activities", bold=True), row("Net profit before tax", "1", "2"),
+                   row("Adjustments for:", bold=True), row("Depreciation", "1", "2"),
+                   row("Operating profit before working capital changes", "1", "2", bold=True),
+                   row("Net cash from operating activities (A)", "1", "2", bold=True),
+                   row("Cash flow from investing activities:", bold=True), row("Interest received", "1", "2"),
+                   row("Net cash from / (used in) investing activities (B)", "1", "2", bold=True),
+                   row("Cash flow from financing activities:", bold=True), row("Finance cost paid", "1", "2"),
+                   row("Net cash from / (used in) financing activities (C)", "1", "2", bold=True)])
+    assert g["Depreciation"] == ("Cash flow from operating activities", "Adjustments for:")
+    assert g["Operating profit before working capital changes"] == ("Cash flow from operating activities",)
+    assert g["Net cash from operating activities (A)"] == ()
+    assert g["Interest received"] == ("Cash flow from investing activities:",)
+    assert g["Finance cost paid"] == ("Cash flow from financing activities:",)
+
+
+def test_bold_header_without_total_ends_at_the_next_bold_subtotal():
+    g = groups_of([row("Tax expense", bold=True), row("Current tax", "1", "2"), row("Deferred tax", "1", "2"),
+                   row("Profit for the year", "5", "6", bold=True)])
+    assert g["Deferred tax"] == ("Tax expense",) and g["Profit for the year"] == ()
+
+
+def test_wrapped_labels_joined():
+    rows = merge_wrapped([row("Other equity - attributable to owners of the", "", ""), row("Company", "7", "8"),
+                          row("- Total outstanding dues of", "", ""), row("creditors other than micro and", "", ""),
+                          row("small enterprises", "1", "2"), row("Payments for intangible assets", "3", "4"),
+                          row("under development", "", ""), row("Net increase in cash", "", ""), row("(A+B+C)", "9", "9"),
+                          row("Financial assets", "", ""), row("Investments", "5", "6")])
+    assert [(r.label, r.cells[0]) for r in rows] == [
+        ("Other equity - attributable to owners of the Company", "7"),
+        ("- Total outstanding dues of creditors other than micro and small enterprises", "1"),
+        ("Payments for intangible assets under development", "3"),
+        ("Net increase in cash (A+B+C)", "9"),
+        ("Financial assets", ""), ("Investments", "5")]                  # a real header is left alone
+
+
+def test_values_printed_a_line_below_their_label_move_up():
+    """As in the Tonbo cash flow: each label is top-aligned and its numbers bottom-aligned in a tall row, so the
+    grid puts a value in the band below its label, next to the following label."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    edges, bands = [40, 300, 420], [100, 112, 124, 148, 160]
+    for y in bands:
+        page.draw_line((edges[0], y), (edges[-1], y))
+    for x in edges:
+        page.draw_line((x, bands[0]), (x, bands[-1]))
+    page.insert_text((42, 109), "Particulars", fontname="hebo", fontsize=8)
+    page.insert_text((360, 109), "FY2026", fontname="hebo", fontsize=8)
+    page.insert_text((42, 121), "Payments for property", fontsize=8)
+    page.insert_text((370, 133), "(8.63)", fontsize=8)                  # value of the row above
+    page.insert_text((42, 145), "Interest received and", fontsize=8)
+    page.insert_text((42, 157), "dividends", fontsize=8)
+    page.insert_text((370, 157), "12.60", fontsize=8)
+    [table] = page_tables(doc[0], 0)
+    assert {r.label: r.cells[0] for r in table.rows} == {"Payments for property": "(8.63)",
+                                                          "Interest received and dividends": "12.60"}
+
+
 def test_unit_read_from_header_or_caption():
     with pymupdf.open(stream=statement_pdf(), filetype="pdf") as doc:
         [table] = page_tables(doc[0], 0)
@@ -252,6 +333,11 @@ def test_real_rhp_restated_balance_sheet_joined_across_pages():
     assert bs.header_gaps                                   # "Consolidated" / "Standalone" label only some years
     ppe = cells[("Property, Plant and Equipment", 4)]
     assert ppe.text == "47.87" and ppe.note == "3"
+    assert ppe.row_groups == ("ASSETS", "Non-Current Assets")
+    assert cells[("Other Non-Current Assets", 1)].row_groups == ("ASSETS", "Non-Current Assets")
+    assert cells[("Investments", 1)].row_groups == ("ASSETS", "Non-Current Assets", "Financial Assets")
+    assert cells[("Other Equity - attributable to owners of the Company", 1)].row_groups == (
+        "EQUITY AND LIABILITIES", "Equity")
 
 
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="RHP not in data/raw (shared via Drive)")
@@ -259,6 +345,12 @@ def test_real_rhp_cash_flow_missing_column_rule_recovered():
     [cf] = [t for t in extract_tables((RAW / "rhp.pdf").read_bytes(), [335, 336]) if t.pages == [335, 336]]
     pbt = {c.col: c.text for c in cf.cells() if c.row_label == "Net Profit Before Tax"}
     assert pbt[1] == "(237.48)" and pbt[2] == "699.59" and len(cf.columns) == 5
+    cells = {(c.row_label, c.col): c for c in cf.cells()}
+    ppe = cells[("Payments for purchase of property, plant and equipment", 1)]     # value printed a line lower
+    assert ppe.text == "(8.63)" and ppe.row_groups == ("Cash flow from Investing Activities:",)
+    assert cells[("Payments for purchase of intangible assets and capital work in progress", 1)].text == "(63.96)"
+    assert cells[("Net Cash from Operating Activities (A)", 1)].text == "(146.83)"
+    assert cells[("Net Cash from Operating Activities (A)", 1)].row_groups == ()
 
 
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="RHP not in data/raw (shared via Drive)")

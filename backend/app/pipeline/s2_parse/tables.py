@@ -9,11 +9,12 @@ and columns; the text of every cell is rebuilt from the page's words (by word ce
   phrase heads every column it overlaps, so "As at March 31," printed across three year columns heads all
   three; a phrase lying almost wholly inside one column heads only that one. A header row that labels only some
   body columns (e.g. "Consolidated" over one year, "Standalone" over another, with the span shown only by an
-  underline) is reported in header_gaps and never filled in by guessing: the reader treats those columns as
-  uncertain. Empty spacer columns are not counted.
-- Each body row has its label (first column), any note reference (when the first column's header says Notes),
-  and its row groups: label-only rows such as "ASSETS" > "Non-current assets", closed by indentation or by
-  their "Total ..." row.
+  underline) is reported in header_gaps and never filled in from the layout: s4_extract/period_basis fills it
+  from what the document says about each period, or leaves the column uncertain. Spacer columns are not counted.
+- Each body row has its label (first column, joined when printed over several lines), any note reference (when
+  the first column's header says Notes), and its row groups: label-only rows such as "ASSETS" > "Non-current
+  assets", each spanning to its "Total ..." (or "Net cash ...") row or, without one, as far as its indented rows
+  go or to the next bold subtotal. Values printed a line below their label are moved up to it.
 - A column rule the finder missed (most value cells of one column holding two numbers with a clear gap between
   them) is added at that gap, and header phrases are not joined across it.
 - The unit ("₹ million") is read from the header or the caption just above the table.
@@ -89,6 +90,7 @@ class Row:
     label_bbox: Box | None = None
     note: str | None = None
     groups: list[str] = field(default_factory=list)
+    bold: bool = False                   # every word of the label is bold (headers and subtotals)
 
     @property
     def label_only(self) -> bool:
@@ -215,6 +217,21 @@ def _missing_edges(grid, col_edges) -> list[float]:
     return extra
 
 
+def _realign(grid, start: int) -> None:
+    """Values printed a line below their label (label top-aligned, numbers bottom-aligned in a tall row) land in
+    the next grid row. When a row's values sit wholly above its own label line and the row above has a label
+    but no values, the values belong to the row above."""
+    for r in range(start + 1, len(grid)):
+        label, prev_label = grid[r][0], grid[r - 1][0]
+        values = [w for ws in grid[r][1:] for w in ws]
+        if not (label and prev_label and values) or any(grid[r - 1][1:]):
+            continue
+        if (max(w[3] for w in values) <= min(w[1] for w in label) + 1
+                and min(w[1] for w in values) >= min(w[1] for w in prev_label) - 1):
+            for c in range(1, len(grid[r])):
+                grid[r - 1][c], grid[r][c] = grid[r][c], []
+
+
 def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], words: list[tuple], *,
                 page_index: int, table_no: int, bbox: Box, bold: list[pymupdf.Rect] | None = None,
                 caption: str = "") -> Table:
@@ -273,6 +290,7 @@ def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], wo
         unit = find_unit(" ".join(text(ws) for row in grid[:header_rows] for ws in row))
 
     notes = n_cols > 0 and any("note" in h.lower() for h in columns[0])
+    _realign(grid, header_rows)
     rows: list[Row] = []
     for r in range(header_rows, len(grid)):
         cells = grid[r]
@@ -282,13 +300,15 @@ def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], wo
         label, note = texts[0], None
         if notes and (m := _NOTE.match(label)):
             label, note = m.group(1), m.group(2)
+        label_words = [w for w in cells[0] if not (note and w[4] in note.split())]
         rows.append(Row(
             page_index=page_index, label=label, note=note,
             indent=round(min((w[0] for w in cells[0]), default=col_edges[0]), 1),
-            cells=texts[1:],
+            cells=texts[1:], bold=bool(label_words) and bold is not None and all(is_bold(w) for w in label_words),
             boxes=[_union([w[:4] for w in ws]) for ws in cells[1:]],
             label_bbox=_union([w[:4] for w in cells[0]])))
 
+    rows = merge_wrapped(rows)
     used = {c for row in rows for c, t in enumerate(row.cells, start=1) if t}
     gaps &= used                                        # empty spacer columns are not unlabelled data columns
     assign_groups(rows)
@@ -329,26 +349,110 @@ def _continues(prev: Table, t: Table) -> bool:
     return all(abs(a - b) <= _EDGE_TOL for a, b in zip(t.col_edges, prev.col_edges, strict=True))
 
 
-def assign_groups(rows: list[Row]) -> None:
-    """Row groups from label-only rows: closed by a sibling at the same indent, a shallower one, or their Total."""
-    stack: list[list] = []                              # [label, indent, has_rows]
-    for row in rows:
-        if row.label_only:
-            while stack and (stack[-1][1] > row.indent + 1 or (abs(stack[-1][1] - row.indent) <= 1 and stack[-1][2])):
-                stack.pop()
-            row.groups = [s[0] for s in stack]
-            stack.append([row.label, row.indent, False])
-            continue
-        m = re.match(r"total\s+(.+)$", row.label, re.I)
-        closed = next((i for i in range(len(stack) - 1, -1, -1) if m and _norm(stack[i][0]) == _norm(m.group(1))),
-                      None)
-        if closed is not None:
-            row.groups = [s[0] for s in stack[:closed]]
-            del stack[closed:]
+_CONNECTOR = re.compile(r"(?:\b(?:of|the|and|or|to|for|in|on|by|with|from|at|than|under)|[-–,&/(])\s*$", re.I)
+_TOTAL = re.compile(r"^total\b", re.I)
+_FORMULA = re.compile(r"^\([A-Z0-9+\-=\s]{1,12}\)$")              # "(A+B+C)" printed under its label
+
+
+def _starts_lower(text: str) -> bool:
+    first = next((ch for ch in text if ch.isalpha()), "")
+    return first.islower()
+
+
+def merge_wrapped(rows: list[Row]) -> list[Row]:
+    """Join a label printed over several lines (one grid row per line) into one row.
+
+    A label-only line continues into the next line on the same page when it stops on a connecting word ("of the",
+    "and", a dash), the next line starts in lower case, or the next line is only a formula such as "(A+B+C)"; a
+    lower-case label-only line after a row with values finishes that row's label."""
+    out: list[Row] = []
+    i = 0
+    while i < len(rows):
+        row = rows[i]
+        while (row.label_only and i + 1 < len(rows) and rows[i + 1].page_index == row.page_index and rows[i + 1].label
+               and (_starts_lower(rows[i + 1].label) or _CONNECTOR.search(row.label)
+                    or _FORMULA.match(rows[i + 1].label))):
+            nxt = rows[i + 1]
+            row = Row(page_index=row.page_index, label=f"{row.label} {nxt.label}", indent=row.indent,
+                      cells=nxt.cells, boxes=nxt.boxes, note=nxt.note or row.note, bold=row.bold and nxt.bold,
+                      label_bbox=_union([b for b in (row.label_bbox, nxt.label_bbox) if b]))
+            i += 1
+        prev = out[-1] if out else None
+        if (row.label_only and _starts_lower(row.label) and prev is not None and not prev.label_only
+                and prev.page_index == row.page_index):
+            prev.label = f"{prev.label} {row.label}"
+            prev.label_bbox = _union([b for b in (prev.label_bbox, row.label_bbox) if b])
         else:
-            row.groups = [s[0] for s in stack]
-            if stack:
-                stack[-1][2] = True
+            out.append(row)
+        i += 1
+    return out
+
+
+_STOP = {"cash", "flow", "flows", "from", "for", "of", "the", "and", "in", "used", "generated", "to", "on", "by"}
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-z][a-z-]*", text.lower()))
+
+
+def _closes(header: str, label: str) -> bool:
+    """'Total <header>', or a 'Net ...' row naming the header's key words ('Net cash from operating activities'
+    closes 'Cash flow from operating activities')."""
+    h, r = _norm(header).rstrip(" :"), _norm(label)
+    if r == f"total {h}":
+        return True
+    key = _words(h) - _STOP
+    return bool(re.match(r"net\b", r)) and bool(key) and key <= _words(r)
+
+
+def _rank(row: Row) -> int:
+    return 2 * row.bold + row.label.isupper()
+
+
+def assign_groups(rows: list[Row]) -> None:
+    """Row groups from label-only rows (headers), as spans of rows.
+
+    A header with a closing row ("Total <header>", or "Net cash from ..." for "Cash flow from ...") spans to it;
+    the closing row itself sits outside. Otherwise, when the rows under it are indented, it spans while they stay
+    indented; when they sit at its own indent, it spans to the next header of the same or greater weight (bold,
+    capitals) at its level or, for a bold header, to the next bold subtotal; when they step out, it has no rows.
+    A span never leaves the span of a header containing it. Each row's groups are the headers whose spans contain
+    it, outermost first."""
+    n = len(rows)
+    total = [bool(_TOTAL.match(r.label)) for r in rows]
+    headers = [i for i, r in enumerate(rows) if r.label_only]
+    spans: dict[int, int] = {}
+    closer: dict[int, int] = {}
+    for g in headers:
+        for j in range(g + 1, n):
+            if rows[j].label_only and _norm(rows[j].label) == _norm(rows[g].label):
+                break                                   # a header of the same name starts again
+            if not rows[j].label_only and _closes(rows[g].label, rows[j].label):
+                spans[g], closer[j] = j, g
+                break
+    for g in headers:
+        if g in spans:
+            continue
+        limit = min((end for start, end in spans.items() if start < g <= end), default=n - 1)
+        head, end = rows[g], g
+        if g + 1 <= limit:
+            first = rows[g + 1].indent
+            j = g + 1
+            if first > head.indent + 1:
+                while j <= limit and rows[j].indent >= first - 1 and not total[j]:
+                    j += 1
+            elif abs(first - head.indent) <= 1:
+                while j <= limit:
+                    r = rows[j]
+                    if j > g + 1 and r.indent <= head.indent + 1 and (
+                            (r.label_only and _rank(r) >= _rank(head))
+                            or (not r.label_only and r.bold and head.bold)):
+                        break
+                    j += 1
+            end = j - 1
+        spans[g] = end
+    for i, row in enumerate(rows):
+        row.groups = [rows[g].label for g in sorted(spans) if g < i <= spans[g] and closer.get(i) != g]
 
 
 def join_continued(tables: list[Table]) -> list[Table]:

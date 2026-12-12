@@ -147,3 +147,4 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 139 | `backend/tests/test_text_layer.py` + `test_page_labels.py` | Tests | Streaming, rotation, stored words, idempotent parse; printed labels incl. real RHP gold pages and the DRHP numbering jump | Vaibhav | done | ✓ |
 | 140 | `backend/tests/test_tables.py` | Tests | Header paths, spanning and partial headers, row groups, missed column rule, continued tables joined, rotated pages, cache; real RHP statements | Vaibhav | done | ✓ |
 | 141 | `backend/tests/test_classify_rules.py` | Tests | Contents parsing, heading matching, section mapping; real RHP matches gold and contents; DRHP | Vaibhav | done | ✓ |
+| 142 | `backend/app/pipeline/s4_extract/period_basis.py` + `backend/tests/test_period_basis.py` | 4 Extract | Reporting basis per period from the RHP's own words; basis per table column with page evidence | Vaibhav | done | ✓ |
