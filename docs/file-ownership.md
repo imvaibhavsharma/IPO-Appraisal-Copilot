@@ -52,7 +52,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 44 | `backend/app/pipeline/s3_classify/llm_fallback.py` | 3 Classify | LLM labels only pages the rules could not label |  | stub |  |
 | 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by statement, row label and column period/basis; refusals as issues; stores cited candidates once | Vaibhav | done | ✓ |
 | 46 | `backend/app/pipeline/s4_extract/vision_reader.py` | 4 Extract | Method B: vision model reads the page image independently |  | stub |  |
-| 47 | `backend/app/pipeline/s4_extract/text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, risks, objects) as cited candidates |  | stub | ✓ |
+| 47 | `backend/app/pipeline/s4_extract/text_fields.py` + `backend/tests/test_text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, rating) from the text layer as cited candidates; prose groups (industry, risks, objects) left to the LLM extractor | Vaibhav | done | ✓ |
 | 48 | `backend/app/pipeline/s4_extract/anchor.py` | 4 Extract | Parses the anchor allocation file into per-investor rows with category |  | stub |  |
 | 49 | `backend/app/pipeline/s5_validate/normalise.py` | 5 Validate | Parses numbers straight to Decimal; units (₹ lakh/crore/million), brackets, dashes, periods, basis | Vaibhav | done | ✓ |
 | 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance |  | stub | ✓ |

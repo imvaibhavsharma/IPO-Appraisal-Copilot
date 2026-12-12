@@ -1,0 +1,229 @@
+"""Text-layer field extractor (s4_extract/text_fields.py): rules, refusals, rating sentence, real RHP and ad vs gold."""
+
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.pipeline.s4_extract.text_fields import TextPage, extract_document, reading_text
+
+REPO = Path(__file__).resolve().parents[2]
+RAW = REPO / "data" / "raw" / "tonbo"
+D = Decimal
+
+
+def words(*lines: str, y0: float = 100.0) -> list[tuple]:
+    """One word box per word: 6 points a character, one line every 12 points, a block per line."""
+    out = []
+    for n, line in enumerate(lines):
+        x, y = 50.0, y0 + 12 * n
+        for k, w in enumerate(line.split()):
+            out.append((x, y, x + 6 * len(w), y + 10, w, n, 0, k))
+            x += 6 * len(w) + 6
+    return out
+
+
+def page(*lines: str, index: int = 0, section: str | None = "Cover page") -> TextPage:
+    return TextPage(index, section, words(*lines))
+
+
+COVER = ("RED HERRING PROSPECTUS Dated October 10, 2026",
+         "TONBO IMAGING INDIA LIMITED",
+         "CORPORATE IDENTITY NUMBER: U26700KA2003PLC033043",
+         "DETAILS OF THE OFFER TO PUBLIC",
+         "TYPE FRESH ISSUE SIZE OFFER FOR SALE SIZE TOTAL OFFER SIZE ELIGIBILITY AND SHARE RESERVATION",
+         "Offer for Sale",
+         "Not applicable",
+         "Up to 12,174,046 Equity Shares of face value of ₹2 each aggregating to ₹[●] million",
+         "Up to 12,174,046 Equity Shares of face value of ₹2 each aggregating to ₹[●] million")
+
+
+def by_field(res):
+    return {c.field_name: c for c in res.candidates}
+
+
+def test_reading_text_maps_a_match_back_to_its_words():
+    rt = reading_text(words("Bid lot of 21 shares", "and more"))
+    start = rt.text.index("21")
+    assert rt.box([(start, start + 2)]) == (116.0, 100.0, 128.0, 110.0)
+    assert rt.box([(0, 3), (rt.text.index("more"), len(rt.text))]) == (50.0, 100.0, 98.0, 122.0)
+
+
+def test_cover_name_cin_and_offer_row_with_boxes():
+    res = extract_document("rhp", [page(*COVER)])
+    got = by_field(res)
+    assert got["issuer.legal_name"].value == "Tonbo Imaging India Limited"
+    assert got["issuer.legal_name"].raw_text == "TONBO IMAGING INDIA LIMITED"
+    assert got["issuer.cin"].value == "U26700KA2003PLC033043"
+    assert got["issue.type"].value == "ofs"
+    assert got["issue.ofs_shares"].value == D("12174046") and got["issue.ofs_shares"].base_unit == "shares"
+    fv = got["issue.face_value"]
+    assert fv.value == D("2") and fv.unit_as_printed == "₹" and fv.base_unit == "INR_per_share"
+    assert got["issue.type"].bbox[1] == 160.0 and got["issue.type"].bbox[3] == 182.0   # TYPE and fresh issue cells
+    assert len([c for c in res.candidates if c.field_name == "issue.face_value"]) == 1   # first match only
+    assert all(c.page_index == 0 and c.bbox for c in res.candidates)
+    assert not res.issues
+
+
+def test_issue_type_refused_when_the_cells_disagree_and_both_when_fresh_and_ofs():
+    bad = list(COVER)
+    bad[6] = "Up to ₹4,000 million"
+    res = extract_document("rhp", [page(*bad)])
+    assert "issue.type" not in by_field(res)
+    assert any(i.field_name == "issue.type" and "fresh issue cell prints" in i.reason for i in res.issues)
+    both = list(COVER)
+    both[5], both[6] = "Fresh Issue and Offer for Sale", "Up to ₹4,000 million"
+    assert by_field(extract_document("rhp", [page(*both)]))["issue.type"].value == "both"
+
+
+def test_rules_are_scoped_to_their_document_type_and_section():
+    assert not extract_document("rhp", [page(*COVER, section="Risk factors")]).candidates
+    assert not extract_document("price_band_ad_en", [page(*COVER, section="Price band advertisement")]).candidates
+
+
+def test_calendar_listing_brlms_and_registrar_on_the_inside_cover():
+    res = extract_document("rhp", [page(
+        "LISTING The Equity Shares offered through this Red Herring Prospectus are proposed to be listed on the",
+        "Stock Exchanges, being BSE Limited (“BSE”) and National Stock Exchange of India Limited (“NSE”).",
+        "NAME AND LOGO OF THE BOOK RUNNING LEAD MANAGERS CONTACT PERSON(S) TELEPHONE AND E-MAIL",
+        "JM Financial Limited Prachee Dhuri Tel: +91 22 6630 3030 E-mail: tonbo.ipo@jmfl.com",
+        "IIFL Capital Services Limited (formerly known as IIFL Securities Limited) Gaurav Mittal",
+        "REGISTRAR TO THE OFFER NAME OF THE REGISTRAR CONTACT PERSON TELEPHONE AND E-MAIL",
+        "KFin Technologies Limited Williams R",
+        "BID/OFFER PERIOD ANCHOR INVESTOR BIDDING DATE Wednesday, October 14, 2026 BID/OFFER OPENS ON",
+        "Thursday, October 15, 2026 BID/OFFER CLOSES ON(1) Monday, October 19, 2026", index=1)])
+    got = by_field(res)
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+    assert got["issue.brlms"].value == ["JM Financial Limited", "IIFL Capital Services Limited"]
+    assert got["issue.brlms"].bbox[1] == 136.0 and got["issue.brlms"].bbox[3] == 158.0   # the two names' lines
+    assert got["issue.registrar"].value == "KFin Technologies Limited"
+    assert (got["issue.anchor_date"].value, got["issue.bid_open"].value, got["issue.bid_close"].value) == (
+        date(2026, 10, 14), date(2026, 10, 15), date(2026, 10, 19))
+
+
+def test_price_band_ad_reads_band_face_value_lot_dates_and_listing():
+    res = extract_document("price_band_ad_en", [page(
+        "ANCHOR INVESTOR BIDDING DATE : WEDNESDAY, OCTOBER 14, 2026",
+        "BID/OFFER OPENS ON : THURSDAY, OCTOBER 15, 2026 (1)",
+        "BID/OFFER CLOSES ON : MONDAY, OCTOBER 19, 2026",
+        "PRICE BAND: `665.00 TO `700.00 PER EQUITY SHARE BEARING FACE VALUE OF `2 EACH.",
+        "BIDS CAN BE MADE FOR A MINIMUM OF 21 EQUITY SHARES AND IN MULTIPLES OF 21 EQUITY SHARES",
+        "THE EQUITY SHARES OF OUR COMPANY WILL GET LISTED ON THE MAIN BOARD OF BSE AND NSE.",
+        section="Price band advertisement")])
+    got = by_field(res)
+    assert got["issue.price_band_lower"].value == D("665.00") and got["issue.price_band_lower"].raw_text == "`665.00"
+    assert got["issue.price_band_upper"].value == D("700.00")
+    assert got["issue.face_value"].value == D("2") and got["issue.lot_size"].value == D("21")
+    assert got["issue.bid_close"].value == date(2026, 10, 19)
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+
+
+SENTENCE = ("As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable "
+            "and a short term rating of A2 by Crisil Ratings Limited.")
+
+
+def rating(*lines, declared=None, cover=("Dated October 10, 2026",)):
+    pages = [page(*cover), page(*lines, index=74, section="Risk factors")]
+    return [c for c in extract_document("rhp", pages, declared_date=declared).candidates
+            if c.field_name == "issuer.credit_rating"]
+
+
+def test_rating_sentence_keeps_term_instrument_outlook_and_the_rhp_date():
+    (c,) = rating(SENTENCE)
+    long, short = c.value
+    assert long == {"text": "BBB+/Stable", "agency": "Crisil Ratings Limited", "grade": "BBB+", "outlook": "Stable",
+                    "term": "long", "instrument": "long-term bank facilities", "rating_date": None,
+                    "as_on": "2026-10-10", "as_on_source": "RHP date"}
+    assert short["grade"] == "A2" and short["term"] == "short" and short["outlook"] is None
+    assert c.page_index == 74 and c.raw_text == SENTENCE
+
+
+def test_rating_never_fills_what_the_sentence_does_not_print():
+    (c,) = rating("Our Company has been assigned a long term rating of A+ by ICRA Limited on March 3, 2026.")
+    (r,) = c.value
+    assert r["instrument"] is None and r["outlook"] is None and r["rating_date"] == "2026-03-03"
+    assert r["as_on"] is None and r["agency"] == "ICRA Limited"
+    (c,) = rating(SENTENCE, cover=("RED HERRING PROSPECTUS",), declared=date(2026, 10, 9))
+    assert c.value[0]["as_on"] == "2026-10-09" and c.value[0]["as_on_source"] == "declared document date"
+    (c,) = rating(SENTENCE, cover=("RED HERRING PROSPECTUS",))
+    assert c.value[0]["as_on"] is None
+    assert rating("Our Company has not obtained any IPO grading; the IPO grade rating by CARE is not applicable.") == []
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
+                    reason="Tonbo documents not in data/raw (shared via Drive)")
+def test_real_rhp_and_price_band_ad_match_the_gold_set_with_boxes_on_the_gold_box():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    gold = yaml.safe_load((REPO / "data" / "gold" / "tonbo_gold.yaml").read_text(encoding="utf-8"))["fields"]
+    found = {}
+    for doc_type, name in (("rhp", "rhp.pdf"), ("price_band_ad_en", "price_band_ad_en.pdf")):
+        sections = {g["source"]["pdf_page_index"]: g["source"]["section"] for g in gold.values()
+                    if g["source"]["doc"] == doc_type}
+        with pymupdf.open(RAW / name) as doc:
+            pages = [TextPage(i, sections.get(i), page_words(doc[i])) for i in range(len(doc))]
+        for c in extract_document(doc_type, pages).candidates:
+            found.setdefault((doc_type, c.field_name), c)
+    checked = 0
+    for key, g in gold.items():
+        c = found.get((g["source"]["doc"], key))
+        if g["source"]["doc"] == "anchor_filing" or c is None and key == "issuer.credit_rating":
+            continue
+        assert c is not None, key
+        value = c.value.isoformat() if isinstance(c.value, date) else c.value
+        expected = D(g["expected"]) if isinstance(c.value, Decimal) else g["expected"]
+        assert value == expected, key
+        assert c.page_index == g["source"]["pdf_page_index"], key
+        gx0, gy0, gx1, gy1 = g["source"]["bbox"]
+        x0, y0, x1, y1 = c.bbox
+        assert x0 < gx1 and gx0 < x1 and y0 < gy1 and gy0 < y1, (key, c.bbox, g["source"]["bbox"])
+        checked += 1
+    assert checked == 16
+    assert ("rhp", "issuer.credit_rating") in found
+
+
+def test_store_candidates_cites_page_label_and_section_once_and_audits(session, tmp_path):
+    import pymupdf
+    from sqlalchemy import select
+
+    from app.core.storage import LocalStorage
+    from app.models.audit_event import AuditEvent
+    from app.models.case import Case
+    from app.models.enums import Confidentiality, DocumentType, IpoType
+    from app.models.field_candidate import FieldCandidate
+    from app.models.page import Page
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s2_parse.text_layer import parse_document
+    from app.pipeline.s4_extract.text_fields import load_pages, store_candidates
+
+    store = LocalStorage(tmp_path / "storage")
+    pdf = pymupdf.open()
+    p = pdf.new_page(width=595, height=842)
+    for n, line in enumerate(COVER):
+        p.insert_text((40, 100 + 14 * n), line.replace("₹", "Rs. "), fontname="helv", fontsize=9)
+    case = Case(issuer_name="Tonbo Imaging India Limited", ipo_type=IpoType.MAINBOARD, created_by="user:analyst")
+    session.add(case)
+    doc = ingest(session, store, pdf.tobytes(), DocumentMeta("rhp.pdf", DocumentType.RHP, Confidentiality.PUBLIC),
+                 uploaded_by="analyst").document
+    for pg in parse_document(session, store, doc):
+        pg.section = "Cover page"
+    session.flush()
+    res = extract_document(doc.doc_type, load_pages(session, store, doc))
+    added = store_candidates(session, case.id, doc, res)
+    assert {c.field_name for c in added} == {"issuer.legal_name", "issuer.cin", "issue.type", "issue.ofs_shares",
+                                             "issue.face_value"}
+    for c in added:                                       # the contract: page index, label, box on every candidate
+        assert c.page_index == 0 and c.section == "Cover page" and c.bbox and len(c.bbox) == 4
+        assert c.method.value == "Text" and c.reporting_basis.value == "Not applicable"
+    label = session.scalars(select(Page.printed_label).where(Page.document_id == doc.id)).one()
+    assert all(c.page_label == label for c in added)
+    assert next(c for c in added if c.field_name == "issue.ofs_shares").value == D("12174046")
+    assert next(c for c in added if c.field_name == "issue.type").value == "ofs"
+    assert store_candidates(session, case.id, doc, res) == []                    # re-run inserts nothing
+    assert len(session.scalars(select(FieldCandidate)).all()) == 5
+    (event,) = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.text_fields_read")).all()
+    assert event.after_value["candidates"] == 5
