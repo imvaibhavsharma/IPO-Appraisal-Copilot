@@ -19,9 +19,8 @@ checked (the Missing field or Conflict exception covers it). Inputs are matched 
 borrowed from the other basis. A Fail becomes an Accounting check failed exception (High, blocking until resolved
 or accepted) linking every field involved, whose confidence the confidence stage lowers.
 
-Field keys not yet in catalogue/fields.yaml (total assets, equity, liabilities, expenses, exceptional items,
-associates, tax, basic EPS, weighted shares, cash-flow lines, segments) are read when extracted; until then the
-checks that need them are Not checked.
+The input fields are in catalogue/fields.yaml (accounting check inputs, critical: false). A check whose inputs
+have not been extracted yet is Not checked.
 
 Inputs:   resolved financial fields as engine Values (basis, period, record ref); rounding unit in INR; optional
           (summary table, restated statement) pairs for check 7

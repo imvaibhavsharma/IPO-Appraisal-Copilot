@@ -195,3 +195,16 @@ def test_fields_to_lower_maps_each_failed_field_to_its_checks():
     lowered = fields_to_lower(results)
     assert lowered[("Cons-pbt", 1)] == ["income_to_pbt", "pbt_to_pat"]
     assert ("Cons-total_assets", 1) not in lowered
+
+
+def test_every_input_key_is_in_the_field_catalogue():
+    import re
+    from pathlib import Path
+
+    import yaml
+
+    import app.pipeline.s5_validate.accounting_checks as ac
+    catalogue = Path(ac.__file__).resolve().parents[2] / "catalogue" / "fields.yaml"
+    keys = {f["key"] for f in yaml.safe_load(catalogue.read_text(encoding="utf-8"))["fields"]}
+    used = {"financial." + k for k in re.findall(r'F \+ "([a-z_]+)"', Path(ac.__file__).read_text(encoding="utf-8"))}
+    assert used and used <= keys

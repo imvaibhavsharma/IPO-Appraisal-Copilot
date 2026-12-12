@@ -40,6 +40,22 @@ fields:
   - {key: financial.inventories, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.trade_payables, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cfo, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  # Accounting consistency check inputs (design §7.3; added 12 Dec 2026). Not used by policy rules. Lines marked
+  # optional are taken as nil by the checks when the statement does not report them.
+  - {key: financial.total_assets, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_equity, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_liabilities, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_expenses, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.exceptional_items, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
+  - {key: financial.share_of_associates, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
+  - {key: financial.total_tax_expense, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.basic_eps, type: per_share, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.weighted_average_shares_basic, type: count, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cash_opening, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, opening cash and cash equivalents"}
+  - {key: financial.net_cash_flow, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cash_fx_difference, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true}
+  - {key: financial.cash_closing, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, closing cash and cash equivalents"}
+  - {key: financial.segment_revenue, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, per_segment: true, note: "stored as financial.segment_revenue.<segment>"}
   - {key: valuation.peers, group: valuation, type: list, critical: true, slice: false}
   - {key: anchor.total_amount, group: anchor, type: currency, critical: true, slice: true}
   - {key: anchor.total_shares, group: anchor, type: count, critical: true, slice: false}
