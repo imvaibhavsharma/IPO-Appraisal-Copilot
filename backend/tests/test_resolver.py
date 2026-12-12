@@ -10,9 +10,16 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app.models.enums import Confidence, ExtractionMethod, ReportingBasis, ValidationStatus
+from app.models.enums import Confidence, ExtractionMethod, ReportingBasis, ValidationBasis, ValidationStatus
 from app.pipeline.s5_validate.normalise import fiscal_year
-from app.pipeline.s5_validate.resolver import Cand, agree, load_hierarchy, resolve, resolve_group
+from app.pipeline.s5_validate.resolver import (
+    Cand,
+    HierarchyError,
+    agree,
+    load_hierarchy,
+    resolve,
+    resolve_group,
+)
 
 D = Decimal
 C, NA = ReportingBasis.CONSOLIDATED, ReportingBasis.NOT_APPLICABLE
@@ -33,11 +40,29 @@ def test_hierarchy_ranks_per_field_with_overrides_prefixes_and_families():
     assert H.rank("issuer.cin", "rhp") == 1 and H.rank("issuer.cin", "approved_snapshot") == 5
     assert H.rank("issuer.cin", "drhp") == 1 and H.rank("issuer.cin", "rhp_addendum") == 1        # RHP family
     assert H.rank("issue.face_value", "price_band_ad_en") == 2                                     # an issuer filing
-    assert H.rank("issue.price_band_lower", "rhp_addendum") == 1                                   # override prefix
+    assert H.rank("issue.price_band_lower", "rhp_addendum") == 1                                   # explicit key
     assert H.rank("issue.price_band_upper", "price_band_ad_en") == 2
     assert H.rank("issue.lot_size", "price_band_ad_hi") == 3
     assert H.rank("anchor.total_amount", "anchor_filing") == 1 and H.rank("anchor.total_amount", "rhp") == 3
-    assert H.rank("issuer.cin", "exposure_summary") == 6                                           # after all named
+    assert H.rank("issuer.cin", "exposure_summary") == 4                                           # with the policy
+    assert H.rank("issue.price_band_lower", "rhp") == 5                                            # not in its list
+    assert H.order("issue.price_band") == H.default_order                                          # no prefix match
+    with pytest.raises(HierarchyError):
+        H.rank("issuer.cin", "price_band_ad_jansatta")
+
+
+def test_hierarchy_refuses_unknown_or_uncovered_document_types(tmp_path):
+    text = (Path(__file__).resolve().parents[1] / "app/catalogue/source_hierarchy.yaml").read_text(encoding="utf-8")
+    bad = tmp_path / "unknown.yaml"
+    bad.write_text(text.replace("price_band_ad_hi: official_filing", "price_band_ad_jansatta: official_filing"),
+                   encoding="utf-8")
+    with pytest.raises(HierarchyError, match="price_band_ad_jansatta"):
+        load_hierarchy(bad)
+    gap = tmp_path / "uncovered.yaml"
+    gap.write_text(text.replace("  rating_rationale: official_filing\n", ""), encoding="utf-8")
+    with pytest.raises(HierarchyError, match="rating_rationale"):
+        load_hierarchy(gap)
+    assert H.relative_gap == D("0.005")
 
 
 @pytest.mark.parametrize("a, b, same", [
@@ -65,12 +90,20 @@ def test_agreeing_sources_resolve_to_the_top_ranked_and_log_why():
     rhp = cand("issuer.cin", "U26700KA2003PLC033043", page=0)
     r = resolve_group([snap, rhp], H)
     assert r.chosen is rhp and not r.conflict and r.status == ValidationStatus.AUTO_VALIDATED
-    assert r.confidence == Confidence.MEDIUM and "2 readings agree" in r.note
+    assert r.basis_of_validation == ValidationBasis.TWO_DOCUMENTS and r.confidence == Confidence.MEDIUM_HIGH
+    assert "2 readings agree (two documents)" in r.note
     one = resolve_group([cand("issue.registrar", "KFin Technologies Limited")], H)
     assert one.status == ValidationStatus.EXTRACTED and one.confidence == Confidence.MEDIUM and one.note is None
-    two = resolve_group([cand("financial.pat", D("727570000"), raw="727.57", method=PARSER, basis=C, period=FY25),
-                         cand("financial.pat", D("727570000"), raw="727.57", method=VISION, basis=C, period=FY25)], H)
+    assert one.basis_of_validation is None
+    pat = [cand("financial.pat", D("727570000"), raw="727.57", method=PARSER, basis=C, period=FY25, page=93),
+           cand("financial.pat", D("727570000"), raw="727.57", method=PARSER, basis=C, period=FY25, page=333)]
+    pages = resolve_group(pat, H)                     # summary and full statements: one document, consistency only
+    assert pages.basis_of_validation == ValidationBasis.TWO_PAGES and pages.chosen is pat[0]
+    assert pages.status == ValidationStatus.EXTRACTED and pages.confidence == Confidence.MEDIUM
+    two = resolve_group([*pat, cand("financial.pat", D("727570000"), raw="727.57", method=VISION, basis=C,
+                                    period=FY25, page=93)], H)
     assert two.status == ValidationStatus.AUTO_VALIDATED and two.confidence == Confidence.HIGH
+    assert two.basis_of_validation == ValidationBasis.TWO_METHODS
 
 
 def test_never_silently_picks_even_when_one_source_outranks_the_other():
@@ -78,6 +111,7 @@ def test_never_silently_picks_even_when_one_source_outranks_the_other():
     snap = cand("issue.listing_exchanges", ["BSE"], doc="approved_snapshot")
     r = resolve_group([rhp, snap], H)
     assert r.conflict and r.chosen is None and r.status == ValidationStatus.CONFLICT and r.confidence == Confidence.LOW
+    assert r.suggested is rhp and r.relative_gap is None and r.material(False, H.relative_gap)   # lists: material
     assert "rank 1: BSE, NSE (rhp.pdf, PDF page index 1, Cover page)" in r.note and "rank 5: BSE" in r.note
 
 
@@ -94,6 +128,7 @@ def test_superseded_post_as_of_and_previous_notes_are_left_out_with_the_reason()
     drhp = cand("issue.ofs_shares", D("18085246"), doc="drhp", raw="18,085,246")
     r = resolve_group([drhp, rhp], H, case_doc_types=frozenset({"rhp", "drhp"}))
     assert r.chosen is rhp and not r.conflict and "the RHP replaces the DRHP" in r.note
+    assert [(c, kind) for c, kind, _ in r.left_out] == [(drhp, "superseded_by_rhp")]   # kept for the changes view
     assert resolve_group([drhp], H, case_doc_types=frozenset({"drhp"})).chosen is drhp     # no RHP yet: DRHP used
     old_id = uuid.uuid4()
     old = cand("issue.lot_size", D("20"), doc="price_band_ad_en", raw="20", doc_id=old_id)
@@ -127,7 +162,7 @@ def test_ratings_agree_on_agency_grade_outlook_and_term():
 
 
 # --- persistence ----------------------------------------------------------------------------------------------
-def _setup(session, tmp_path):
+def _setup(session, tmp_path, types=("rhp", "approved_snapshot")):
     import pymupdf
 
     from app.core.storage import LocalStorage
@@ -142,7 +177,7 @@ def _setup(session, tmp_path):
     session.add(case)
     session.flush()
     docs = {}
-    for t in ("rhp", "approved_snapshot"):
+    for t in types:
         pdf = pymupdf.open()
         pdf.new_page().insert_text((72, 72), f"{t} document", fontname="helv")
         doc = ingest(session, store, pdf.tobytes(), DocumentMeta(f"{t}.pdf", DocumentType(t),
@@ -181,7 +216,7 @@ def test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent(sessi
     rhp, snap = docs["rhp"], docs["approved_snapshot"]
     chosen = _fc(session, case, rhp, "shareholding.pre_issue_shares", D("57282100"), "57,282,100", page=110)
     _fc(session, case, snap, "shareholding.pre_issue_shares", D("57282100"), "5,72,82,100")
-    _fc(session, case, rhp, "issue.listing_exchanges", ["BSE", "NSE"], None, page=1)
+    rhp_listing = _fc(session, case, rhp, "issue.listing_exchanges", ["BSE", "NSE"], None, page=1)
     _fc(session, case, snap, "issue.listing_exchanges", ["BSE"], None)
 
     out = resolve_case(session, case.id)
@@ -193,8 +228,11 @@ def test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent(sessi
     listing = by["issue.listing_exchanges"]
     assert listing.value is None and listing.chosen_candidate_id is None and listing.page_index is None
     assert listing.validation_status == ValidationStatus.CONFLICT and listing.confidence == Confidence.LOW
+    assert listing.suggested_candidate_id == rhp_listing.id
+    assert shares.validation_basis == ValidationBasis.TWO_DOCUMENTS and shares.confidence == Confidence.MEDIUM_HIGH
     (exc,) = session.scalars(select(ExceptionRecord)).all()
     assert exc.type == ExceptionType.CONFLICTING_VALUE and exc.severity == Severity.HIGH and exc.blocking
+    assert exc.clear_before_final and "not measurable" in exc.description
     assert exc.linked_records[0] == {"record_type": "field", "record_id": str(listing.record_id), "version": 1}
     assert len(exc.linked_records) == 3 and "approved_snapshot.pdf" in exc.description
     actions = [e.action for e in session.scalars(select(AuditEvent))]
@@ -209,6 +247,40 @@ def test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent(sessi
     (rec,) = third.written
     assert rec.record_id == shares.record_id and rec.version == 2 and rec.validation_status == ValidationStatus.CONFLICT
     assert shares.version == 1 and shares.value == D("57282100")                              # original kept
+    critical_small = third.exceptions[0]                       # 0.0002% apart, but the field is critical
+    assert critical_small.severity == Severity.HIGH and critical_small.blocking
+
+
+def test_conflict_severity_follows_materiality_and_superseded_candidates_stay(session, tmp_path):
+    from sqlalchemy import select
+
+    from app.models.enums import Severity
+    from app.models.exception import ExceptionRecord
+    from app.models.field_candidate import FieldCandidate
+    from app.pipeline.s5_validate.resolver import latest_fields, resolve_case
+
+    case, docs = _setup(session, tmp_path, ("rhp", "approved_snapshot", "drhp"))
+    rhp, snap, drhp = docs["rhp"], docs["approved_snapshot"], docs["drhp"]
+    _fc(session, case, rhp, "issue.fresh_issue_expenses", D("100000000"), "100,000,000")          # not critical
+    _fc(session, case, snap, "issue.fresh_issue_expenses", D("100200000"), "100,200,000")         # 0.2% apart
+    _fc(session, case, rhp, "issue.ofs_shares", D("12174046"), "12,174,046")
+    old = _fc(session, case, drhp, "issue.ofs_shares", D("18085246"), "18,085,246")
+    _fc(session, case, rhp, "bank.group_utilisation", D("500000000"), "500,000,000")             # not critical
+    _fc(session, case, snap, "bank.group_utilisation", D("505000000"), "505,000,000")            # 1% apart
+    resolve_case(session, case.id)
+    by_desc = {e.description.split(":")[0]: e for e in session.scalars(select(ExceptionRecord))}
+    exc, wide = by_desc["issue.fresh_issue_expenses"], by_desc["bank.group_utilisation"]
+    assert exc.severity == Severity.MEDIUM and not exc.blocking and exc.clear_before_final
+    assert wide.severity == Severity.HIGH and wide.blocking and "1.00%" in wide.description
+    assert "0.20%" in exc.description and "not critical" in exc.description
+    ofs = next(r for r in latest_fields(session, case.id) if r.field_name == "issue.ofs_shares")
+    assert ofs.value == D("12174046") and not ofs.validation_basis
+    assert ofs.left_out == [{"candidate_id": str(old.id), "kind": "superseded_by_rhp",
+                             "reason": "superseded: the RHP replaces the DRHP"}]
+    assert session.get(FieldCandidate, old.id) is not None                       # kept for the DRHP-to-RHP view
+    _fc(session, case, snap, "issue.fresh_issue_expenses", D("101000000"), "101,000,000")         # now 1% apart
+    out = resolve_case(session, case.id)
+    assert out.exceptions == []                     # the open conflict on the record stays the one to resolve
 
 
 def test_reviewer_decisions_are_never_replaced_by_the_system(session, tmp_path):

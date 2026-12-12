@@ -25,6 +25,22 @@
       "snapshot": null
     },
     {
+      "document_id": "a089fdc5-4867-5001-bacd-736374b2a6f0",
+      "file_name": "drhp.pdf",
+      "doc_type": "drhp",
+      "version_or_date": "2026-08-04",
+      "replaces": null,
+      "scope": "Case",
+      "source_owner": "Issuer (SEBI filing)",
+      "confidentiality": "Public",
+      "checksum": "3b0c9374c0d7424eb1ff297f3d08ee7d8dca645892c0858162ebc77e2b760ef2",
+      "ingested_at": "2026-10-12T04:34:00Z",
+      "page_count": 537,
+      "ocr_page_indexes": [],
+      "simulated": false,
+      "snapshot": null
+    },
+    {
       "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
       "file_name": "price_band_ad_en.pdf",
       "doc_type": "price_band_ad_en",

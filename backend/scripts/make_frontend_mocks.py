@@ -136,6 +136,7 @@ def read_real(doc_key: str, file_name: str, pages: tuple[int, ...]) -> None:
 
 
 read_real("rhp", "rhp.pdf", (0, 1, 93, 110, 119))
+read_real("drhp", "drhp.pdf", (0,))
 read_real("ad_en", "price_band_ad_en.pdf", (0,))
 read_real("anchor", "anchor_letter.pdf", (3,))
 read_real("nse", "nse_issue_info.pdf", (1,))
@@ -147,6 +148,11 @@ DOCS = {
                 source_owner="Issuer (SEBI filing)", confidentiality="Public", checksum=RHP_CHECKSUM,
                 ingested_at=ts(12, 10, 5), page_count=554, ocr_page_indexes=[3, 318, 447], simulated=False,
                 snapshot=None),
+    "drhp": dict(file_name="drhp.pdf", doc_type="drhp", version_or_date="2026-08-04", scope="Case",
+                 source_owner="Issuer (SEBI filing)", confidentiality="Public",
+                 checksum=REAL.get("drhp", {}).get("checksum", hashlib.sha256(b"illustrative:drhp").hexdigest()),
+                 ingested_at=ts(12, 10, 4), page_count=REAL.get("drhp", {}).get("page_count", 537),
+                 ocr_page_indexes=[], simulated=False, snapshot=None),
     "ad_en": dict(file_name="price_band_ad_en.pdf", doc_type="price_band_ad_en", version_or_date="2026-10-09",
                   scope="Case", source_owner="Issuer (newspaper advertisement)", confidentiality="Public",
                   checksum=REAL.get("ad_en", {}).get("checksum", hashlib.sha256(b"illustrative:ad_en").hexdigest()),
@@ -248,25 +254,53 @@ def period_json(p: Any) -> dict | None:
 
 def candidate(field_id: str, key: str, n: int, value: Any, raw: str, src: dict, method: str, rank: int,
               chosen: bool, basis: ReportingBasis = NA, period: Any = None, unit_as_printed: str | None = None,
-              model: str | None = None) -> dict:
+              model: str | None = None, left_out: tuple[str, str] | None = None) -> dict:
     return {"candidate_id": uid("cand", field_id, str(n)), "field_name": key, "reporting_basis": basis.value,
             "value": value, "display_value": display(value if not isinstance(value, str) or key.startswith(
                 ("issuer", "issue.type", "issue.brlms", "issue.registrar", "issue.listing", "issue.anchor_date",
                  "issue.bid")) else Decimal(value), UNITS.get(key)),
             "raw_text": raw, "unit_as_printed": unit_as_printed, "period": period_json(period), "source": src,
             "method": method, "model_id": model, "prompt_version": "financial_table.v1" if model else None,
-            "source_rank": rank, "chosen": chosen, "created_at": ts(12, 11, 0)}
+            "source_rank": rank, "chosen": chosen, "suggested": False,
+            "left_out_reason": left_out[1] if left_out else None, "_left_out_kind": left_out[0] if left_out else None,
+            "created_at": ts(12, 11, 0)}
+
+
+AUTO = object()                                     # confidence and status from the validation basis (§9.3)
+BANDS = {"two_methods": ("High", "Auto-validated"), "two_documents": ("Medium-High", "Auto-validated"),
+         "two_pages": ("Medium", "Extracted"), None: ("Medium", "Extracted")}
+
+
+def validation_basis(rows: list[dict]) -> str | None:
+    """As s5_validate/resolver.py: two methods, else two documents, else two pages of one document."""
+    if len({r["method"] for r in rows}) > 1:
+        return "two_methods"
+    if len({r["source"]["document_id"] for r in rows}) > 1:
+        return "two_documents"
+    if len({r["source"]["page_index"] for r in rows}) > 1:
+        return "two_pages"
+    return None
 
 
 def add_field(key: str, value: Any, *, src: dict | None, cands: list[tuple], basis: ReportingBasis = NA,
-              period: Any = None, availability: str = "Available", status: str = "Auto-validated",
-              confidence: str | None = "High", version: int = 1, note: str | None = None, simulated: bool = False,
+              period: Any = None, availability: str = "Available", status: Any = AUTO,
+              confidence: Any = AUTO, version: int = 1, note: str | None = None, simulated: bool = False,
               exceptions: list[str] | None = None, value_kind: str = "decimal",
-              unit_as_printed: str | None = None) -> dict:
+              unit_as_printed: str | None = None, left_out: list[tuple] | None = None) -> dict:
     field_id = uid("field", key, basis.value, period.label if period else "-")
     cand_rows = [candidate(field_id, key, i, *c) for i, c in enumerate(cands)]
-    CANDIDATES[field_id] = cand_rows
+    out_rows = [candidate(field_id, key, len(cand_rows) + i, *c) for i, c in enumerate(left_out or [])]
+    CANDIDATES[field_id] = cand_rows + out_rows
     chosen = next((c["candidate_id"] for c in cand_rows if c["chosen"]), None)
+    suggested = None
+    if status == "Conflict" and cand_rows:                # the top-ranked reading, for one-click confirmation
+        top = min(cand_rows, key=lambda c: c["source_rank"])
+        top["suggested"], suggested = True, top["candidate_id"]
+    basis_of = validation_basis(cand_rows) if value is not None and status in (AUTO, "Auto-validated", "Extracted") \
+        else None
+    auto_conf, auto_status = BANDS[basis_of] if value is not None else (None, "Auto-validated")
+    status = auto_status if status is AUTO else status
+    confidence = auto_conf if confidence is AUTO else confidence
     unit = UNITS.get(key)
     shown = Decimal(value) if value_kind == "decimal" and value is not None else value
     row = {"record_id": field_id, "version": version, "field_name": key, "label": LABELS[key],
@@ -274,7 +308,10 @@ def add_field(key: str, value: Any, *, src: dict | None, cands: list[tuple], bas
            "value_kind": value_kind, "display_value": display(shown, unit), "unit": unit,
            "unit_as_printed": unit_as_printed, "period": period_json(period), "reporting_basis": basis.value,
            "availability": availability, "validation_status": status, "confidence": confidence, "source": src,
-           "chosen_candidate_id": chosen, "candidate_count": len(cand_rows), "open_exception_ids": exceptions or [],
+           "chosen_candidate_id": chosen, "validation_basis": basis_of, "suggested_candidate_id": suggested,
+           "left_out": [{"candidate_id": c["candidate_id"], "kind": c.pop("_left_out_kind"),
+                         "reason": c["left_out_reason"]} for c in out_rows] or None,
+           "candidate_count": len(cand_rows) + len(out_rows), "open_exception_ids": exceptions or [],
            "note": note, "simulated": simulated, "created_at": ts(12, 11, 0) if version == 1 else ts(13, 16, 40),
            "created_by": "system:s5_validate" if status in ("Auto-validated", "Conflict", "Extracted")
            else REVIEWER["name"]}
@@ -314,8 +351,12 @@ add_field("issue.type", "ofs", src=c, value_kind="text", note=g["issue.type"]["n
 add_field("issue.fresh_issue_amount", None, src=None, cands=[], availability="Not applicable", status="Auto-validated",
           confidence=None, note="Not applicable by rule: issue.type == ofs")
 c = gold_cite(g["issue.ofs_shares"])
+drhp_ofs = cite("drhp", 0, None, "Cover page", [170.2, 325.5, 215.2, 336.5])
 add_field("issue.ofs_shares", "12174046", src=c,
-          cands=[("12174046", "Up to 12,174,046 Equity Shares", c, "Text", 1, True)])
+          cands=[("12174046", "Up to 12,174,046 Equity Shares", c, "Text", 1, True)],
+          left_out=[("18085246", "18,085,246", drhp_ofs, "Text", 1, False, NA, None, None, None,
+                     ("superseded_by_rhp", "superseded: the RHP replaces the DRHP"))],
+          note="left out: '18,085,246' (drhp.pdf, PDF page index 0): superseded: the RHP replaces the DRHP")
 c = gold_cite(g["issue.face_value"])
 add_field("issue.face_value", "2", src=c, cands=[("2", "face value of ₹2 each", c, "Text", 1, True)])
 
@@ -324,7 +365,7 @@ ad_en_upper = gold_cite(g["issue.price_band_upper"])
 ad_hi_band = cite("ad_hi", 0, None, "Price band advertisement (Hindi)", [70.0, 230.0, 510.0, 256.0])
 add_field("issue.price_band_lower", "665", src=ad_en_lower,
           cands=[("665", "`665.00", ad_en_lower, "Text", 2, True), ("665", "₹६६५", ad_hi_band, "OCR", 2, False)])
-add_field("issue.price_band_upper", "700", src=ad_en_upper, version=2, status="Reviewer-confirmed",
+add_field("issue.price_band_upper", "700", src=ad_en_upper, version=2, status="Reviewer-confirmed", confidence="High",
           note="Hindi advertisement OCR had low confidence; confirmed against the English advertisement",
           cands=[("700", "`700.00", ad_en_upper, "Text", 2, True), ("700", "₹७००", ad_hi_band, "OCR", 2, False)])
 nse_lot = cite("nse", 1, None, "Web page snapshot", [45.8, 253.0, 314.9, 267.7])
@@ -333,10 +374,17 @@ add_field("issue.lot_size", "21", src=ad_en_lot, confidence="Medium",
           note="Exchange snapshot agrees but is stale at the appraisal as-of time",
           cands=[("21", "Bids can be made for a minimum of 21 Equity Shares", ad_en_lot, "Text", 2, True),
                  ("21", "Bid Lot 21 Equity Shares and in multiples thereof", nse_lot, "Text", 5, False)])
+AD_DATES = {"issue.anchor_date": ("WEDNESDAY, OCTOBER 14, 2026", [690.5, 865.2, 836.8, 879.2]),   # text_fields.py
+            "issue.bid_open": ("THURSDAY, OCTOBER 15, 2026", [635.1, 891.6, 784.9, 905.6]),       # on the real ad
+            "issue.bid_close": ("MONDAY, OCTOBER 19, 2026", [625.2, 918.8, 771.4, 932.8])}
 for key in ("issue.anchor_date", "issue.bid_open", "issue.bid_close"):
     c = gold_cite(g[key])
+    printed, box = AD_DATES[key]
     add_field(key, g[key]["expected"], src=c, value_kind="date",
-              cands=[(g[key]["expected"], g[key]["expected"], c, "Text", 1, True)])
+              note="2 readings agree (two documents); top-ranked source used (rank 1)",
+              cands=[(g[key]["expected"], g[key]["expected"], c, "Text", 1, True),
+                     (g[key]["expected"], printed, cite("ad_en", 0, None, "Price band advertisement", box), "Text", 2,
+                      False)])
 c = gold_cite(g["issue.brlms"])
 add_field("issue.brlms", g["issue.brlms"]["expected"], src=c, value_kind="list",
           cands=[(g["issue.brlms"]["expected"], "JM Financial Limited; IIFL Capital Services Limited", c, "Text", 1, True)])
@@ -347,7 +395,8 @@ c = gold_cite(g["issue.listing_exchanges"])
 chit = cite("chittorgarh", 0, None, "Web page snapshot", [40.0, 318.0, 300.0, 334.0])
 add_field("issue.listing_exchanges", None, src=None, value_kind="list", version=2, status="Conflict",
           confidence="Low", exceptions=[EXC["listing_conflict"]],
-          note="Sources disagree beyond tolerance; a reviewer must pick a value",
+          note="Sources disagree beyond tolerance; a reviewer must pick a value; suggested: the top-ranked "
+               "reading (RHP, rank 1), to confirm",
           cands=[(["BSE", "NSE"], "proposed to be listed on ... BSE Limited ... and National Stock Exchange of India "
                   "Limited", c, "Text", 1, False),
                  (["BSE"], "Listing At: BSE", chit, "Text", 5, False)])
@@ -396,6 +445,7 @@ for key in ("financial.revenue_from_operations", "financial.pat", "financial.dil
                 **row, "record_id": uid("field", key, STAND.value, label), "version": 1, "value": None,
                 "display_value": None, "unit_as_printed": None, "reporting_basis": STAND.value,
                 "availability": "Not available non-critical", "validation_status": "Extracted", "confidence": None,
+                "validation_basis": None,
                 "source": None, "chosen_candidate_id": None, "candidate_count": 0, "open_exception_ids": [],
                 "note": "Standalone statements for this period are not in the RHP (printed page 404: company "
                         "website only, not part of the offer document); the appraisal uses the consolidated basis",
@@ -599,7 +649,9 @@ rhp_listing = gold_cite(g["issue.listing_exchanges"])
 ff = next(m for m in METRICS if m["metric"] == "free_float_post_issue")
 EXCEPTIONS = [
     dict(key="listing_conflict", type="Conflicting value", severity="High", blocking=True, status="Open",
-         description="Listing exchanges: the RHP says BSE and NSE; the Chittorgarh snapshot says BSE only.",
+         description="Listing exchanges: the RHP says BSE and NSE; the Chittorgarh snapshot says BSE only. "
+                     "Suggested: the RHP (rank 1), to confirm with a reason. High and blocking: a list has no "
+                     "measurable gap, so the difference counts as material.",
          linked=[("field", listing["record_id"], 2, "Listing exchanges")], source=rhp_listing, created=ts(13, 11, 12)),
     dict(key="nse_stale", type="Stale market data", severity="Medium", blocking=False, status="Open",
          description="NSE issue information snapshot (data as of 12 Oct 2026, 18:00 IST) is more than 24 hours "
@@ -638,7 +690,8 @@ EXCEPTIONS = [
 ]
 EXCEPTION_ROWS = [{
     "exception_id": EXC[e["key"]], "version": 2 if e["status"] != "Open" else 1, "type": e["type"],
-    "severity": e["severity"], "blocking": e["blocking"], "status": e["status"], "description": e["description"],
+    "severity": e["severity"], "blocking": e["blocking"], "clear_before_final": e["type"] == "Conflicting value",
+    "status": e["status"], "description": e["description"],
     "linked_records": [{"record_type": t, "record_id": i, "version": v, "label": lbl} for t, i, v, lbl in e["linked"]],
     "source": e["source"], "resolution": e.get("resolution"), "rationale": e.get("rationale"),
     "resolved_by": e.get("resolved_by"), "resolved_at": e.get("resolved_at"), "created_at": e["created"],

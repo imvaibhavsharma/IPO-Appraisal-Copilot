@@ -3,26 +3,32 @@ Resolves each field from its candidates by the source hierarchy; raises a Confli
 
 - Group: one Extracted Field Record per field, reporting basis and period. Every candidate in the group is
   considered; none is dropped without a recorded reason.
-- Left out, with the reason kept on the record and in the audit event: a candidate from a document another
-  document of the case replaces (`replaces_id`), a DRHP's once the case has the RHP (the later version of the same
-  offer document), a document dated after the appraisal as-of time (point-in-time), and anything from a
-  previous IC note or working (`never_a_fact_source`).
-- Rank: the field's override list in catalogue/source_hierarchy.yaml (keys match the field exactly, by glob, or
-  as a prefix: `issue.price_band` covers `issue.price_band_lower`), else the default order. A document type not
-  named there ranks as its family (an addendum or DRHP as the RHP, a price band ad or rating rationale as an
-  official filing), else after every named source. Rank 1 is the top source.
+- Left out, never deleted, and listed on the record (`left_out`: candidate, kind, reason) and in the audit event:
+  a candidate from a document another document of the case replaces (`replaces_id`), a DRHP's once the case has
+  the RHP (the later version of the same offer document; kept for the DRHP-to-RHP changes view, design §4.1), a
+  document dated after the appraisal as-of date (point-in-time), and anything from a previous IC note, working
+  or template (`never_a_fact_source`).
+- Rank: the field's override list in catalogue/source_hierarchy.yaml (keys match the field exactly or as a glob),
+  else the default order. A document type not named there ranks as its family (`document_families`: an addendum
+  or DRHP as the RHP, a price band ad or rating rationale as an official filing); a known type the field's list
+  does not name ranks after every named one. Loading the file fails if a name is not a document type or a
+  document type is covered by none of the order, the families and never_a_fact_source. Rank 1 is the top source.
 - Agreement: every remaining candidate must agree with the top-ranked one. Numbers agree within half the coarser
   printed precision (4,690.80 in ₹ million is ±₹5,000); text after case and spacing; lists as sets of items;
   dates exactly; ratings on agency, grade, outlook and term. Agreement resolves to the top-ranked candidate (ties:
   newer document, then lower page), logged as a system audit event.
-- Disagreement: the record is a Conflict (no value, no source, confidence Low) with a blocking High Conflicting
-  value exception listing every candidate with its citation. The resolver never picks; a reviewer does, through
-  the field's select_candidate correction. Calculations given the record (`field_values`) see conflict=True and
-  mark every dependent metric Conflict in input (Unsupported), and rules that read it give Manual review.
-- Validation status: Auto-validated when two independent readings agree (two methods, two documents or two
-  printings on different pages), else Extracted. Confidence (§9.3, before accounting checks): High when two
-  methods agree on the top-ranked source, Low in conflict, else Medium; s5_validate/confidence.py lowers it
-  when a covering check fails.
+- Disagreement: the record is a Conflict (no value, no source, confidence Low). The top-ranked candidate is
+  suggested (`suggested_candidate_id`) for the reviewer to confirm with one click and a reason; it is never used
+  until then. A Conflicting value exception lists every candidate with its rank and citation: High and blocking
+  when the field is critical or the largest relative gap from the suggested value exceeds
+  `conflict_materiality.relative_gap` (0.5%; values that are not numbers count as material), otherwise Medium and
+  not blocking. Every one must be resolved before outputs leave Draft (`clear_before_final`). Calculations given
+  the record (`field_values`) see conflict=True and mark every dependent metric Conflict in input (Unsupported),
+  and rules that read it give Manual review.
+- Validation basis (§9.3, before accounting checks): two_methods (confidence High, Auto-validated), else
+  two_documents (Medium-High, Auto-validated), else two_pages: the same document printing the figure twice, a
+  consistency check only (Medium, Extracted); one reading: no basis (Medium, Extracted). Low in conflict.
+  s5_validate/confidence.py lowers the band when a covering check fails.
 - Append-only and idempotent: a changed outcome is a new version of the same record_id; the same outcome writes
   nothing. A record a reviewer confirmed, overrode or entered is never replaced by the system.
 
@@ -55,11 +61,13 @@ from app.models.document import CaseDocument, Document
 from app.models.enums import (
     Availability,
     Confidence,
+    DocumentType,
     ExceptionStatus,
     ExceptionType,
     ExtractionMethod,
     ReportingBasis,
     Severity,
+    ValidationBasis,
     ValidationStatus,
 )
 from app.models.exception import ExceptionRecord
@@ -69,11 +77,18 @@ from app.pipeline.s5_validate.normalise import Period, parse_number
 
 ACTOR = "system:s5_validate"
 CODE_VERSION = "resolver.1"
-HIERARCHY_PATH = Path(__file__).resolve().parents[2] / "catalogue" / "source_hierarchy.yaml"
+CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
+HIERARCHY_PATH = CATALOGUE / "source_hierarchy.yaml"
 HUMAN = {ValidationStatus.REVIEWER_CONFIRMED, ValidationStatus.OVERRIDDEN, ValidationStatus.REVIEWER_ENTERED}
-FAMILY = {"rhp_addendum": "rhp", "drhp": "rhp", "price_band_ad_en": "official_filing",
-          "price_band_ad_hi": "official_filing", "rating_rationale": "official_filing"}
 CONFLICT_NOTE = "Sources disagree beyond tolerance; a reviewer must pick a value"
+BASIS_BANDS = {ValidationBasis.TWO_METHODS: (Confidence.HIGH, ValidationStatus.AUTO_VALIDATED),
+               ValidationBasis.TWO_DOCUMENTS: (Confidence.MEDIUM_HIGH, ValidationStatus.AUTO_VALIDATED),
+               ValidationBasis.TWO_PAGES: (Confidence.MEDIUM, ValidationStatus.EXTRACTED),
+               None: (Confidence.MEDIUM, ValidationStatus.EXTRACTED)}
+
+
+class HierarchyError(ValueError):
+    """catalogue/source_hierarchy.yaml names an unknown document type or leaves one uncovered."""
 
 
 # --- hierarchy ----------------------------------------------------------------------------------------------
@@ -82,25 +97,55 @@ class Hierarchy:
     default_order: tuple[str, ...]
     never: frozenset[str]
     overrides: dict[str, tuple[str, ...]]
+    families: dict[str, str] = field(default_factory=dict)
+    relative_gap: Decimal = Decimal("0.005")
 
     def order(self, field_name: str) -> tuple[str, ...]:
-        hits = [k for k in self.overrides
-                if field_name == k or fnmatch.fnmatchcase(field_name, k) or field_name.startswith(k + "_")]
+        hits = [k for k in self.overrides if field_name == k or fnmatch.fnmatchcase(field_name, k)]
         return self.overrides[max(hits, key=len)] if hits else self.default_order
 
     def rank(self, field_name: str, doc_type: str) -> int:
         """1 for the top source; a type the order does not name ranks as its family, else after every named one."""
+        if doc_type not in self.default_order and doc_type not in self.families and doc_type not in self.never:
+            raise HierarchyError(f"document type {doc_type!r} is not in the source hierarchy")
         order = self.order(field_name)
-        for t in (doc_type, FAMILY.get(doc_type)):
+        for t in (doc_type, self.families.get(doc_type)):
             if t in order:
                 return order.index(t) + 1
         return len(order) + 1
 
 
 def load_hierarchy(path: Path = HIERARCHY_PATH) -> Hierarchy:
+    """Load and check the hierarchy: every name a document type, every document type covered."""
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return Hierarchy(tuple(data["default_order"]), frozenset(data.get("never_a_fact_source") or ()),
-                     {k: tuple(v) for k, v in (data.get("field_overrides") or {}).items()})
+    known = {t.value for t in DocumentType}
+    order = tuple(data["default_order"])
+    never = frozenset(data.get("never_a_fact_source") or ())
+    families = dict(data.get("document_families") or {})
+    overrides = {k: tuple(v) for k, v in (data.get("field_overrides") or {}).items()}
+    named = [*order, *never, *families, *families.values(), *(t for v in overrides.values() for t in v),
+             *(t for pair in data.get("compare_pairs") or () for t in pair)]
+    if unknown := sorted(set(named) - known):
+        raise HierarchyError(f"{path.name}: not document types: {unknown}")
+    if bad := sorted(t for t, fam in families.items() if fam not in order):
+        raise HierarchyError(f"{path.name}: families must map into default_order: {bad}")
+    if uncovered := sorted(known - set(order) - set(families) - never):
+        raise HierarchyError(f"{path.name}: document types with no rank: {uncovered}")
+    gap = Decimal(str((data.get("conflict_materiality") or {}).get("relative_gap", "0.005")))
+    return Hierarchy(order, never, overrides, families, gap)
+
+
+def load_critical(path: Path | None = None) -> dict[str, bool]:
+    data = yaml.safe_load((path or CATALOGUE / "fields.yaml").read_text(encoding="utf-8"))
+    return {f["key"]: bool(f.get("critical", True)) for f in data["fields"]}
+
+
+def is_critical(field_name: str, critical: dict[str, bool]) -> bool:
+    """A field not in the catalogue counts as critical (the safer reading); per-segment keys use their parent."""
+    if field_name in critical:
+        return critical[field_name]
+    parent = next((k for k in critical if field_name.startswith(k + ".")), None)
+    return critical[parent] if parent else True
 
 
 # --- candidates ---------------------------------------------------------------------------------------------
@@ -137,10 +182,16 @@ class Resolution:
     chosen: Cand | None
     live: list[Cand]                                         # in rank order
     ranks: dict[Any, int]
-    left_out: list[tuple[Cand, str]] = field(default_factory=list)
+    left_out: list[tuple[Cand, str, str]] = field(default_factory=list)     # (candidate, kind, reason)
     status: ValidationStatus = ValidationStatus.EXTRACTED
     confidence: Confidence = Confidence.MEDIUM
     note: str | None = None
+    basis_of_validation: ValidationBasis | None = None
+    suggested: Cand | None = None                          # a Conflict's top-ranked candidate, for the reviewer
+    relative_gap: Decimal | None = None                    # a Conflict's largest gap from the suggested value
+
+    def material(self, critical: bool, threshold: Decimal) -> bool:
+        return critical or self.relative_gap is None or self.relative_gap > threshold
 
 
 def _precision(c: Cand) -> Decimal:
@@ -191,46 +242,70 @@ def _show(c: Cand) -> str:
     return f"{shown} ({c.cite()})"
 
 
+def _gap(top: Cand, others: Iterable[Cand]) -> Decimal | None:
+    """Largest relative gap from the top value; None when the values are not all numbers (not measurable)."""
+    gaps = []
+    for c in others:
+        if not isinstance(top.value, Decimal) or not isinstance(c.value, Decimal):
+            return None
+        if top.value == 0:
+            if c.value != 0:
+                return None
+            continue
+        gaps.append(abs(c.value - top.value) / abs(top.value))
+    return max(gaps, default=Decimal(0))
+
+
+def _validation_basis(live: list[Cand]) -> ValidationBasis | None:
+    if len({c.method for c in live}) > 1:
+        return ValidationBasis.TWO_METHODS
+    if len({c.document_id for c in live}) > 1:
+        return ValidationBasis.TWO_DOCUMENTS
+    if len({c.page_index for c in live}) > 1:
+        return ValidationBasis.TWO_PAGES
+    return None
+
+
 def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozenset = frozenset(),
                   case_doc_types: frozenset = frozenset(), as_of: date | None = None) -> Resolution:
     """One field, basis and period. Never picks between candidates that disagree."""
     first = cands[0]
     live: list[Cand] = []
-    left_out: list[tuple[Cand, str]] = []
+    left_out: list[tuple[Cand, str, str]] = []
     later_offer = case_doc_types & {"rhp", "rhp_addendum"}
     for c in cands:
         if c.doc_type in hierarchy.never:
-            left_out.append((c, f"{c.doc_type} is never a source for facts"))
+            left_out.append((c, "never_a_source", f"{c.doc_type} is never a source for facts"))
         elif c.document_id in replaced:
-            left_out.append((c, "superseded: a later version of this document is in the case"))
+            left_out.append((c, "replaced", "superseded: a later version of this document is in the case"))
         elif c.doc_type == "drhp" and later_offer:
-            left_out.append((c, "superseded: the RHP replaces the DRHP"))
+            left_out.append((c, "superseded_by_rhp", "superseded: the RHP replaces the DRHP"))
         elif as_of is not None and c.document_date is not None and c.document_date > as_of:
-            left_out.append((c, f"published {c.document_date.isoformat()}, after the appraisal as-of"))
+            left_out.append((c, "after_as_of", f"published {c.document_date.isoformat()}, after the appraisal as-of"))
         else:
             live.append(c)
     ranks = {c.id: hierarchy.rank(c.field_name, c.doc_type) for c in cands}
     live.sort(key=lambda c: (ranks[c.id], -(c.document_date or date.min).toordinal(), c.page_index or 0, str(c.id)))
     res = Resolution(first.field_name, first.basis, first.period, False, None, live, ranks, left_out)
     if not live:
-        res.note = "no usable candidate: " + "; ".join(f"{_show(c)}: {why}" for c, why in left_out)
+        res.note = "no usable candidate: " + "; ".join(f"{_show(c)}: {why}" for c, _, why in left_out)
         return res
     top = live[0]
     if not all(agree(top, c) for c in live[1:]):
         res.conflict, res.status, res.confidence = True, ValidationStatus.CONFLICT, Confidence.LOW
-        res.note = f"{CONFLICT_NOTE}: " + "; ".join(f"rank {ranks[c.id]}: {_show(c)}" for c in live)
+        res.suggested, res.relative_gap = top, _gap(top, live[1:])
+        res.note = (f"{CONFLICT_NOTE}; suggested: the top-ranked reading, to confirm: "
+                    + "; ".join(f"rank {ranks[c.id]}: {_show(c)}" for c in live))
         return res
     res.chosen = top
-    readings = {(c.method, c.document_id, c.page_index) for c in live}
-    independent = len(readings) > 1
-    two_methods = len({c.method for c in live if ranks[c.id] == ranks[top.id]}) > 1
-    res.status = ValidationStatus.AUTO_VALIDATED if independent else ValidationStatus.EXTRACTED
-    res.confidence = Confidence.HIGH if two_methods else Confidence.MEDIUM
+    res.basis_of_validation = _validation_basis(live)
+    res.confidence, res.status = BASIS_BANDS[res.basis_of_validation]
     notes = []
     if len(live) > 1:
-        notes.append(f"{len(live)} readings agree; top-ranked source used (rank {ranks[top.id]})")
+        notes.append(f"{len(live)} readings agree ({res.basis_of_validation.value.replace('_', ' ')}); "
+                     f"top-ranked source used (rank {ranks[top.id]})")
     if left_out:
-        notes.append("left out: " + "; ".join(f"{_show(c)}: {why}" for c, why in left_out))
+        notes.append("left out: " + "; ".join(f"{_show(c)}: {why}" for c, _, why in left_out))
     res.note = "; ".join(notes) or None
     return res
 
@@ -290,9 +365,16 @@ def _latest(session: Session, case_id: Any, r: Resolution) -> ExtractedField | N
     return session.scalars(q.order_by(ExtractedField.version.desc()).limit(1)).first()
 
 
+def _left_out_json(r: Resolution) -> list[dict] | None:
+    return [{"candidate_id": str(c.id), "kind": kind, "reason": why} for c, kind, why in r.left_out] or None
+
+
 def _same(rec: ExtractedField, r: Resolution) -> bool:
     return (rec.validation_status == r.status and rec.chosen_candidate_id == (r.chosen.id if r.chosen else None)
-            and rec.confidence == r.confidence and (rec.note or None) == r.note)
+            and rec.confidence == r.confidence and (rec.note or None) == r.note
+            and rec.validation_basis == r.basis_of_validation
+            and rec.suggested_candidate_id == (r.suggested.id if r.suggested else None)
+            and (rec.left_out or None) == _left_out_json(r))
 
 
 def _open_conflict(session: Session, case_id: Any, record_id: Any) -> bool:
@@ -314,6 +396,7 @@ def _json(v: Any) -> Any:
 def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None = None) -> ResolveSummary:
     """Resolve every field of the case that has candidates; write what changed. The caller commits."""
     hierarchy = hierarchy or load_hierarchy()
+    critical = load_critical()
     case = session.get(Case, case_id)
     cands, rows, docs = load_candidates(session, case_id)
     replaced = frozenset(d.replaces_id for d in docs if d.replaces_id is not None)
@@ -332,7 +415,9 @@ def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None 
             continue
         rec = ExtractedField(case_id=case_id, field_name=r.field_name, reporting_basis=r.basis,
                              availability=Availability.AVAILABLE, validation_status=r.status,
-                             confidence=r.confidence, note=r.note, created_by=ACTOR)
+                             confidence=r.confidence, note=r.note, validation_basis=r.basis_of_validation,
+                             suggested_candidate_id=r.suggested.id if r.suggested else None,
+                             left_out=_left_out_json(r), created_by=ACTOR)
         if prev is not None:
             rec.record_id, rec.version = prev.record_id, prev.version + 1
         if r.period is not None:
@@ -356,16 +441,24 @@ def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None 
                                   "value": _json(rec.value), "validation_status": r.status.value,
                                   "confidence": r.confidence.value,
                                   "chosen_candidate_id": str(r.chosen.id) if r.chosen else None,
+                                  "suggested_candidate_id": str(r.suggested.id) if r.suggested else None,
+                                  "validation_basis": r.basis_of_validation.value if r.basis_of_validation else None,
                                   "candidates": [{"id": str(c.id), "rank": r.ranks[c.id], "doc_type": c.doc_type,
                                                   "page_index": c.page_index, "value": _json(c.value)} for c in r.live],
-                                  "left_out": [{"id": str(c.id), "reason": why} for c, why in r.left_out],
+                                  "left_out": _left_out_json(r),
                                   "code_version": CODE_VERSION})
         if r.conflict:
             out.conflicts += 1
             if not _open_conflict(session, case_id, rec.record_id):
+                crit = is_critical(r.field_name, critical)
+                material = r.material(crit, hierarchy.relative_gap)
+                gap = "not measurable" if r.relative_gap is None else f"{(r.relative_gap * 100):.2f}%"
                 exc = ExceptionRecord(
-                    case_id=case_id, type=ExceptionType.CONFLICTING_VALUE, severity=Severity.HIGH, blocking=True,
-                    description=f"{r.field_name}{' ' + r.period.label if r.period else ''}: {r.note}",
+                    case_id=case_id, type=ExceptionType.CONFLICTING_VALUE,
+                    severity=Severity.HIGH if material else Severity.MEDIUM, blocking=material,
+                    clear_before_final=True,
+                    description=f"{r.field_name}{' ' + r.period.label if r.period else ''}: {r.note} "
+                                f"(largest gap {gap}; {'critical field' if crit else 'not critical'})",
                     linked_records=[{"record_type": "field", "record_id": str(rec.record_id), "version": rec.version},
                                     *[{"record_type": "field_candidate", "record_id": str(c.id), "version": None}
                                       for c in r.live]],
@@ -376,6 +469,7 @@ def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None 
                 append_event(session, actor=ACTOR, case_id=case_id, record_type="exception",
                              record_id=exc.record_id, action="exception.raised",
                              after_value={"type": exc.type.value, "severity": exc.severity.value,
+                                          "blocking": exc.blocking, "clear_before_final": True,
                                           "field": r.field_name, "record_id": str(rec.record_id)})
     return out
 
@@ -404,5 +498,5 @@ def field_values(records: Iterable[ExtractedField]) -> list:
     return out
 
 
-__all__ = ["Cand", "Hierarchy", "Resolution", "ResolveSummary", "agree", "field_values",
+__all__ = ["Cand", "Hierarchy", "HierarchyError", "Resolution", "ResolveSummary", "agree", "field_values",
            "latest_fields", "load_hierarchy", "resolve", "resolve_case", "resolve_group"]

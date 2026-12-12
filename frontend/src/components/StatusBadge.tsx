@@ -11,6 +11,7 @@ const tone: Record<string, string> = {
   Conflict: "bg-red-50 text-red-800 border-red-200",
   Critical: "bg-red-50 text-red-800 border-red-200",
   High: "bg-orange-50 text-brand-accent border-orange-200",
+  "Medium-High": "bg-lime-50 text-lime-900 border-lime-200",
   Medium: "bg-amber-50 text-amber-900 border-amber-200",
   Low: "bg-slate-50 text-slate-700 border-slate-200",
   Approved: "bg-emerald-50 text-emerald-800 border-emerald-200",

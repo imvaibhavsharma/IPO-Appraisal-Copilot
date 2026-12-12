@@ -12,7 +12,14 @@ export type Uuid = string;
 export type ReportingBasis = "Consolidated" | "Standalone" | "Not applicable";
 export type FinancialBasis = Exclude<ReportingBasis, "Not applicable">;
 export type PriceBasis = "Lower band" | "Upper band" | "None";
-export type Confidence = "High" | "Medium" | "Low";
+export type Confidence = "High" | "Medium-High" | "Medium" | "Low";
+/** What agreeing readings back a value; null when one reading only. two_pages is a consistency check only. */
+export type ValidationBasis = "two_methods" | "two_documents" | "two_pages";
+export interface LeftOutCandidate {
+  candidate_id: Uuid;
+  kind: "superseded_by_rhp" | "replaced" | "after_as_of" | "never_a_source";
+  reason: string;
+}
 export type ValidationStatus =
   | "Extracted" | "Auto-validated" | "Conflict" | "Reviewer-confirmed" | "Overridden" | "Reviewer-entered";
 export type Availability =
@@ -210,6 +217,12 @@ export interface ExtractedField {
   confidence: Confidence | null;
   source: Citation | null;
   chosen_candidate_id: Uuid | null;
+  /** Show beside confidence, e.g. "two documents agree". */
+  validation_basis: ValidationBasis | null;
+  /** A Conflict's top-ranked candidate: pre-select it; the reviewer confirms with one click and a reason. */
+  suggested_candidate_id: Uuid | null;
+  /** Candidates not used for the value (DRHP superseded by the RHP, ...): for the DRHP-to-RHP changes view. */
+  left_out: LeftOutCandidate[] | null;
   candidate_count: number;
   open_exception_ids: Uuid[];
   note: string | null;
@@ -239,6 +252,9 @@ export interface FieldCandidate {
   prompt_version: string | null;
   source_rank: number;
   chosen: boolean;
+  suggested: boolean;
+  /** Set when the candidate was not used for the value; it is still listed. */
+  left_out_reason: string | null;
   created_at: IsoDateTime;
 }
 
@@ -379,6 +395,8 @@ export interface ExceptionRecord {
   type: ExceptionType;
   severity: Severity;
   blocking: boolean;
+  /** Must be resolved before outputs leave Draft, even when not blocking (every Conflicting value). */
+  clear_before_final: boolean;
   status: ExceptionStatus;
   description: string;
   linked_records: {

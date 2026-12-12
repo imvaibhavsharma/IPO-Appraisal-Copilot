@@ -70,7 +70,8 @@ navigate.
 | --- | --- |
 | ReportingBasis | `Consolidated`, `Standalone`, `Not applicable` |
 | PriceBasis | `Lower band`, `Upper band`, `None` |
-| Confidence | `High`, `Medium`, `Low` (`null` when there is no value) |
+| Confidence | `High`, `Medium-High`, `Medium`, `Low` (`null` when there is no value) |
+| ValidationBasis | `two_methods`, `two_documents`, `two_pages` (`null` for one reading) |
 | ValidationStatus | `Extracted`, `Auto-validated`, `Conflict`, `Reviewer-confirmed`, `Overridden`, `Reviewer-entered` |
 | Availability | `Available`, `Not available critical`, `Not available non-critical`, `Not applicable`, `Pending` |
 | ExtractionMethod | `Parser`, `Vision`, `OCR`, `Text` |
@@ -168,17 +169,25 @@ mixes bases.
   "value": "508800000", "value_kind": "decimal" | "text" | "date" | "list", "display_value": "₹50.88 crore",
   "unit": "INR", "unit_as_printed": "₹ million", "period": Period | null,
   "reporting_basis": "Consolidated", "availability": "Available", "validation_status": "Auto-validated",
-  "confidence": "High", "source": Citation | null, "chosen_candidate_id": "uuid" | null, "candidate_count": 2,
+  "confidence": "High", "source": Citation | null, "chosen_candidate_id": "uuid" | null,
+  "validation_basis": "two_methods" | "two_documents" | "two_pages" | null, "suggested_candidate_id": "uuid" | null,
+  "left_out": [{ "candidate_id": "uuid", "kind": "superseded_by_rhp", "reason": "…" }] | null, "candidate_count": 2,
   "open_exception_ids": ["uuid"], "note": null, "simulated": false, "created_at": "…", "created_by": "system:s5_validate" }
 ```
 
 `value` is a string for decimals, text and dates, a string array for lists, `null` when unresolved (Conflict),
 missing, pending or Not applicable. Show `availability` and `validation_status` separately: "missing" and
-"conflicting" are different questions.
+"conflicting" are different questions. Show `validation_basis` beside the confidence ("two methods agree", "two
+documents agree", "printed twice in one document: consistency only"); confidence follows it (two_methods High,
+two_documents Medium-High, two_pages or one reading at most Medium). A Conflict has `value: null` and a
+`suggested_candidate_id` (the top-ranked reading): pre-select it in the candidates list so the reviewer confirms it
+with one click and a reason (`select_candidate`); never show it as the value. `left_out` lists candidates that were
+not used, with the reason (a DRHP's once the RHP is in the case, a replaced document, a document published after the
+as-of); they appear in the candidates list with `left_out_reason` and feed the DRHP-to-RHP changes view.
 
 `FieldCandidate`: `candidate_id, field_name, reporting_basis, value, display_value, raw_text, unit_as_printed, period,
 source: Citation, method, model_id | null, prompt_version | null, source_rank (1 = RHP … 5 = aggregator snapshot),
-chosen, created_at`. Candidates are never edited or deleted.
+chosen, suggested, left_out_reason | null, created_at`. Candidates are never edited or deleted.
 
 `Correction` (one of):
 
@@ -252,11 +261,14 @@ pending commitments − amount tested. Exactly one row has `binding: true` (smal
 | `GET /cases/{case_id}/exceptions` | optional `status`, `severity`, `type` | `{ case_id, items: ExceptionRecord[], counts: ExceptionCounts }` | `exceptions.json` |
 | `POST /cases/{case_id}/exceptions/{exception_id}/resolve` | `{ base_version, action: "resolve" \| "accept_as_risk", rationale }` | `ExceptionRecord` (new version) | none |
 
-`ExceptionRecord`: `exception_id, version, type, severity, blocking, status, description, linked_records: [{ record_type:
+`ExceptionRecord`: `exception_id, version, type, severity, blocking, clear_before_final, status, description, linked_records: [{ record_type:
 "field"|"metric"|"rule"|"document"|"ic_note_section", record_id, version, label }], source: Citation | null,
 resolution | null, rationale | null, resolved_by | null, resolved_at | null, created_at`.
 `ExceptionCounts`: `{ open, open_blocking, by_severity: { Critical, High, Medium, Low }, by_type: { [type]: number } }`.
-A Conflicting value is resolved through the field's `select_candidate` correction, not here. `accept_as_risk` is
+A Conflicting value is resolved through the field's `select_candidate` correction, not here. Its severity follows
+materiality: High and `blocking` when the field is critical or the values differ by more than 0.5% (or the gap is not
+measurable, as for lists and text), else Medium and not blocking. Every Conflicting value has `clear_before_final:
+true`: outputs cannot leave Draft while one is open. `accept_as_risk` is
 allowed only where design §9.2 allows it (Reviewer).
 
 ### IC Note sections and approval

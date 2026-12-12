@@ -40,8 +40,16 @@ class PriceBasis(StrEnum):
 # --- Extracted Field Record (§5.1, §9.3) ----------------------------------------------------------------------
 class Confidence(StrEnum):
     HIGH = "High"
+    MEDIUM_HIGH = "Medium-High"    # two documents agree (design §9.3)
     MEDIUM = "Medium"
     LOW = "Low"
+
+
+class ValidationBasis(StrEnum):
+    """What agreeing readings back a resolved value; null when one reading only (design §9.3)."""
+    TWO_METHODS = "two_methods"        # e.g. table parser and vision model
+    TWO_DOCUMENTS = "two_documents"    # e.g. the RHP and the price band advertisement
+    TWO_PAGES = "two_pages"            # the same document printing the figure twice: a consistency check only
 
 
 class ValidationStatus(StrEnum):

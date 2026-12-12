@@ -11,8 +11,9 @@
       "type": "Conflicting value",
       "severity": "High",
       "blocking": true,
+      "clear_before_final": true,
       "status": "Open",
-      "description": "Listing exchanges: the RHP says BSE and NSE; the Chittorgarh snapshot says BSE only.",
+      "description": "Listing exchanges: the RHP says BSE and NSE; the Chittorgarh snapshot says BSE only. Suggested: the RHP (rank 1), to confirm with a reason. High and blocking: a list has no measurable gap, so the difference counts as material.",
       "linked_records": [
         {
           "record_type": "field",
@@ -49,6 +50,7 @@
       "type": "Stale market data",
       "severity": "Medium",
       "blocking": false,
+      "clear_before_final": false,
       "status": "Open",
       "description": "NSE issue information snapshot (data as of 12 Oct 2026, 18:00 IST) is more than 24 hours older than the appraisal as-of time (14 Oct 2026, 09:00 IST).",
       "linked_records": [
@@ -82,6 +84,7 @@
       "type": "Missing field",
       "severity": "Critical",
       "blocking": true,
+      "clear_before_final": false,
       "status": "Open",
       "description": "Promoter and promoter group post-issue shareholding is pending extraction (RHP printed page 115).",
       "linked_records": [
@@ -115,6 +118,7 @@
       "type": "Unsupported calculation",
       "severity": "High",
       "blocking": true,
+      "clear_before_final": false,
       "status": "Open",
       "description": "Free float (post-issue) cannot be computed: promoter shareholding is missing. R4 is Manual review.",
       "linked_records": [
@@ -144,6 +148,7 @@
       "type": "Policy uncertainty",
       "severity": "High",
       "blocking": true,
+      "clear_before_final": false,
       "status": "Open",
       "description": "Policy version is UNCONFIRMED: rule clauses cite the problem statement until the bank's policy extract is confirmed. The conclusion is capped at Manual review required.",
       "linked_records": [
@@ -203,6 +208,7 @@
       "type": "Calculation guard",
       "severity": "Medium",
       "blocking": false,
+      "clear_before_final": false,
       "status": "Open",
       "description": "Revenue growth for FY25 is not computed: FY24 is restated on a standalone basis only (RHP printed page 338) and FY25 on a consolidated basis. FY24 figures are in the Standalone view; R3 needs a reviewer to decide whether the track record may combine bases. The issuer's own figure (9.55%, RHP printed page 22) is shown beside it as Issuer-reported, as presented by the issuer; bases differ.",
       "linked_records": [
@@ -247,6 +253,7 @@
       "type": "Low confidence",
       "severity": "Medium",
       "blocking": true,
+      "clear_before_final": false,
       "status": "Resolved",
       "description": "Upper price band read from the Hindi advertisement by OCR with low confidence.",
       "linked_records": [
