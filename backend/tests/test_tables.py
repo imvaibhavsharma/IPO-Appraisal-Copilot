@@ -361,3 +361,13 @@ def test_real_rhp_summary_table_spanning_header():
     assert summary.columns[3] == ("As at March 31,", "2025")
     assert {c.text for c in summary.cells() if c.row_label == "Total Equity and Liabilities" and c.col == 1} == {
         "7,828.65"}
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="RHP not in data/raw (shared via Drive)")
+def test_real_rhp_new_statement_title_on_the_next_page_is_not_a_continuation():
+    """Summary P&L (index 93) and summary cash flow (index 94) have the same columns; the cash flow's own title
+    above its table keeps the two apart. The restated balance sheet repeats its title and is still joined."""
+    tables = extract_tables((RAW / "rhp.pdf").read_bytes(), [93, 94])
+    assert [t.pages for t in tables] == [[93], [94]]
+    assert "cash flows" in tables[1].text_above.lower()
+    assert not any(r.label == "Finance costs" for r in tables[0].rows)        # the cash flow adjustment line

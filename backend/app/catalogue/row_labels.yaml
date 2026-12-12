@@ -1,0 +1,51 @@
+# Row labels for method A (s4_extract/table_reader.py): which statement carries each financial field and the printed
+# row label it sits on. A label matches when the printed label, lower-cased with leading dashes and repeated spaces
+# removed, equals a listed label or is the listed label followed by a bracket (a unit, note or formula, e.g.
+# "Diluted earnings per share (face value of ₹ 2 each) (in ₹)"). Prefixes never match across words, so "Total
+# equity" does not match "Total equity and liabilities". A field matched twice in one table and column gives two
+# candidates: the resolver raises the conflict; nothing here picks.
+# A table's statement comes from its title (the text printed above it), else from its marker rows; a field is read
+# only from a table of its own statement, so "Finance costs" in a cash flow's adjustments is never the P&L line.
+# Field keys and types are in fields.yaml; this file only says where each field is printed. Spaces around a slash
+# are ignored ("Profit / (Loss)" reads as "profit/(loss)").
+suffixes: ["(", "of face value"]                     # what may follow a listed label
+statements:
+  balance_sheet:
+    titles: ["statement of assets and liabilities", "balance sheet", "statement of financial position"]
+    markers: ["total assets", "total equity and liabilities"]
+  profit_and_loss:
+    titles: ["statement of profit and loss", "profit and loss", "statement of profit & loss"]
+    markers: ["revenue from operations", "total income"]
+  cash_flow:
+    titles: ["statement of cash flows", "statement of cash flow", "cash flow statement"]
+    markers: ["cash flow from operating activities", "cash flows from operating activities"]
+fields:
+  financial.revenue_from_operations: {statement: profit_and_loss, labels: ["revenue from operations"]}
+  financial.other_income: {statement: profit_and_loss, labels: ["other income"]}
+  financial.total_income: {statement: profit_and_loss, labels: ["total income"]}
+  financial.finance_cost: {statement: profit_and_loss, labels: ["finance costs", "finance cost"]}
+  financial.total_expenses: {statement: profit_and_loss, labels: ["total expenses"]}
+  financial.exceptional_items: {statement: profit_and_loss, labels: ["exceptional items"]}
+  financial.pbt: {statement: profit_and_loss,
+                  labels: ["restated profit before tax", "restated profit / (loss) before tax", "profit before tax"]}
+  financial.total_tax_expense: {statement: profit_and_loss, labels: ["total tax expense", "total tax expenses"]}
+  financial.pat: {statement: profit_and_loss,
+                  labels: ["restated profit for the year, net of tax", "restated profit/(loss) for the period/year, net of tax",
+                           "restated profit for the period/year",
+                           "restated profit / (loss) for the year", "restated profit for the year",
+                           "profit for the year"]}
+  financial.basic_eps: {statement: profit_and_loss, labels: ["basic earnings per share", "basic eps"]}
+  financial.diluted_eps: {statement: profit_and_loss, labels: ["diluted earnings per share", "diluted eps"]}
+  financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
+  financial.total_equity: {statement: balance_sheet, labels: ["total equity"]}
+  financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
+  financial.inventories: {statement: balance_sheet, labels: ["inventories"]}
+  financial.trade_receivables: {statement: balance_sheet, labels: ["trade receivables"]}
+  financial.cfo: {statement: cash_flow,
+                  labels: ["net cash from operating activities", "net cash generated from operating activities",
+                           "net cash (used in) / generated from operating activities",
+                           "net cash generated from / (used in) operating activities"]}
+  financial.cash_closing: {statement: cash_flow,
+                           labels: ["cash and cash equivalents at the end of the year/period",
+                                    "cash and cash equivalents at the end of the period/year",
+                                    "cash and cash equivalents at the end of the year"]}

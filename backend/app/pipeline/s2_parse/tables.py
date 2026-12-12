@@ -19,11 +19,15 @@ and columns; the text of every cell is rebuilt from the page's words (by word ce
   them) is added at that gap, and header phrases are not joined across it.
 - The unit ("₹ million") is read from the header or the caption just above the table.
 - A table that starts a page continues the previous page's last table when the column count matches and either
-  the repeated header matches or, with no header, the column edges line up. Joined rows keep their own page.
+  the repeated header matches or, with no header, the column edges line up, unless the new page prints a different
+  title above the table ("Summary of restated consolidated statement of cash flows" after "... profit and loss"
+  starts a new table even with the same columns; the same title repeated, no title, or "(continued)" does not).
+  Joined rows keep their own page.
 
 Everything is in display coordinates: PyMuPDF finds tables on the page as shown, and words come from
 text_layer.page_words, so a landscape table on a rotated page reads in its own rows and highlights correctly.
-parse_tables caches one JSON per page range (tables/<sha[:2]>/<sha>/<first>-<last>.json) and audits once.
+parse_tables caches one JSON per page range and code version (tables/<sha[:2]>/<sha>/<version>/<first>-<last>.json)
+and audits once.
 Pages are read one at a time. About 0.35 s a page, so callers pass a section's page range, not the whole RHP.
 
 Inputs:   Document pages (PDF bytes from storage)
@@ -58,6 +62,8 @@ _OVERLAP = 2.0             # pt a header phrase must overlap a column to head it
 _INSIDE = 0.75             # share of a header phrase inside one column that makes it head only that column
 _MAX_HEADER_ROWS = 6
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
+_TOP_MARGIN = 0.06         # running header band, fraction of page height
+CODE_VERSION = "v2"         # in the cache key: a change to what is parsed invalidates cached tables
 _EDGE_TOL = 3.0            # pt column edges may differ between a table and its continuation
 
 Box = tuple[float, float, float, float]
@@ -123,6 +129,7 @@ class Table:
     col_edges: list[float]               # x edges, for joining continuations
     rows: list[Row]
     last_on_page: bool = True
+    text_above: str = ""                 # first table on a page: text printed above it (below the top margin)
 
     def cells(self) -> Iterator[Cell]:
         for r, row in enumerate(self.rows):
@@ -334,6 +341,8 @@ def page_tables(page: pymupdf.Page, page_index: int) -> list[Table]:
                                bbox=tuple(tb.bbox), bold=bold, caption=caption))
     for t in out[:-1]:
         t.last_on_page = False
+    top = page.rect.height * _TOP_MARGIN
+    out[0].text_above = " ".join(w[4] for w in words if w[1] >= top and w[3] <= found[0].bbox[1] + 1)
     return out
 
 
@@ -343,6 +352,8 @@ def _continues(prev: Table, t: Table) -> bool:
         return False
     if len(t.columns) != len(prev.columns):
         return False
+    if t.text_above and _norm(t.text_above) != _norm(prev.text_above) and "continued" not in t.text_above.lower():
+        return False                                    # a new title on the new page starts a new statement
     if t.header_rows:
         return [tuple(_norm(h) for h in c) for c in t.columns[1:]] == [
             tuple(_norm(h) for h in c) for c in prev.columns[1:]]
@@ -483,7 +494,7 @@ def extract_tables(data: bytes, page_indexes: Iterable[int]) -> list[Table]:
 
 
 def tables_key(checksum: str, first: int, last: int) -> str:
-    return check_key(f"tables/{checksum[:2]}/{checksum}/{first:04d}-{last:04d}.json")
+    return check_key(f"tables/{checksum[:2]}/{checksum}/{CODE_VERSION}/{first:04d}-{last:04d}.json")
 
 
 def parse_tables(session: Session, storage: Storage, document: Document, first: int, last: int) -> list[Table]:

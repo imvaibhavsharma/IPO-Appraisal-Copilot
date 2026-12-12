@@ -50,7 +50,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (PyMuPDF table finder, pdfplumber's algorithm); header paths per cell; joins multi-page tables | Vaibhav | done | ✓ |
 | 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP/DRHP pages from the table of contents and section headings (SEBI ICDR headings) | Vaibhav | done | ✓ |
 | 44 | `backend/app/pipeline/s3_classify/llm_fallback.py` | 3 Classify | LLM labels only pages the rules could not label |  | stub |  |
-| 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by header path |  | stub | ✓ |
+| 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by statement, row label and column period/basis; refusals as issues; stores cited candidates once | Vaibhav | done | ✓ |
 | 46 | `backend/app/pipeline/s4_extract/vision_reader.py` | 4 Extract | Method B: vision model reads the page image independently |  | stub |  |
 | 47 | `backend/app/pipeline/s4_extract/text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, risks, objects) as cited candidates |  | stub | ✓ |
 | 48 | `backend/app/pipeline/s4_extract/anchor.py` | 4 Extract | Parses the anchor allocation file into per-investor rows with category |  | stub |  |
@@ -96,6 +96,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |
 | 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
 | 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections and the headings that start them | Vaibhav | done | ✓ |
+| 144 | `backend/app/catalogue/row_labels.yaml` + `backend/tests/test_table_reader.py` | Catalogue | Config: which statement and printed row label carry each financial field (method A) | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
