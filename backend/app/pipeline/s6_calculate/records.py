@@ -1,0 +1,131 @@
+"""
+Stores the engine's results as Calculated Metric Records, append-only (design §4.7, §5.2).
+
+- One record per metric x reporting basis x price basis x period. A run whose result for that key is the same as
+  the latest version (value, status, formula, inputs and note) writes nothing; a different one writes the next
+  version of the same record. Earlier versions are never changed.
+- Inputs are stored as references, each with the formula argument it fills: a field's Extracted Field Record
+  (record ID, version), another metric's Calculated Metric Record as stored in this run, or an assumption such as
+  the amount tested by its key (no record).
+- calculate_case() runs the engine on the case's latest resolved fields (resolver.field_values), with the
+  parameters the policy rules give (the stop-loss factor), and stores the results. The case's amount tested and
+  price inputs come from the case's fields; a missing one leaves the metrics that need it Unsupported.
+
+Inputs:   case ID; the case's latest Extracted Field Records; catalogue/policy_rules.yaml (parameters)
+Outputs:  Calculated Metric Records; audit event metrics.calculated; the engine Results
+Tests:    tests/test_generate.py: stored once, a changed input gives a new version, references point to records
+Design:   docs/design.md §4.7, §5.2
+Status:   done (see docs/file-ownership.md)
+"""
+
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.audit_chain import append_event
+from app.models.calculated_metric import CalculatedMetric
+from app.models.enums import PriceBasis
+from app.pipeline.s5_validate.resolver import field_values, latest_fields
+from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+from app.pipeline.s6_calculate.engine import MetricResult, Results, Value, compute
+
+ACTOR = "system:s6_calculate"
+_POLICY = Path(__file__).resolve().parents[2] / "catalogue" / "policy_rules.yaml"
+
+
+@dataclass
+class StoredMetrics:
+    results: Results
+    records: list[CalculatedMetric] = field(default_factory=list)       # the latest version of every key
+    written: int = 0
+
+
+def _key(metric: str, basis: Any, price: Any, period: str | None) -> tuple[str, str, str, str]:
+    return (metric, getattr(basis, "value", str(basis)), getattr(price, "value", str(price)), period or "-")
+
+
+def _record_key(r: CalculatedMetric) -> tuple[str, str, str, str]:
+    return _key(r.metric, r.reporting_basis, r.price_basis, r.period_label)
+
+
+def _input_ref(v: Value, stored: dict[tuple, CalculatedMetric]) -> dict[str, Any]:
+    """A field's record (ID, version); another metric's record as stored in this run; an assumption by key."""
+    if v.key.startswith("metric."):
+        name = v.key.removeprefix("metric.")
+        label = v.period.label if v.period else None
+        rec = stored.get(_key(name, v.basis, v.price_basis, label)) or stored.get(
+            _key(name, v.basis, PriceBasis.NONE, label))
+        return {"kind": "metric", "key": name, "record_id": str(rec.record_id) if rec else None,
+                "version": rec.version if rec else None}
+    return {"kind": "assumption" if v.key.startswith("case.") else "field", "key": v.key,
+            "record_id": v.ref[0] if v.ref else None,
+            "version": v.ref[1] if v.ref else None}
+
+
+def _num(v: Any) -> str | None:
+    """Compared by value: the engine's 0E-28 and the stored 0 are the same result."""
+    return None if v is None else str(v.normalize() if v else 0)
+
+
+def _content(r: MetricResult, inputs: list[dict[str, Any]]) -> tuple:
+    return (_num(r.value), r.status.value, r.formula, r.excel_formula, r.note,
+            tuple(tuple(sorted(i.items())) for i in inputs))
+
+
+def _stored_content(rec: CalculatedMetric) -> tuple:
+    return (_num(rec.result), rec.exception_status.value, rec.formula,
+            rec.excel_formula, rec.note, tuple(tuple(sorted(i.items())) for i in rec.inputs or []))
+
+
+def latest_metrics(session: Session, case_id: Any) -> list[CalculatedMetric]:
+    latest = (select(CalculatedMetric.record_id, func.max(CalculatedMetric.version).label("v"))
+              .where(CalculatedMetric.case_id == case_id).group_by(CalculatedMetric.record_id).subquery())
+    return list(session.scalars(select(CalculatedMetric).join(
+        latest, (CalculatedMetric.record_id == latest.c.record_id) & (CalculatedMetric.version == latest.c.v))))
+
+
+def store_results(session: Session, case_id: Any, results: Iterable[MetricResult], *,
+                  actor: str = ACTOR) -> StoredMetrics:
+    results = list(results)
+    out = StoredMetrics(Results(results))
+    current = {_record_key(r): r for r in latest_metrics(session, case_id)}
+    stored: dict[tuple, CalculatedMetric] = {}
+    for r in results:
+        key = _key(r.metric, r.reporting_basis, r.price_basis, r.period.label if r.period else None)
+        inputs = [{"arg": a, **_input_ref(v, stored)}
+                  for a, v in zip(r.input_args or [None] * len(r.inputs), r.inputs, strict=True)]
+        prev = current.get(key)
+        if prev is not None and _stored_content(prev) == _content(r, inputs):
+            stored[key] = prev
+            continue
+        rec = CalculatedMetric(
+            record_id=prev.record_id if prev else uuid.uuid4(), version=prev.version + 1 if prev else 1,
+            case_id=case_id, metric=r.metric, result=r.value, is_nm=r.is_nm, formula=r.formula,
+            excel_formula=r.excel_formula, inputs=inputs, unit=r.unit, exception_status=r.status,
+            reporting_basis=r.reporting_basis, price_basis=r.price_basis, calc_code_version=r.calc_code_version,
+            note=r.note, created_by=actor,
+            period_type=r.period.type if r.period else None, period_start=r.period.start if r.period else None,
+            period_end=r.period.end if r.period else None, period_months=r.period.months if r.period else None,
+            period_label=r.period.label if r.period else None)
+        session.add(rec)                                  # IDs set now: later results in this run cite them
+        stored[key] = rec
+        out.written += 1
+    session.flush()
+    out.records = list({**current, **stored}.values())
+    if out.written:
+        append_event(session, actor=actor, action="metrics.calculated", record_type="case", record_id=case_id,
+                     after_value={"results": len(results), "written": out.written})
+    return out
+
+
+def calculate_case(session: Session, case_id: Any, *, extra: Iterable[Value] = ()) -> StoredMetrics:
+    """The engine on the case's latest fields (plus `extra` inputs such as the amount tested), stored."""
+    values = [*field_values(latest_fields(session, case_id)), *extra]
+    params = params_from_policy(yaml.safe_load(_POLICY.read_text(encoding="utf-8")))
+    return store_results(session, case_id, compute(values, params=params))

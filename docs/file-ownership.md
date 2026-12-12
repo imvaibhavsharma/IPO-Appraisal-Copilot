@@ -41,7 +41,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
-| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | in progress (stages 2–5 inline) | ✓ |
+| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | in progress (stages 2–8 inline: run_extraction, run_generate; queue and downstream re-runs to come) | ✓ |
 | 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates | Vaibhav | done | ✓ |
 | 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
 | 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
@@ -71,14 +71,14 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale | Vaibhav | done | ✓ |
 | 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit | Vaibhav | done | ✓ |
 | 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations | Vaibhav | done | ✓ |
-| 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built |  | stub | ✓ |
-| 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets |  | stub | ✓ |
+| 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built; same records give the same version; Draft reasons | Vaibhav | done | ✓ |
+| 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets | Vaibhav | done | ✓ |
 | 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every cell with Python |  | stub |  |
-| 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Fills the IC Note docxtpl template; tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice |  | stub | ✓ |
+| 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note (built-in layout until the bank's docxtpl template arrives); tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
 | 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims |  | stub |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |
 | 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
-| 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark |  | stub |  |
+| 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
 | 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) |  | stub | ✓ |
 | 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API |  | stub |  |
 | 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version |  | stub |  |
@@ -97,6 +97,9 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
 | 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections and the headings that start them | Vaibhav | done | ✓ |
 | 144 | `backend/app/catalogue/row_labels.yaml` + `backend/tests/test_table_reader.py` | Catalogue | Config: which statement and printed row label carry each financial field (method A) | Vaibhav | done | ✓ |
+| 145 | `backend/app/pipeline/s6_calculate/records.py` | 6 Calculate | Stores engine results as Calculated Metric Records (append-only, unchanged results not rewritten, inputs cited by record and argument); calculate_case | Vaibhav | done | ✓ |
+| 146 | `backend/app/pipeline/s7_policy/records.py` | 7 Policy | Stores rule results as Compliance Test Records (append-only, reviewer notes and deviations carried); evaluate_case | Vaibhav | done | ✓ |
+| 147 | `backend/tests/test_generate.py` + `backend/migrations/versions/0003_metric_note.py` | Tests | Generate stage: both files from one frozen version, live formulas on input cells, DRAFT while critical open, recommendation empty, rerun gives the same version | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 | Vaibhav | done |  |

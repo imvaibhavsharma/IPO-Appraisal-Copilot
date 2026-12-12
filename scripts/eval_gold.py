@@ -6,7 +6,8 @@ Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and c
   entry), out of all gold values; "of resolved" shows the same out of the resolved ones.
 - Citation coverage: correct values cited to the gold document and page with a box overlapping the gold box.
 - `--raw DIR` runs stages 2–5 (orchestrator.run_extraction) on the case's documents in DIR in a throwaway SQLite
-  database and storage; `--case-id ID` scores a case already in DATABASE_URL.
+  database and storage; `--case-id ID` scores a case already in DATABASE_URL. With `--raw`, `--outputs DIR` also
+  runs stages 6–8 (orchestrator.run_generate) and writes the IPO Working and the IC Note (.docx, .pdf) into DIR.
 
 Inputs:   case ID or a raw documents folder, gold YAML
 Outputs:  scoreboard table (markdown) and one summary line
@@ -138,8 +139,8 @@ def markdown(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
-def run_raw(raw: Path, gold: dict) -> list[Row]:
-    """Stages 2–5 on the documents in `raw`, in a throwaway database, then score."""
+def run_raw(raw: Path, gold: dict, outputs: Path | None = None) -> list[Row]:
+    """Stages 2–5 on the documents in `raw`, in a throwaway database, then score; with `outputs`, stages 6–8 too."""
     import app.models  # noqa: F401
     from sqlalchemy.orm import Session
 
@@ -171,6 +172,17 @@ def run_raw(raw: Path, gold: dict) -> list[Row]:
                            uploaded_by="system:eval_gold", case_id=case.id)
             run_extraction(s, store, case.id)
             s.commit()
+            if outputs is not None:
+                from app.pipeline.orchestrator import run_generate
+
+                g = run_generate(s, store, case.id)
+                s.commit()
+                outputs.mkdir(parents=True, exist_ok=True)
+                for key in g.outputs.values():
+                    (outputs / key.rsplit("/", 1)[-1].split("-", 1)[-1]).write_bytes(store.get(key))
+                print(f"generate: version {g.version_number}, {'DRAFT' if g.draft else 'for review'} "
+                      f"({len(g.draft_reasons)} open), {g.conclusion}; files {sorted(g.outputs)} in {outputs}"
+                      + (f"; {'; '.join(g.notes)}" if g.notes else ""))
             docs = {d.id: d.doc_type.value for d in s.query(Document)}
             rows = score(latest_fields(s, case.id), docs, gold)
         engine.dispose()
@@ -184,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--raw", type=Path, default=REPO / "data" / "raw" / "tonbo")
     src.add_argument("--case-id")
     ap.add_argument("--table", action="store_true", help="print the per-value table")
+    ap.add_argument("--outputs", type=Path, help="with --raw: also generate the IPO Working and IC Note here")
     args = ap.parse_args(argv)
     gold = yaml.safe_load(args.gold.read_text(encoding="utf-8"))
     if args.case_id:
@@ -197,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
             docs = {d.id: d.doc_type.value for d in s.query(Document)}
             rows = score(latest_fields(s, uuid.UUID(args.case_id)), docs, gold)
     else:
-        rows = run_raw(args.raw, gold)
+        rows = run_raw(args.raw, gold, args.outputs)
     if args.table:
         print(markdown(rows))
     print(summary(rows))

@@ -1,21 +1,30 @@
 """
 Runs stages in order and re-runs only downstream stages after a correction.
 
-Done so far: stages 2–5 for a case's documents, inline (run_extraction): parse (text layer), classify (rules),
-extract (text fields on every page of every document; method A tables on the offer document's restated
-financial information pages, with the basis statements read from the whole document), resolve, availability.
-Each stage is idempotent (stored once per document, dedupe keys), so re-running is safe. Stages 6–8, the queue,
-and re-running only downstream stages after a correction come with the generate stage.
+Done so far, inline:
+- run_extraction, stages 2–5: parse (text layer), classify (rules), extract (text fields on every page of every
+  document; the anchor letter's rows and totals; method A tables on the offer document's restated and other
+  financial information pages, with the basis statements read from the whole document), resolve, availability.
+- run_generate, stages 6–8: calculate and store metrics, evaluate and store the policy tests, freeze a Case
+  Version, then build the IPO Working (.xlsx) and the IC Note (.docx, and .pdf when LibreOffice is installed) from
+  that version only, stamped, DRAFT while open exceptions keep it in Draft; stored under outputs/<case>/v<n>/
+  with the content hash in the name (storage is write-once).
+Each stage is idempotent (stored once, dedupe keys, unchanged records not rewritten, the same records freeze to
+the same version), so re-running is safe. The queue and re-running only downstream stages after a correction
+are still to come.
 
 Inputs:   case ID, trigger (new doc / correction / rule change)
 Outputs:  jobs enqueued, state updates
-Tests:    tests/test_orchestrator.py (to come with the generate stage): correction re-runs validate→generate only;
+Tests:    tests/test_generate.py (run_generate on a small case: both files, stamp, DRAFT, recommendation empty);
           scripts/eval_gold.py runs run_extraction on the Tonbo documents
 Design:   docs/design.md §3
 Status:   in progress (see docs/file-ownership.md)
 """
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pymupdf
@@ -93,6 +102,83 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
     out.conflicts = resolved.conflicts
     out.exceptions = len(resolved.exceptions) + len(marked.exceptions)
     return out
+
+
+@dataclass
+class GenerateSummary:
+    version_number: int
+    manifest_hash: str
+    draft: bool
+    draft_reasons: tuple[str, ...]
+    metrics_written: int
+    tests: dict[str, str]                       # rule ID -> status
+    conclusion: str
+    outputs: dict[str, str]                     # kind (xlsx, docx, pdf) -> storage key
+    notes: list[str] = field(default_factory=list)
+
+
+def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tested: Decimal | None = None,
+                 generated_at: datetime | None = None) -> GenerateSummary:
+    """Stages 6–8 inline. The caller commits. amount_tested is the analyst's assumption for headroom tests."""
+    import yaml
+
+    from app.core.audit_chain import append_event
+    from app.core.hashing import sha256_bytes
+    from app.models.case import Case
+    from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+    from app.pipeline.s6_calculate.engine import Value
+    from app.pipeline.s6_calculate.records import calculate_case
+    from app.pipeline.s7_policy.conclusion import conclude
+    from app.pipeline.s7_policy.loader import load_rules
+    from app.pipeline.s7_policy.records import evaluate_case
+    from app.pipeline.s8_generate import excel_working, ic_note
+    from app.pipeline.s8_generate.freeze import draft_reasons, freeze, load_frozen
+    from app.pipeline.s8_generate.stamping import make_stamp
+
+    case = session.get(Case, case_id)
+    extra = [Value("case.amount_tested", amount_tested)] if amount_tested is not None else []
+    calc = calculate_case(session, case_id, extra=extra)
+    rules = load_rules()
+    evaluate_case(session, case_id, calc.results, rules=rules)
+    cv = freeze(session, case_id)
+    frozen = load_frozen(session, cv)
+    docs = list(session.scalars(select(Document).join(CaseDocument, CaseDocument.document_id == Document.id)
+                                .where(CaseDocument.case_id == case_id)))
+    legal = next((f.value for f in frozen.fields if f.field_name == "issuer.legal_name"
+                  and isinstance(f.value, str)), None)
+    stamp = make_stamp(case=case, version=cv, draft=draft_reasons(frozen), documents=docs,
+                       template_version=case.template_version or ic_note.TEMPLATE_VERSION,
+                       generated_at=generated_at or datetime.now(UTC), issuer=legal)
+    conclusion = conclude(frozen.tests, policy_confirmed=rules.confirmed).text
+    params = params_from_policy(yaml.safe_load((Path(__file__).resolve().parents[1] / "catalogue" /
+                                                "policy_rules.yaml").read_text(encoding="utf-8")))
+    assumptions = {f"param.{k}": v for k, v in params.items()}
+    if amount_tested is not None:
+        assumptions["case.amount_tested"] = amount_tested
+    files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions)}
+    files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion)
+    ic_note.store_sections(session, frozen, used, docs)
+    notes: list[str] = []
+    try:
+        pdf = ic_note.to_pdf(files["docx"])
+        if pdf is None:
+            notes.append("LibreOffice not installed: no PDF")
+        else:
+            files["pdf"] = pdf
+    except Exception as e:                          # LibreOffice failing never loses the Word file
+        notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
+    names = {"xlsx": "ipo_working.xlsx", "docx": "ic_note.docx", "pdf": "ic_note.pdf"}
+    keys = {}
+    for kind, data in files.items():                # write-once storage: one key per content
+        keys[kind] = f"outputs/{case_id}/v{cv.version_number}/{sha256_bytes(data)[:16]}-{names[kind]}"
+        storage.put(keys[kind], data)
+    append_event(session, actor="system:s8_generate", action="outputs.generated", record_type="case_version",
+                 record_id=cv.id, after_value={"version_number": cv.version_number, "manifest_hash": cv.manifest_hash,
+                                               "draft": stamp.draft, "files": {k: sha256_bytes(v)
+                                                                               for k, v in files.items()},
+                                               "notes": notes})
+    return GenerateSummary(cv.version_number, cv.manifest_hash, stamp.draft, stamp.draft_reasons, calc.written,
+                           {t.rule_id: t.status.value for t in frozen.tests}, conclusion, keys, notes)
 
 
 def run_case(case_id: str, start_stage: int = 1) -> None:

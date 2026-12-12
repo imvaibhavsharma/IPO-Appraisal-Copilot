@@ -80,6 +80,7 @@ class MetricResult:
     inputs: tuple[Value, ...]
     note: str | None = None
     calc_code_version: str = ""
+    input_args: tuple[str, ...] = ()        # the argument each input fills, same order (the Excel twin's cells)
 
     @property
     def is_nm(self) -> bool:
@@ -161,7 +162,7 @@ def evaluate(spec: MetricSpec, args: Mapping[str, Value | None], *, basis: Repor
 
     def done(value: Decimal | None, status: MS = MS.NONE, note: str | None = None) -> MetricResult:
         return MetricResult(spec.key, value, status, spec.unit, spec.formula, spec.excel, result_basis, price_basis,
-                            period, tuple(present.values()), note, calc_code_version)
+                            period, tuple(present.values()), note, calc_code_version, tuple(present))
 
     kwargs: dict[str, Any] = {}
     for arg, key in spec.inputs.items():

@@ -38,3 +38,4 @@ class CalculatedMetric(VersionedRecordMixin, PeriodMixin, Base):
     reporting_basis: Mapped[ReportingBasis] = enum_column(ReportingBasis)
     price_basis: Mapped[PriceBasis] = enum_column(PriceBasis, default=PriceBasis.NONE)
     calc_code_version: Mapped[str] = mapped_column(String(40))
+    note: Mapped[str | None]                                            # e.g. why a growth is Non-comparable

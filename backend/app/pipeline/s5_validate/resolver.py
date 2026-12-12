@@ -483,14 +483,40 @@ def latest_fields(session: Session, case_id: Any) -> list[ExtractedField]:
         latest, (ExtractedField.record_id == latest.c.record_id) & (ExtractedField.version == latest.c.v))))
 
 
+_DATE_KEYS = ("rating_date", "as_on", "date")
+
+
+def _engine_value(value: Any) -> Any:
+    """Stored JSON back into engine types: a rating entry's ISO dates become dates, its rating_date the `date` the
+    policy evaluator ages the rating from."""
+    if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+        return value
+    out = []
+    for e in value:
+        e = dict(e)
+        for k in _DATE_KEYS:
+            if isinstance(e.get(k), str):
+                e[k] = date.fromisoformat(e[k])
+        if "rating_date" in e:
+            e.setdefault("date", e["rating_date"])
+        out.append(e)
+    return out
+
+
 def field_values(records: Iterable[ExtractedField]) -> list:
     """Engine inputs: a Conflict is passed on as conflict=True (dependents become Conflict in input, never a
-    value picked), Not applicable as not_applicable, missing or pending as no value."""
+    value picked), Not applicable as not_applicable, missing or pending as no value. A period Not applicable on a
+    basis (not presented on it: Tonbo FY24 consolidated) is left out, so the engine sees the period only on the
+    basis that presents it and reports growth across bases as Non-comparable period, never as a zero input."""
     from app.pipeline.s6_calculate.engine import Value
 
     out = []
     for rec in records:
-        out.append(Value(rec.field_name, None if rec.validation_status == ValidationStatus.CONFLICT else rec.value,
+        if rec.availability == Availability.NOT_APPLICABLE and rec.period_label and \
+                rec.reporting_basis != ReportingBasis.NOT_APPLICABLE:
+            continue
+        out.append(Value(rec.field_name, None if rec.validation_status == ValidationStatus.CONFLICT else
+                         _engine_value(rec.value),
                          basis=rec.reporting_basis, period=_period(rec),
                          not_applicable=rec.availability == Availability.NOT_APPLICABLE,
                          conflict=rec.validation_status == ValidationStatus.CONFLICT,
