@@ -48,5 +48,5 @@ Vaibhav Sharma (lead) · Kushagra Mall · Rashmi Agarwal
 
 ## Data notice
 
-Public documents only are committed. Bank-provided files are never committed. Outputs built from
+Only public documents are committed. Bank-provided files are never committed. Outputs built from
 `data/simulated/` are labelled **Simulated data**.
