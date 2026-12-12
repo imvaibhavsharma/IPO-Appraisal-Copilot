@@ -278,8 +278,22 @@ export interface CalculatedMetric {
   price_basis: PriceBasis;
   calc_code_version: string;
   note: string | null;
+  /** The issuer's own printed figure beside a Non-comparable metric; never a calculation input. */
+  issuer_reported?: IssuerReported | null;
   simulated: boolean;
   created_at: IsoDateTime;
+}
+
+export interface IssuerReported {
+  label: "Issuer-reported";
+  caveat: string;          // "as presented by the issuer; bases differ"
+  field_key: string;
+  value: DecimalString;
+  display_value: string;
+  printed: string | null;
+  record_id: Uuid;
+  version: number;
+  source: Citation;
 }
 
 export interface MetricsResponse {
@@ -304,7 +318,8 @@ export interface ComplianceTest {
   policy_version: string;
   rules_version: string;
   threshold: { operator: string; value?: DecimalString; unit?: string; display_value?: string; [k: string]: unknown };
-  /** Keys: "Lower band" / "Upper band", "value", fiscal-year labels (R3), or "ratings" (R1: string[]). */
+  /** Keys: "Lower band" / "Upper band", "value", fiscal-year labels (R3; "FY24 (Standalone)" = other basis, shown
+   *  for the reviewer, not counted), or "ratings" and "not_tested" (R1: string[]). */
   actual_value: Record<string, ActualEntry | string[]>;
   status: RuleStatus;
   status_reason: string;

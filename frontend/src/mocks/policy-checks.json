@@ -34,12 +34,24 @@
         ]
       },
       "actual_value": {
-        "ratings": []
+        "ratings": [
+          "Crisil Ratings Limited BBB+/Stable, long-term bank facilities"
+        ],
+        "not_tested": [
+          "Crisil Ratings Limited A2, short-term bank facilities"
+        ]
       },
-      "status": "Manual review",
-      "status_reason": "no credit rating; on missing input the rule gives Manual review",
+      "status": "Pass",
+      "status_reason": "BBB+ Stable, at or above BBB-: Crisil Ratings Limited BBB+/Stable, long-term bank facilities; rating date not printed; stated as current as on 10 Oct 2026 (RHP date); not tested (short term): Crisil Ratings Limited A2, short-term bank facilities",
       "reviewer_note": null,
-      "inputs_used": [],
+      "inputs_used": [
+        {
+          "kind": "field",
+          "key": "issuer.credit_rating",
+          "record_id": "f1cd6e3e-8f25-5822-a851-2cc7a72eb558",
+          "version": 1
+        }
+      ],
       "reporting_basis": "Not applicable",
       "price_band_handling": "none",
       "deviation_reference": null,
@@ -122,10 +134,15 @@
           "value": "508800000",
           "display_value": "₹50.88 crore",
           "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653"
+        },
+        "FY24 (Standalone)": {
+          "value": "685430000",
+          "display_value": "₹68.54 crore",
+          "record_id": "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3"
         }
       },
       "status": "Manual review",
-      "status_reason": "needs financial.pat for 3 full years, found 2 on the Consolidated basis; FY24 reported only on the Standalone basis (above 0 there): a reviewer decides whether the track record may combine bases; on missing input the rule gives Manual review",
+      "status_reason": "needs financial.pat for 3 full years, found 2 on the Consolidated basis; FY24 reported only on the Standalone basis (above 0 there: FY24 standalone ₹685.43 million, RHP printed page 89 (PDF page index 93), Restated financial information): a reviewer decides whether the track record may combine bases; on missing input the rule gives Manual review",
       "reviewer_note": null,
       "inputs_used": [
         {
@@ -139,6 +156,14 @@
           "key": "financial.pat",
           "record_id": "d987d72d-e418-5bd6-9f46-8f9663c03653",
           "version": 1
+        },
+        {
+          "kind": "field",
+          "key": "financial.pat",
+          "record_id": "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3",
+          "version": 1,
+          "basis": "Standalone",
+          "counted": false
         }
       ],
       "reporting_basis": "Consolidated",
@@ -422,7 +447,6 @@
     "failing_clauses": [],
     "deviations": [],
     "manual_review": [
-      "R1",
       "R3",
       "R4"
     ],
@@ -434,7 +458,7 @@
       "LIMIT: Capital market exposure limit"
     ],
     "reasons": [
-      "rules at Manual review: R1, R3, R4",
+      "rules at Manual review: R3, R4",
       "policy version unconfirmed"
     ]
   }

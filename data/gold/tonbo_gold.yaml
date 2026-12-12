@@ -18,6 +18,26 @@ fields:
     expected: "U26700KA2003PLC033043"
     status: confirmed
     source: {doc: rhp, pdf_page_index: 0, page_label: null, section: Cover page, bbox: [325.3, 150.6, 440.4, 161.7]}
+  issuer.credit_rating:
+    # Risk factor 49: "As on the date of this RHP, our banking facilities have been assigned a long term rating of
+    # BBB+/Stable and a short term rating of A2 by Crisil Ratings Limited." No rating action date is printed, so the
+    # rating is dated by the RHP date it is stated as current on. This is a credit rating of the company's bank
+    # facilities. "Grade of issue: NA" in third-party IPO notes is IPO grading (optional, none obtained), not a credit
+    # rating, and does not mean the issuer is unrated.
+    # R1 tests the long-term rating (Pass: BBB+ Stable, 4 days old at the as-of); the short-term A2 is listed only.
+    expected:
+      - {text: "BBB+/Stable", agency: Crisil Ratings Limited, grade: BBB+, outlook: Stable, term: long,
+         instrument: long-term bank facilities, rating_date: null, as_on: "2026-10-10", as_on_source: RHP date}
+      - {text: "A2", agency: Crisil Ratings Limited, grade: A2, outlook: null, term: short,
+         instrument: short-term bank facilities, rating_date: null, as_on: "2026-10-10", as_on_source: RHP date}
+    status: confirmed
+    quote: "As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable
+      and a short term rating of A2 by Crisil Ratings Limited."
+    source: {doc: rhp, pdf_page_index: 74, page_label: "70", section: Risk factors, bbox: [72.0, 437.6, 525.2, 460.1]}
+    parts:
+      grade_outlook: [444.7, 437.6, 497.9, 448.6]
+      short_term: [151.2, 449.1, 163.4, 460.1]
+      agency: [178.1, 449.1, 266.9, 460.1]
   issue.type:
     expected: ofs
     status: confirmed
@@ -140,6 +160,18 @@ financials:
       FY25: {expected: "12.70", printed: "12.70", bbox: [449.7, 579.2, 470.1, 589.2]}
       FY26: {expected: "8.88", printed: "8.88", bbox: [406.0, 579.2, 421.8, 589.2]}
       3M Jun-2026: {expected: "-3.20", printed: "(3.20)", bbox: [351.8, 579.2, 373.6, 589.2]}
+
+# Issuer-reported figures: the issuer's own printed numbers, shown beside a calculated metric that is Non-comparable
+# period, labelled "Issuer-reported" ("as presented by the issuer; bases differ"). Never a calculation input.
+issuer_reported:
+  financial.revenue_growth_issuer_reported:
+    # Risk factor 1's year-on-year table: FY25 growth 9.55% compares standalone FY24 (4,281.89) with consolidated
+    # FY25 (4,690.80), so our FY25 growth is Non-comparable period and this figure is shown beside it.
+    shows_beside: revenue_growth_yoy
+    status: confirmed
+    values:
+      FY25: {expected: "0.0955", printed: "9.55", bbox: [400.3, 667.2, 416.0, 677.2]}
+    source: {doc: rhp, pdf_page_index: 26, page_label: "22", section: Risk factors}
 
 derived_checks:
   issue_size_upper_band:      {expected: "8521832200", note: "12,174,046 x 700 = INR 852.18 crore"}

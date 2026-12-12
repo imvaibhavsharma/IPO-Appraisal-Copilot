@@ -1199,7 +1199,7 @@
           "tag": "Calculated",
           "segments": [
             {
-              "text": "The policy checks give: R1 Manual review; R2 Pass; R3 Manual review; R4 Manual review; R5 Pass; R6 Pass; R7 Conditional. Overall: Manual review required. Limits and headroom use Simulated data.",
+              "text": "The policy checks give: R1 Pass; R2 Pass; R3 Manual review; R4 Manual review; R5 Pass; R6 Pass; R7 Conditional. Overall: Manual review required. Limits and headroom use Simulated data.",
               "fact_id": null
             }
           ]

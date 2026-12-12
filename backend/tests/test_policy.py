@@ -58,7 +58,8 @@ def case_values(amount_tested="150000000", rating="CRISIL BBB-/Stable", rating_d
         "case.amount_tested": Value("case.amount_tested", D(amount_tested)),
         "bank.industry_utilisation": Value("bank.industry_utilisation", D("180000000")),
         "bank.industry_pending_commitments": Value("bank.industry_pending_commitments", D("100000000")),
-        "issuer.credit_rating": Value("issuer.credit_rating", [{"text": rating, "date": rating_date}]),
+        "issuer.credit_rating": Value("issuer.credit_rating", [{"text": rating, "date": rating_date, "term": "long",
+                                                                      "instrument": "issuer"}]),
     }
     values.update(over)
     values = [v for v in values.values() if v is not None]
@@ -149,14 +150,53 @@ def test_r1_rating(rating, status):
     assert run(case_values(rating=rating))["R1"].status == status
 
 
+LONG = {"term": "long", "instrument": "issuer"}
+
+
 def test_r1_lowest_rating_applies_and_age_and_absence():
-    two = Value("issuer.credit_rating", [{"text": "CRISIL A/Stable", "date": date(2026, 8, 1)},
-                                         {"text": "ICRA BBB-/Negative", "date": date(2026, 9, 1)}])
+    two = Value("issuer.credit_rating", [{"text": "CRISIL A/Stable", "date": date(2026, 8, 1), **LONG},
+                                         {"text": "ICRA BBB-/Negative", "date": date(2026, 9, 1), **LONG}])
     assert run(case_values(**{"issuer.credit_rating": two}))["R1"].status == COND
     assert run(case_values(rating_date=date(2025, 6, 1)))["R1"].status == MANUAL
     assert run(case_values(rating_date=None))["R1"].status == MANUAL
     assert run(case_values(**{"issuer.credit_rating": None}))["R1"].status == MANUAL
 
+
+
+def tonbo_rating(**over):
+    """The RHP's risk factor 49 (PDF page index 74): Crisil long term BBB+/Stable and short term A2 on bank
+    facilities, 'as on the date of this RHP' (10 Oct 2026); no rating action date is printed."""
+    long_term = {"text": "BBB+/Stable", "agency": "Crisil Ratings Limited", "instrument": "long-term bank facilities",
+                 "term": "long", "date": None, "as_on": date(2026, 10, 10), "as_on_source": "RHP date"}
+    short_term = {"text": "A2", "agency": "Crisil Ratings Limited", "instrument": "short-term bank facilities",
+                  "term": "short", "date": None, "as_on": date(2026, 10, 10)}
+    long_term.update(over)
+    return Value("issuer.credit_rating", [long_term, short_term])
+
+
+def test_r1_tonbo_rating_passes_with_agency_instrument_outlook_and_date_basis_in_the_note():
+    r = run(case_values(**{"issuer.credit_rating": tonbo_rating()}))["R1"]
+    assert r.status == PASS
+    for part in ("BBB+ Stable", "Crisil Ratings Limited", "long-term bank facilities",
+                 "rating date not printed; stated as current as on 10 Oct 2026 (RHP date)", "A2"):
+        assert part in r.status_reason, part
+    assert r.actual_value["ratings"] == ["Crisil Ratings Limited BBB+/Stable, long-term bank facilities"]
+    assert r.actual_value["not_tested"] == ["Crisil Ratings Limited A2, short-term bank facilities"]
+
+
+def test_r1_manual_review_when_stale_short_term_only_or_term_or_instrument_unstated():
+    stale_as_on = tonbo_rating(as_on=date(2025, 10, 13))            # one year and a day before 14 Oct 2026
+    assert run(case_values(**{"issuer.credit_rating": stale_as_on}))["R1"].status == MANUAL
+    stale_date = tonbo_rating(date=date(2025, 6, 1))                # the rating date wins over the as-on date
+    r = run(case_values(**{"issuer.credit_rating": stale_date}))["R1"]
+    assert r.status == MANUAL and "rating dated 01 Jun 2025" in r.status_reason
+    assert run(case_values(**{"issuer.credit_rating": tonbo_rating(as_on=date(2026, 10, 15))}))["R1"].status == MANUAL
+    short_only = Value("issuer.credit_rating", tonbo_rating().value[1:])
+    r = run(case_values(**{"issuer.credit_rating": short_only}))["R1"]
+    assert r.status == MANUAL and r.status_reason.startswith("no long-term rating")
+    assert run(case_values(**{"issuer.credit_rating": tonbo_rating(term=None)}))["R1"].status == MANUAL
+    assert run(case_values(**{"issuer.credit_rating": tonbo_rating(instrument=None)}))["R1"].status == MANUAL
+    assert run(case_values(**{"issuer.credit_rating": tonbo_rating(date=None, as_on=None)}))["R1"].status == MANUAL
 
 def test_r2_tonbo_market_cap_passes_at_both_bands():
     r2 = run(case_values())["R2"]
@@ -184,11 +224,18 @@ def test_r3_profit_in_each_of_three_full_years():
 def test_r3_year_only_on_the_other_basis_is_named_for_the_reviewer_never_combined():
     """Tonbo: FY24 restated on a standalone basis only; FY25 and FY26 consolidated."""
     values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
-    values.append(pat(FY24, "685.43", "Standalone"))
-    r3 = run(values)["R3"]
-    assert r3.status == MANUAL and r3.actual_value == {"FY25": "700", "FY26": "520"}
+    standalone = Value("financial.pat", D("685430000"), basis=ReportingBasis.STANDALONE, period=FY24,
+                       ref=("pat-fy24-sa", 1), printed="₹685.43 million",
+                       cite="RHP printed page 89 (PDF page index 93), Restated financial information")
+    r3 = run(values + [standalone])["R3"]
+    assert r3.status == MANUAL
+    # the counted years, then the other-basis year labelled with its basis: shown, never counted
+    assert r3.actual_value == {"FY25": "700", "FY26": "520", "FY24 (Standalone)": "685430000"}
     assert "found 2 on the Consolidated basis" in r3.status_reason
-    assert "FY24 reported only on the Standalone basis (above 0 there)" in r3.status_reason
+    assert ("FY24 reported only on the Standalone basis (above 0 there: FY24 standalone ₹685.43 million, RHP "
+            "printed page 89 (PDF page index 93), Restated financial information)") in r3.status_reason
+    assert {"kind": "field", "key": "financial.pat", "record_id": "pat-fy24-sa", "version": 1,
+            "basis": "Standalone", "counted": False} in r3.inputs_used
 
 
 def test_r3_stub_loss_is_a_note_and_standalone_difference_is_shown():

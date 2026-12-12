@@ -8,6 +8,10 @@ Evaluates R1â€“R7 with a fixed operator set and band handling; uncertain input â
 - A missing input gives the rule's on_missing status (Manual review or Conditional, never Pass or Fail). An
   uncertain input (open conflict, low confidence, NM metric, unreadable rating) gives Manual review.
 - monitoring_condition is always Conditional, never Pass.
+- R1 tests long-term ratings only (term: long), the lowest applying; short-term ratings are listed, not
+  tested. A rating whose term or rated instrument is not stated gives Manual review. Its age runs from the
+  rating date, else from the date the source states it as current (as_on); over the configured age, or
+  after the as-of, gives Manual review. The reason names agency, grade, outlook, instrument and date basis.
 - Rules run on the consolidated basis; where standalone data exists and gives another status, the difference is
   written into the reason for the reviewer.
 
@@ -76,6 +80,20 @@ def _uncertain(what: str) -> _Outcome:
 def _field_ref(v: Value) -> dict[str, Any]:
     return {"kind": "field", "key": v.key, "record_id": v.ref[0] if v.ref else None,
             "version": v.ref[1] if v.ref else None}
+
+
+def _rating_label(e: dict[str, Any], text: str) -> str:
+    """'Crisil Ratings Limited BBB+/Stable, long-term bank facilities': agency, rating as printed, instrument."""
+    head = " ".join(x for x in (e.get("agency"), text) if x)
+    return f"{head}, {e['instrument']}" if e.get("instrument") else head
+
+
+def _dated(e: dict[str, Any]) -> str:
+    """Which date the age is measured from: the rating action date, else the date the source states it as current."""
+    if e.get("date"):
+        return f"rating dated {e['date']:%d %b %Y}"
+    return f"rating date not printed; stated as current as on {e['as_on']:%d %b %Y}" + (
+        f" ({e['as_on_source']})" if e.get("as_on_source") else "")
 
 
 class _Evaluator:
@@ -167,9 +185,15 @@ class _Evaluator:
             if earlier and basis != NA:
                 other = earlier[0].basis.value
                 above = all(v.value > rule.value for v in earlier)
+                quoted = "; ".join(f"{v.period.label} {other.lower()} {v.printed or v.value}"
+                                   + (f", {v.cite}" if v.cite else "") for v in earlier)
                 reason += (f" on the {basis.value} basis; {', '.join(v.period.label for v in earlier)} reported only "
-                           f"on the {other} basis ({'above' if above else 'not above'} {rule.value} there): a "
-                           f"reviewer decides whether the track record may combine bases")
+                           f"on the {other} basis ({'above' if above else 'not above'} {rule.value} there: {quoted}): "
+                           f"a reviewer decides whether the track record may combine bases")
+                # Shown beside the counted years, labelled with its basis, so the reviewer opens it in one click;
+                # it is not counted towards the rule.
+                actual.update({f"{v.period.label} ({other})": str(v.value) for v in earlier})
+                used += [{**_field_ref(v), "basis": other, "counted": False} for v in earlier]
             out = _missing(rule, reason)
             return _Outcome(out.status, out.reason, actual, used)
         if not all(comparable_for_growth(a.period, b.period) for a, b in zip(last, last[1:], strict=False)):
@@ -198,41 +222,65 @@ class _Evaluator:
         if not entries:
             return _missing(rule, "no credit rating")
         used = [_field_ref(v) for v in values]
-        ratings = []
+        ratings: list[tuple[rating_scale.Rating, dict[str, Any]]] = []
+        short: list[str] = []
         for entry in entries:
-            text, dated = (entry.get("text", ""), entry.get("date")) if isinstance(entry, dict) else (str(entry), None)
+            e = entry if isinstance(entry, dict) else {"text": str(entry)}
+            text = e.get("text", "")
+            if e.get("term") == "short":
+                short.append(_rating_label(e, text))
+                continue
+            if e.get("term") != "long":
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"{_rating_label(e, text)}: not stated as a long-term "
+                                "rating; R1 tests long-term ratings only", {"ratings": [text]}, used)
             try:
-                ratings.append((rating_scale.parse_rating(text), dated))
+                ratings.append((rating_scale.parse_rating(text), e))
             except NormalisationError:
                 return _Outcome(RuleStatus.MANUAL_REVIEW, f"unrecognised rating {text!r}", {"ratings": [text]}, used)
-        actual = {"ratings": [r.raw for r, _ in ratings]}
-        for r, dated in ratings:
+        actual: dict[str, Any] = {"ratings": [_rating_label(e, r.raw) for r, e in ratings]}
+        if short:
+            actual["not_tested"] = short
+        tail = f"; not tested (short term): {', '.join(short)}" if short else ""
+        if not ratings:
+            return _Outcome(RuleStatus.MANUAL_REVIEW, f"no long-term rating{tail}", actual, used)
+        for r, e in ratings:
+            label = _rating_label(e, r.raw)
             if r.status != rating_scale.ACTIVE:
-                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating {r.status}: {r.raw}", actual, used)
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating {r.status}: {label}", actual, used)
             if r.enhanced:
-                return _Outcome(RuleStatus.MANUAL_REVIEW, f"credit-enhanced rating is not the issuer's own: {r.raw}",
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"credit-enhanced rating is not the issuer's own: {label}",
                                 actual, used)
+            if not e.get("instrument"):
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rated instrument not stated: {label}", actual, used)
+            dated = e.get("date") or e.get("as_on")
             if dated is None:
-                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating date unknown: {r.raw}", actual, used)
-            if dated > self.as_of or self.as_of - dated > self.rating_max_age:
-                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating dated {dated} is outside the configured age",
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"rating date unknown: {label}", actual, used)
+            if dated > self.as_of:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"{label}: dated {dated}, after the appraisal as-of "
+                                f"{self.as_of}", actual, used)
+            if self.as_of - dated > self.rating_max_age:
+                return _Outcome(RuleStatus.MANUAL_REVIEW, f"{label}: {_dated(e)} is more than "
+                                f"{self.rating_max_age.days} days before the appraisal as-of {self.as_of}",
                                 actual, used)
 
-        def severity(r: rating_scale.Rating) -> tuple[int, int]:
+        def severity(item: tuple[rating_scale.Rating, dict[str, Any]]) -> tuple[int, int]:
+            r = item[0]
             return r.rank, 1 if (r.watch or r.outlook == "Negative") else 0
 
-        lowest = max((r for r, _ in ratings), key=severity)
+        lowest, e = max(ratings, key=severity)
         actual["applied"] = lowest.raw
+        shown = f"{_rating_label(e, lowest.raw)}; {_dated(e)}{tail}"
         floor = rule.threshold["rating"]
         if not rating_scale.at_least(lowest.grade, floor):
-            return _Outcome(RuleStatus.FAIL, f"lowest rating {lowest.grade} is below {floor}", actual, used)
+            return _Outcome(RuleStatus.FAIL, f"lowest rating {lowest.grade} is below {floor}: {shown}", actual, used)
         if lowest.watch or lowest.outlook == "Negative":
-            return _Outcome(RuleStatus.CONDITIONAL, f"{lowest.grade} with negative outlook or rating watch", actual,
-                            used)
+            return _Outcome(RuleStatus.CONDITIONAL, f"{lowest.grade} with negative outlook or rating watch: {shown}",
+                            actual, used)
         if lowest.outlook in rule.threshold["outlook_in"]:
-            return _Outcome(RuleStatus.PASS, f"{lowest.grade} {lowest.outlook}", actual, used)
-        return _Outcome(RuleStatus.MANUAL_REVIEW, f"outlook {lowest.outlook or 'not stated'} needs review", actual,
-                        used)
+            return _Outcome(RuleStatus.PASS, f"{lowest.grade} {lowest.outlook}, at or above {floor}: {shown}",
+                            actual, used)
+        return _Outcome(RuleStatus.MANUAL_REVIEW, f"outlook {lowest.outlook or 'not stated'} needs review: {shown}",
+                        actual, used)
 
     # --- dispatch -------------------------------------------------------------------------------------------------
     def outcome(self, rule: Rule, basis: ReportingBasis) -> _Outcome:

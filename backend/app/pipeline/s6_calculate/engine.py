@@ -58,6 +58,9 @@ class Value:
     status: MS = MS.NONE                    # for a metric result used as input
     price_basis: PriceBasis = PriceBasis.NONE
     ref: tuple[str, int] | None = None      # (record_id, version) of the Extracted Field Record
+    printed: str | None = None              # as printed, with its unit, e.g. "₹685.43 million" (for reasons only)
+    cite: str | None = None                 # e.g. "RHP printed page 89 (PDF page index 93), Restated financial
+                                            # information": quoted in a rule's reason so a reviewer can check it
 
     def __post_init__(self) -> None:
         _no_float(self.value)

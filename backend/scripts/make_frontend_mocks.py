@@ -36,6 +36,7 @@ from app.core.audit_chain import GENESIS, event_hash  # noqa: E402
 from app.models.enums import MetricExceptionStatus, ReportingBasis  # noqa: E402
 from app.pipeline.s5_validate.normalise import fiscal_year, parse_period  # noqa: E402
 from app.pipeline.s6_calculate.bank_metrics import params_from_policy, pending_commitments_total  # noqa: E402
+from app.pipeline.s6_calculate import issuer_reported  # noqa: E402
 from app.pipeline.s6_calculate.engine import Value, compute  # noqa: E402
 from app.pipeline.s7_policy.conclusion import conclude  # noqa: E402
 from app.pipeline.s7_policy.evaluator import evaluate_rules  # noqa: E402
@@ -220,15 +221,17 @@ LABELS = {
     "shareholding.promoter_post_shares": "Promoter and promoter group shares (post-issue)",
     "financial.revenue_from_operations": "Revenue from operations", "financial.pat": "Restated profit after tax",
     "financial.diluted_eps": "Diluted EPS", "anchor.total_amount": "Anchor amount",
+    "financial.revenue_growth_issuer_reported": "Revenue growth (issuer-reported)",
 }
 GROUPS = {"issuer": "Issuer", "issue": "Issue", "shareholding": "Shareholding", "financial": "Financial",
           "anchor": "Anchor"}
-CRITICAL = {"issue.brlms": False, "issue.registrar": False, "issue.listing_exchanges": False}
+CRITICAL = {"issue.brlms": False, "issue.registrar": False, "issue.listing_exchanges": False,
+            "financial.revenue_growth_issuer_reported": False}
 UNITS = {"issue.ofs_shares": "shares", "issue.face_value": "INR_per_share", "issue.price_band_lower": "INR_per_share",
          "issue.price_band_upper": "INR_per_share", "issue.lot_size": "shares", "shareholding.pre_issue_shares":
          "shares", "financial.revenue_from_operations": "INR", "financial.pat": "INR",
          "financial.diluted_eps": "INR_per_share", "anchor.total_amount": "INR", "issue.fresh_issue_amount": "INR",
-         "shareholding.promoter_post_shares": "shares"}
+         "shareholding.promoter_post_shares": "shares", "financial.revenue_growth_issuer_reported": "ratio"}
 PERIODS = {"FY24": fiscal_year(2024), "FY25": fiscal_year(2025), "FY26": fiscal_year(2026),
            "3M Jun-2026": parse_period("three months period ended June 30, 2026")}
 
@@ -280,7 +283,7 @@ def add_field(key: str, value: Any, *, src: dict | None, cands: list[tuple], bas
 
 
 g = GOLD["fields"]
-EXC = {k: uid("exception", k) for k in ("listing_conflict", "nse_stale", "rating_missing", "promoter_pending",
+EXC = {k: uid("exception", k) for k in ("listing_conflict", "nse_stale", "promoter_pending",
                                          "free_float_unsupported", "policy_unconfirmed", "price_low_conf",
                                          "growth_cross_basis")}
 
@@ -291,9 +294,20 @@ for key in ("issuer.legal_name", "issuer.cin"):
 add_field("issuer.industry", "Defence and Aerospace", src=None, value_kind="text", status="Reviewer-entered",
           confidence="Medium", simulated=True, cands=[],
           note=f"Mapping to the bank's industry classification ({SIM}); proposed by the system, entered by a reviewer")
-add_field("issuer.credit_rating", None, src=None, value_kind="list", cands=[], availability="Not available critical",
-          status="Extracted", confidence=None, exceptions=[EXC["rating_missing"]],
-          note="No rating rationale uploaded; R1 is Manual review until one is")
+RATING = g["issuer.credit_rating"]
+RATING_CITE = gold_cite(RATING)
+
+
+def rating_text(e: dict) -> str:
+    return f"{e['agency']} {e['text']}, {e['instrument']} (as on {date.fromisoformat(e['as_on']):%d %b %Y})"
+
+
+RATING_ROW = add_field(
+    "issuer.credit_rating", [rating_text(e) for e in RATING["expected"]], src=RATING_CITE, value_kind="list",
+    cands=[([rating_text(e) for e in RATING["expected"]], RATING["quote"], RATING_CITE, "Text", 1, True)],
+    note="Credit rating of the company's bank facilities (RHP risk factor 49). No rating action date is printed; the "
+         "rating is stated as current as on the RHP date. R1 tests the long-term rating; the short-term A2 is listed "
+         "only. Not IPO grading: \"Grade of issue: NA\" elsewhere refers to the optional IPO grade.")
 c = gold_cite(g["issue.type"])
 add_field("issue.type", "ofs", src=c, value_kind="text", note=g["issue.type"]["note"],
           cands=[("ofs", "Offer for Sale ... Fresh Issue: Not applicable", c, "Text", 1, True)])
@@ -366,7 +380,9 @@ for key in ("financial.revenue_from_operations", "financial.pat", "financial.dil
                         note=None if basis == CONS else f"Restated on a standalone basis: \"{bs['quote']}\" "
                                                         f"(RHP printed page {bs['page_label']})")
         FIN_VALUES.append(Value(key, Decimal(v["expected"]), basis=basis, period=period,
-                                ref=(row["record_id"], row["version"])))
+                                ref=(row["record_id"], row["version"]), printed=f"₹{v['printed']} million"
+                                if printed_unit == "₹ million" else f"₹{v['printed']}",
+                                cite=f"RHP printed page 89 (PDF page index 93), {fin['source']['section']}"))
         if basis == STAND:
             FIELDS.remove(row)
             STANDALONE_FIELDS.append(row)
@@ -384,6 +400,19 @@ for key in ("financial.revenue_from_operations", "financial.pat", "financial.dil
                 "note": "Standalone statements for this period are not in the RHP (printed page 404: company "
                         "website only, not part of the offer document); the appraisal uses the consolidated basis",
                 "created_by": "system:s5_validate"})
+
+IR = GOLD["issuer_reported"]["financial.revenue_growth_issuer_reported"]
+IR_FY25 = IR["values"]["FY25"]
+IR_CITE = cite("rhp", IR["source"]["pdf_page_index"], IR["source"]["page_label"], IR["source"]["section"],
+               IR_FY25["bbox"])
+IR_ROW = add_field("financial.revenue_growth_issuer_reported", IR_FY25["expected"], src=IR_CITE, period=PERIODS["FY25"],
+                   unit_as_printed="%", cands=[(IR_FY25["expected"], IR_FY25["printed"], IR_CITE, "Parser", 1, True,
+                                                NA, PERIODS["FY25"], "%")],
+                   note=f"{issuer_reported.LABEL}, {issuer_reported.CAVEAT}: risk factor 1 compares standalone FY24 "
+                        "with consolidated FY25. Shown beside the calculated growth; never a calculation input.")
+ISSUER_VALUES = [Value("financial.revenue_growth_issuer_reported", Decimal(IR_FY25["expected"]),
+                       period=PERIODS["FY25"], ref=(IR_ROW["record_id"], IR_ROW["version"]),
+                       printed=f"{IR_FY25['printed']}%")]
 
 # --- engine runs: metrics, rules, limits ----------------------------------------------------------------------
 commitments = [SimpleNamespace(issuer=r["issuer"], group_name=r["group"] or None, industry=r["industry"],
@@ -416,6 +445,8 @@ values = [
     Value("case.amount_tested", AMOUNT_TESTED),
     Value("bank.industry_utilisation", Decimal("180000000")),
     Value("bank.industry_pending_commitments", pending_industry),
+    Value("issuer.credit_rating", [{**e, "date": e["rating_date"], "as_on": date.fromisoformat(e["as_on"])}
+                                   for e in RATING["expected"]], ref=(RATING_ROW["record_id"], RATING_ROW["version"])),
     *FIN_VALUES,
 ]
 METRIC_LABELS = {"revenue_growth_yoy": "Revenue growth (YoY)", "revenue_cagr": "Revenue CAGR",
@@ -431,6 +462,18 @@ results = compute(values, params=params_from_policy(yaml.safe_load(
     (BACKEND / "app/catalogue/policy_rules.yaml").read_text(encoding="utf-8"))))
 METRICS: list[dict] = []
 METRIC_IDS: dict[tuple[str, str, str], str] = {}
+BESIDE = issuer_reported.beside(results, [*values, *ISSUER_VALUES])   # shown only; never a calculation input
+
+
+def issuer_reported_json(r: Any) -> dict | None:
+    item = BESIDE.get((r.metric, r.period.label)) if r.period else None
+    if item is None:
+        return None
+    return {"label": item.label, "caveat": item.caveat, "field_key": item.field_key, "value": str(item.value),
+            "display_value": display(item.value, "ratio"), "printed": item.printed, "record_id": item.ref[0],
+            "version": item.ref[1], "source": IR_CITE}
+
+
 for r in results:
     if r.metric not in METRIC_LABELS or (r.value is None and r.metric != "free_float_post_issue"
                                          and r.status != MetricExceptionStatus.NON_COMPARABLE_PERIOD):
@@ -453,6 +496,7 @@ for r in results:
                     "excel_formula": r.excel_formula, "inputs": inputs, "period": period_json(r.period),
                     "reporting_basis": r.reporting_basis.value, "price_basis": r.price_basis.value,
                     "calc_code_version": r.calc_code_version, "note": r.note,
+                    "issuer_reported": issuer_reported_json(r),
                     "simulated": r.metric in SIM_METRICS, "created_at": ts(13, 9, 15)})
 
 rule_results = evaluate_rules(RULES, metrics=results, fields=values, as_of=AS_OF.date())
@@ -474,12 +518,16 @@ def actual_json(rr: Any) -> dict:
     rule = RULES[rr.rule_id]
     if rr.rule_id == "R3":
         for label, v in rr.actual_value.items():
+            year, _, basis = label.partition(" (")       # "FY24 (Standalone)": shown for the reviewer, not counted
+            basis = basis.rstrip(")") or CONS.value
             out[label] = {"value": v, "display_value": display(Decimal(v), "INR") if v else None,
-                          "record_id": next(f["record_id"] for f in FIELDS if f["field_name"] == "financial.pat"
-                                            and f["period"] and f["period"]["label"] == label)}
+                          "record_id": next(f["record_id"] for f in FIELDS + STANDALONE_FIELDS
+                                            if f["field_name"] == "financial.pat" and f["value"] is not None
+                                            and f["reporting_basis"] == basis
+                                            and f["period"] and f["period"]["label"] == year)}
         return out
     if rr.rule_id == "R1":
-        return {"ratings": rr.actual_value.get("ratings", [])}
+        return {k: rr.actual_value[k] for k in ("ratings", "not_tested") if k in rr.actual_value}
     metric = rule.input.removeprefix("metric.")
     for band, v in rr.actual_value.items():
         band_key = "None" if band == "value" else band
@@ -558,9 +606,6 @@ EXCEPTIONS = [
                      "older than the appraisal as-of time (14 Oct 2026, 09:00 IST).",
          linked=[("document", DOCS["nse"]["document_id"], 1, DOCS["nse"]["file_name"])],
          source=cite("nse", 1, None, "Web page snapshot", None), created=ts(12, 18, 21)),
-    dict(key="rating_missing", type="Missing field", severity="Critical", blocking=True, status="Open",
-         description="Credit rating is a critical field and no rating rationale has been uploaded.",
-         linked=[("field", fid("issuer.credit_rating")[0], 1, "Credit rating")], source=None, created=ts(12, 11, 2)),
     dict(key="promoter_pending", type="Missing field", severity="Critical", blocking=True, status="Open",
          description="Promoter and promoter group post-issue shareholding is pending extraction (RHP printed page "
                      "115).", linked=[("field", fid("shareholding.promoter_post_shares")[0], 1,
@@ -578,7 +623,9 @@ EXCEPTIONS = [
     dict(key="growth_cross_basis", type="Calculation guard", severity="Medium", blocking=False, status="Open",
          description="Revenue growth for FY25 is not computed: FY24 is restated on a standalone basis only "
                      f"(RHP printed page {bs['page_label']}) and FY25 on a consolidated basis. FY24 figures are in "
-                     "the Standalone view; R3 needs a reviewer to decide whether the track record may combine bases.",
+                     "the Standalone view; R3 needs a reviewer to decide whether the track record may combine bases. "
+                     f"The issuer's own figure ({IR_FY25['printed']}%, RHP printed page {IR['source']['page_label']}) "
+                     f"is shown beside it as {issuer_reported.LABEL}, {issuer_reported.CAVEAT}.",
          linked=[("metric", METRIC_IDS[("revenue_growth_yoy", "None", "FY25")], 1, "Revenue growth (FY25)"),
                  ("rule", RULE_IDS["R3"], 1, "R3")], source=BASIS_CITE, created=ts(13, 9, 15)),
     dict(key="price_low_conf", type="Low confidence", severity="Medium", blocking=True, status="Resolved",

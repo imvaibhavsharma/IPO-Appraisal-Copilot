@@ -36,6 +36,32 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": "FY24 is reported only on the Standalone basis; growth across bases is not computed",
+      "issuer_reported": {
+        "label": "Issuer-reported",
+        "caveat": "as presented by the issuer; bases differ",
+        "field_key": "financial.revenue_growth_issuer_reported",
+        "value": "0.0955",
+        "display_value": "9.55%",
+        "printed": "9.55%",
+        "record_id": "c843cd80-f07b-5f3a-9937-eb7e3ce38ab6",
+        "version": 1,
+        "source": {
+          "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+          "file_name": "rhp.pdf",
+          "doc_type": "rhp",
+          "page_index": 26,
+          "page_label": "22",
+          "section": "Risk factors",
+          "bbox": [
+            400.3,
+            667.2,
+            416.0,
+            677.2
+          ],
+          "page_width": 595.0,
+          "page_height": 842.0
+        }
+      },
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -76,6 +102,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -116,6 +143,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": "FY25 to FY26; starts at FY25: FY24 is reported only on the Standalone basis",
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -156,6 +184,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -196,6 +225,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -236,6 +266,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -276,6 +307,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -304,6 +336,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -338,6 +371,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -378,6 +412,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -418,6 +453,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -452,6 +488,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -486,6 +523,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -526,6 +564,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -566,6 +605,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -606,6 +646,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -646,6 +687,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -674,6 +716,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": "missing input shareholding.promoter_post_shares",
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -708,6 +751,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -742,6 +786,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -788,6 +833,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": true,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -834,6 +880,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": true,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -862,6 +909,7 @@
       "price_basis": "Lower band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -890,6 +938,7 @@
       "price_basis": "Upper band",
       "calc_code_version": "0.1.0",
       "note": null,
+      "issuer_reported": null,
       "simulated": false,
       "created_at": "2026-10-13T03:45:00Z"
     },
@@ -930,6 +979,7 @@
       "price_basis": "None",
       "calc_code_version": "0.1.0",
       "note": "industry (issuer has no group exposure)",
+      "issuer_reported": null,
       "simulated": true,
       "created_at": "2026-10-13T03:45:00Z"
     }

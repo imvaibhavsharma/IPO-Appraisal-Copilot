@@ -18,6 +18,7 @@ from app.models.enums import PriceBasis, ReportingBasis
 from app.pipeline.s5_validate.normalise import fiscal_year, parse_period
 from app.pipeline.s6_calculate import graph
 from app.pipeline.s6_calculate.bank_metrics import headroom, params_from_policy, pending_commitments_total
+from app.pipeline.s6_calculate import issuer_reported
 from app.pipeline.s6_calculate.engine import Value, compute, evaluate
 from app.pipeline.s6_calculate.registry import RegistryError, build_registry, load_registry
 
@@ -281,6 +282,36 @@ def test_growth_across_bases_is_reported_not_computed_or_dropped():
     assert "FY25 to FY26" in cagr.note and "FY24 is reported only on the Standalone basis" in cagr.note
     assert not res.find("revenue_growth_yoy", basis=S)                  # one standalone year: nothing to compare
 
+
+
+ISSUER_GROWTH = "financial.revenue_growth_issuer_reported"
+
+
+def test_reported_only_fields_are_never_calculation_or_rule_inputs():
+    reported = issuer_reported.reported_only_fields()
+    assert reported == {ISSUER_GROWTH: "revenue_growth_yoy"}
+    reg = load_registry()
+    assert all(m in reg.keys() for m in reported.values())
+    assert not {k for spec in reg for k in spec.input_keys} & reported.keys()
+    rules = yaml.safe_load((CATALOGUE / "policy_rules.yaml").read_text(encoding="utf-8"))["rules"]
+    assert not [r["id"] for r in rules if any(r["input"].startswith(k) for k in reported)]
+
+
+def test_issuer_reported_growth_is_shown_beside_a_non_comparable_growth_only_and_never_computed_with():
+    """Tonbo risk factor 1 (RHP printed page 22) prints FY25 revenue growth 9.55%: standalone FY24 to consolidated
+    FY25. It sits beside the Non-comparable FY25 growth, labelled; the calculation does not change."""
+    values = [fin("revenue_from_operations", FY24, "4281.89", S), fin("revenue_from_operations", FY25, "4690.80", C),
+              fin("revenue_from_operations", FY26, "3626.48", C)]
+    printed = Value(ISSUER_GROWTH, D("0.0955"), period=FY25, ref=("growth-rf1", 1), printed="9.55%")
+    res, with_printed = run(values), run([*values, printed])
+    assert [(r.metric, r.value, r.status) for r in res] == [(r.metric, r.value, r.status) for r in with_printed]
+    shown = issuer_reported.beside(with_printed, [*values, printed])
+    assert list(shown) == [("revenue_growth_yoy", "FY25")]
+    item = shown[("revenue_growth_yoy", "FY25")]
+    assert (item.value, item.ref, item.printed) == (D("0.0955"), ("growth-rf1", 1), "9.55%")
+    assert (item.label, item.caveat) == ("Issuer-reported", "as presented by the issuer; bases differ")
+    comparable = [fin("revenue_from_operations", FY24, "4281.89", C), *values[1:]]
+    assert issuer_reported.beside(run(comparable), [*comparable, printed]) == {}
 
 def test_mixed_basis_raises():
     spec = load_registry()["ebitda_margin"]

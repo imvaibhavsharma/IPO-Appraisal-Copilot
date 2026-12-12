@@ -36,6 +36,9 @@ fields:
   - {key: financial.total_borrowings, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.cash_and_equivalents, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.diluted_eps, group: financial, type: per_share, critical: true, slice: true, per_basis: true, per_period: true}
+  # Issuer-reported figures: the issuer's own printed number, shown beside a calculated metric that is
+  # Non-comparable period (labelled "as presented by the issuer; bases differ"). Never a calculation or rule input.
+  - {key: financial.revenue_growth_issuer_reported, group: financial, type: ratio, critical: false, slice: true, per_period: true, reported_only: true, shows_beside: revenue_growth_yoy, note: "year-on-year revenue growth as printed by the issuer (RHP risk factors)"}
   - {key: financial.trade_receivables, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.inventories, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.trade_payables, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}

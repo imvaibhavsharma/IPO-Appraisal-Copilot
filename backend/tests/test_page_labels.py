@@ -88,10 +88,27 @@ def test_real_rhp_labels_match_the_gold_citations():
     assert labels[:5] == [None] * 5
     assert all(labels[i] == str(i - 4) for i in range(5, len(labels)))
     gold = yaml.safe_load((RAW.parents[1] / "gold" / "tonbo_gold.yaml").read_text(encoding="utf-8"))
-    for key, entry in gold["fields"].items():
+    for key, entry in {**gold["fields"], **gold["issuer_reported"]}.items():
         src = entry.get("source") or {}
         if src.get("doc") == "rhp":
             assert labels[src["pdf_page_index"]] == src["page_label"], key
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_rating_quote_and_issuer_reported_growth_are_where_gold_cites_them():
+    import pymupdf
+    import yaml
+
+    gold = yaml.safe_load((RAW.parents[1] / "gold" / "tonbo_gold.yaml").read_text(encoding="utf-8"))
+    rating = gold["fields"]["issuer.credit_rating"]
+    growth = gold["issuer_reported"]["financial.revenue_growth_issuer_reported"]
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        page = doc[rating["source"]["pdf_page_index"]]
+        assert page.search_for(rating["quote"])
+        assert page.get_textbox(pymupdf.Rect(rating["parts"]["grade_outlook"])).strip() == "BBB+/Stable"
+        page = doc[growth["source"]["pdf_page_index"]]
+        fy25 = growth["values"]["FY25"]
+        assert page.get_textbox(pymupdf.Rect(fy25["bbox"])).strip() == fy25["printed"]
 
 
 @pytest.mark.skipif(not (RAW / "drhp.pdf").exists(), reason="Tonbo DRHP not in data/raw (shared via Drive)")

@@ -203,6 +203,10 @@ Role: Analyst or Reviewer; resolving a Conflict needs Reviewer.
 exception_status, unit, formula, excel_formula, inputs: [{ kind: "field"|"metric", key, record_id, version }], period |
 null, reporting_basis, price_basis, calc_code_version, note, simulated, created_at`. Price-dependent metrics come once
 per band (`Lower band`, `Upper band`); show both side by side. `result` is unrounded; show `display_value`.
+`issuer_reported` is `null` except on a `Non-comparable period` metric for which the issuer prints its own figure:
+`{ label: "Issuer-reported", caveat: "as presented by the issuer; bases differ", field_key, value, display_value,
+printed, record_id, version, source: Citation }`. Show it beside the metric, never in place of it, with the label,
+the caveat and a click-to-source link (Tonbo: FY25 revenue growth 9.55%, RHP printed page 22).
 
 ### Policy checks (Compliance Test Records), limits and conclusion
 
@@ -229,7 +233,10 @@ AmountTested, rules: ComplianceTest[], limits: LimitRow[], conclusion: Conclusio
 ```
 
 `actual_value` keys: `Lower band` / `Upper band` for price-dependent rules, `value` for a single value, fiscal-year
-labels for R3 (`FY24`, `FY25`, `FY26`, each with the field `record_id`), `ratings` (string array) for R1. An entry
+labels for R3 (`FY24`, `FY25`, `FY26`, each with the field `record_id`; a year reported only on the other basis
+appears as `FY24 (Standalone)`, linked to its record, for the reviewer: it is not counted), `ratings` (string array,
+the long-term ratings tested) and `not_tested` (string array, short-term ratings listed only) for R1. `inputs_used`
+entries may carry `basis` and `counted: false` for such other-basis records. An entry
 with `value: null` carries the metric `status` (for example `Unsupported (missing input)`). R7 is always `Conditional`.
 
 `LimitRow`: `name, clause, limit, utilisation, pending, amount_tested, headroom, display: { limit, utilisation, pending,
