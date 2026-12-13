@@ -212,3 +212,17 @@ def test_real_recalculation_of_a_generated_workbook_matches_the_engine(session, 
 
     g = _generate(session, LocalStorage(tmp_path), case, monkeypatch, recalc=True)
     assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes
+
+
+def test_the_cases_stored_amount_tested_is_used_when_none_is_given(session, case, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+
+    case.amount_tested = D("150000000")
+    session.flush()
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
+    rows = {r[1]: r[4] for r in wb["Inputs"].iter_rows(values_only=True) if r and len(r) > 4}
+    assert D(str(rows["case.amount_tested"])) == D("150000000")

@@ -162,7 +162,8 @@ class GenerateSummary:
 
 def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tested: Decimal | None = None,
                  generated_at: datetime | None = None) -> GenerateSummary:
-    """Stages 6–8 inline. The caller commits. amount_tested is the analyst's assumption for headroom tests."""
+    """Stages 6–8 inline. The caller commits. amount_tested is the analyst's assumption for headroom tests;
+    when not given, the case's stored amount tested (Case.amount_tested) is used."""
     import yaml
 
     from app.core.audit_chain import append_event
@@ -179,6 +180,8 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     from app.pipeline.s8_generate.stamping import make_stamp
 
     case = session.get(Case, case_id)
+    if amount_tested is None and case is not None:
+        amount_tested = case.amount_tested
     extra = [Value("case.amount_tested", amount_tested)] if amount_tested is not None else []
     calc = calculate_case(session, case_id, extra=extra)
     rules = load_rules()
