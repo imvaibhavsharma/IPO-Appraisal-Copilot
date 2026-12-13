@@ -175,6 +175,34 @@ def test_real_rhp_states_the_subsidiaries_are_wholly_owned_on_printed_page_338()
     assert [(c.value, c.page_index) for c in found] == [("yes", 342)]                 # printed page 338
 
 
+def test_promoter_and_group_pre_offer_percentage_from_the_shareholding_pattern_row():
+    row = ("Total (A) Promoters and Promoter Group 4 1,06,42,300 - - 1,06,42,300 18.57 1,06,42,30 0 - "
+           "1,06,42,30 0 18.57 - 10,642,300 18.57")
+    res = extract_document("rhp", [page("Our shareholding pattern", row, index=128, section="Capital structure")])
+    (c,) = [c for c in res.candidates if c.field_name == "shareholding.promoter_pre_pct"]
+    assert (c.value, c.base_unit, c.page_index, c.raw_text) == (D("0.1857"), "ratio", 128, "18.57")
+    assert not extract_document("rhp", [page(row, section="Our business")]).candidates           # section-scoped
+    differ = row.replace("- - 1,06,42,300 18.57", "- - 1,06,42,301 18.57", 1)                   # IV and VII disagree
+    res = extract_document("rhp", [page(differ, section="Capital structure")])
+    assert not res.candidates and "differs" in res.issues[0].reason
+    promoters_only = "(A) Promoters 3 99,82,600 - - 99,82,600 17.43"                            # not the group
+    assert not extract_document("rhp", [page(promoters_only, section="Capital structure")]).candidates
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_promoter_and_group_hold_18_57_percent_pre_offer_on_printed_page_124():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(i, "Capital structure", page_words(doc[i])) for i in range(105, 135)]
+    found = [c for c in extract_document("rhp", pages).candidates if c.field_name == "shareholding.promoter_pre_pct"]
+    assert [(c.value, c.page_index) for c in found] == [(D("0.1857"), 128)]
+    x0, y0, x1, y1 = found[0].bbox
+    assert x0 < 140 and x1 > 300 and y1 - y0 < 60                     # the row label to its column VIII cell
+
+
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
                     reason="Tonbo documents not in data/raw (shared via Drive)")
 def test_real_rhp_and_price_band_ad_match_the_gold_set_with_boxes_on_the_gold_box():

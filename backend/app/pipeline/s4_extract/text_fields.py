@@ -7,7 +7,8 @@ Extracts non-table fields (issuer, issue terms, dates, rating) from the text lay
 - Rules: label-anchored patterns, each limited to the document types and sections the value is printed in (the
   SEBI cover table "DETAILS OF THE OFFER TO PUBLIC", the cover's offer calendar, "ISSUED, SUBSCRIBED AND PAID-UP
   SHARE CAPITAL BEFORE THE OFFER", the price band advertisement's programme and price band lines, the restated
-  financial information's statement naming the subsidiaries as wholly owned). A rule takes
+  financial information's statement naming the subsidiaries as wholly owned, the capital structure's SEBI
+  shareholding pattern row "(A) Promoters and Promoter Group"). A rule takes
   its first match in the document unless it lists every match (credit rating sentences).
 - Values: counts and per-share amounts parsed from the printed string into Decimal (normalise.parse_number; the
   ad's backtick is the rupee sign); dates day-first into ISO dates; lists (BRLMs, exchanges) in printed order.
@@ -238,6 +239,17 @@ def _rupee(m: re.Match) -> str | None:
     return "₹"
 
 
+def _pct_cell(raw: str) -> Decimal:
+    """A percentage printed in a column headed "%" (no sign in the cell): 18.57 -> 0.1857."""
+    return _number(raw).scaleb(-2)
+
+
+def _same_shares_check(m: re.Match) -> str | None:
+    held, total = m.group("held").replace(",", ""), m.group("total").replace(",", "")
+    return None if held == total else (f"fully paid-up shares (IV) {m.group('held')} differs from total shares "
+                                      f"held (VII) {m.group('total')}")
+
+
 RULES: tuple[Rule, ...] = (
     Rule("cover.name_cin", _OFFER_DOCS, _COVER,
          _rx(r"(?<![\w])(?P<name>[A-Z][A-Z&.'’()-]*(?:\s+[A-Z][A-Z&.'’()-]*)*?\s+(?:LIMITED|LTD\.?))\s+"
@@ -295,6 +307,14 @@ RULES: tuple[Rule, ...] = (
          _rx(r"ISSUED,?\s+SUBSCRIBED\s+AND\s+PAID[- ]UP\s+(?:EQUITY\s+)?SHARE\s+CAPITAL\s+BEFORE\s+THE\s+(?:OFFER|ISSUE)"
              r"\s+(?:\d\.\s+)?(?P<shares>[\d,]+)\s+Equity\s+Shares"),
          (Output("shareholding.pre_issue_shares", "shares", _number, base_unit="shares"),)),
+    # SEBI shareholding pattern (Regulation 31): "(A) Promoters and Promoter Group | holders | IV fully paid-up
+    # shares | V partly paid | VI DRs | VII total | VIII % of total shares (SCRR)". The field is the promoter and
+    # promoter group holding (design §6); a row for promoters alone is a different figure and gives nothing.
+    Rule("capital.promoter_group_pct", _OFFER_DOCS, frozenset({"Capital structure"}),
+         _rx(r"(?P<label>\(A\)\s+Promoters?\s+(?:and|&)\s+Promoter\s+Group)\s+\d{1,3}\s+(?P<held>[\d,]+)\s+"
+             r"(?:-\s+){2}(?P<total>[\d,]+)\s+(?P<pct>\d{1,3}\.\d{1,2})(?![\d.])"),
+         (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),),
+         check=_same_shares_check),
 )
 
 # Credit rating: one sentence naming a rating and an agency, read whole so the term, instrument and date it
