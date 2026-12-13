@@ -214,6 +214,58 @@ def test_real_recalculation_of_a_generated_workbook_matches_the_engine(session, 
     assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes
 
 
+def _add_peers(session, case):
+    from app.models.enums import Availability, Confidence, ReportingBasis, ValidationStatus
+    from app.models.extracted_field import ExtractedField
+
+    def peer(name, pe, basis="Consolidated"):
+        return {"name": name, "basis": basis, "revenue_inr_mn": "1000.00", "face_value": "2.00", "price": "100.00",
+                "pe": pe, "eps_basic": "1.00", "eps_diluted": "1.00", "ronw_pct": None, "nav": "10.00",
+                "price_as_on": "2026-10-07"}
+
+    for key, value, unit in (("valuation.peers", [peer("Paras", "117.74"), peer("Data Patterns", "87.29", "Standalone"),
+                                                  peer("Astra", "83.92"), peer("Zen", "73.44"), peer("BEL", "45.70"),
+                                                  peer("Loss Co", None)], None),
+                             ("valuation.peer_pe_average", D("81.62"), "x")):
+        f = ExtractedField(case_id=case.id, field_name=key, unit=unit, reporting_basis=ReportingBasis.NOT_APPLICABLE,
+                           availability=Availability.AVAILABLE, validation_status=ValidationStatus.EXTRACTED,
+                           confidence=Confidence.MEDIUM, created_by="test", page_index=145, page_label="141")
+        f.value = value
+        session.add(f)
+    session.flush()
+
+
+def test_peers_sheet_makes_the_peer_median_a_live_formula_beside_the_printed_average(session, case, tmp_path,
+                                                                                    monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+
+    _add_peers(session, case)
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
+    ws = wb["Peers"]
+    rows = [r for r in ws.iter_rows(min_row=3, values_only=True) if r[0]]
+    assert [r[0] for r in rows[:6]] == ["Paras", "Data Patterns", "Astra", "Zen", "BEL", "Loss Co"]
+    assert rows[5][6] == "NM" and rows[1][1] == "Standalone"                   # NM is text: MEDIAN skips it
+    calc = {r[0].value: r[4].value for r in wb["Calculations"].iter_rows(min_row=3)}
+    assert calc["Peer median P/E"] == "=IFERROR(IFERROR(MEDIAN(Peers!$G$3:$G$8),\"NM\"),\"NM\")"
+    labels = {r[0]: r for r in rows[6:]}
+    assert labels["Average P/E of the rows"][6] == "=AVERAGE(G3:G8)"
+    assert str(labels["Printed average P/E"][6]).startswith("=Inputs!")
+
+
+@pytest.mark.skipif(__import__("app.pipeline.s8_generate.excel_recalc", fromlist=["x"]).soffice_path() is None,
+                    reason="LibreOffice not installed")
+def test_real_recalculation_reconciles_the_peer_cells(session, case, tmp_path, monkeypatch):
+    from app.core.storage import LocalStorage
+
+    _add_peers(session, case)
+    g = _generate(session, LocalStorage(tmp_path), case, monkeypatch, recalc=True)
+    assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes
+
+
 def test_the_cases_stored_amount_tested_is_used_when_none_is_given(session, case, tmp_path, monkeypatch):
     from openpyxl import load_workbook
 

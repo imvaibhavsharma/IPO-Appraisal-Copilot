@@ -50,8 +50,9 @@ metrics:
     note: "derived: the most the QIB portion can be (not more than 50% of the Net Offer); the printed count wins"
   # Decision 13 Dec 2026: the printed promoter and promoter group pre-offer % (18.57%, the shareholding pattern's
   # total of rounded row percentages) stays the value; this computes it from the share counts as a cross-check.
-  # Tolerance: a total of up to four rounded percentages (0.005 percentage points each); beyond it, a Conflicting
-  # value exception.
+  # Tolerance (confirmed 13 Dec 2026): the printed total sums up to 4 row percentages, each printed to 2 decimals,
+  # so each carries a rounding error of at most +/-0.005 percentage points: 4 x 0.005 pp = 0.02 pp = 0.0002 as a
+  # ratio. Beyond it, a Conflicting value exception.
   - key: promoter_pre_pct_computed
     formula: "Promoter and promoter group pre-offer shares / Pre-offer shares (cross-check of the printed %)"
     excel: '=IF({total}>0,IF(ABS({held}/{total}-{printed})<={tolerance},{held}/{total},"Conflict"),"NM")'
