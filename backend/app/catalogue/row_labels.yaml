@@ -59,6 +59,9 @@ fields:
   financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
   financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth"]}
   financial.total_borrowings: {statement: other_financial_information, stock: true, labels: ["total borrowings"]}
+  financial.current_borrowings: {statement: other_financial_information, stock: true, labels: ["current borrowings"]}
+  financial.non_current_borrowings: {statement: other_financial_information, stock: true,
+                                     labels: ["non-current borrowings"]}
   financial.cfo: {statement: cash_flow,
                   labels: ["net cash from operating activities", "net cash generated from operating activities",
                            "net cash (used in) / generated from operating activities",

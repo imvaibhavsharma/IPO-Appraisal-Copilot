@@ -152,6 +152,29 @@ def test_rating_never_fills_what_the_sentence_does_not_print():
     assert rating("Our Company has not obtained any IPO grading; the IPO grade rating by CARE is not applicable.") == []
 
 
+def test_wholly_owned_subsidiaries_only_from_the_restated_statement_wording():
+    text = ("The Company did not have any subsidiaries prior to Fiscal 2024. The wholly owned subsidiaries, Tonbo "
+            "Systems Pty Ltd and Tonbo LLC, were incorporated on July 10, 2024 and September 3, 2024.")
+    res = extract_document("rhp", [page(text, index=342, section="Restated financial information")])
+    (c,) = res.candidates
+    assert (c.field_name, c.value, c.page_index) == ("issuer.subsidiaries_wholly_owned", "yes", 342)
+    assert not extract_document("rhp", [page(text, section="Our business")]).candidates        # section-scoped
+    weaker = "Our subsidiaries, Tonbo Systems Pty Ltd and Tonbo LLC, were incorporated in Fiscal 2025."
+    assert not extract_document("rhp", [page(weaker, section="Restated financial information")]).candidates
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_states_the_subsidiaries_are_wholly_owned_on_printed_page_338():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(i, "Restated financial information", page_words(doc[i])) for i in range(330, 420)]
+    found = [c for c in extract_document("rhp", pages).candidates if c.field_name == "issuer.subsidiaries_wholly_owned"]
+    assert [(c.value, c.page_index) for c in found] == [("yes", 342)]                 # printed page 338
+
+
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
                     reason="Tonbo documents not in data/raw (shared via Drive)")
 def test_real_rhp_and_price_band_ad_match_the_gold_set_with_boxes_on_the_gold_box():

@@ -92,3 +92,18 @@ def cash_conversion(ebitda: Decimal, cfo: Decimal) -> Decimal:
 @metric("other_income_share")
 def other_income_share(pbt: Decimal, other_income: Decimal) -> Decimal:
     return div(other_income, pbt)
+
+
+@metric("total_borrowings_derived")
+def total_borrowings_derived(current: Decimal, non_current: Decimal) -> Decimal:
+    """Total borrowings where the RHP prints only its components (derived: sum of printed components)."""
+    return current + non_current
+
+
+@metric("pat_attributable_derived")
+def pat_attributable_derived(pat: Decimal, wholly_owned: str) -> Decimal:
+    """PAT attributable to owners equals PAT when non-controlling interests are nil: only on the RHP's statement
+    that every subsidiary is wholly owned (issuer.subsidiaries_wholly_owned == "yes"), never assumed."""
+    if str(wholly_owned).strip().casefold() != "yes":
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "non-controlling interests not shown as nil")
+    return pat

@@ -6,6 +6,9 @@ fields:
   - {key: issuer.cin, group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.industry, group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.credit_rating, group: issuer, type: rating, critical: true, slice: true}
+  # Evidence that non-controlling interests are nil (the RHP states every subsidiary is wholly owned): lets
+  # PAT attributable to owners be derived as PAT (calculations.yaml pat_attributable_derived).
+  - {key: issuer.subsidiaries_wholly_owned, group: issuer, type: "enum[yes]", critical: false, slice: false}
   - {key: issue.type, group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
   - {key: issue.fresh_issue_amount, group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
   - {key: issue.fresh_issue_expenses, group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
@@ -31,9 +34,15 @@ fields:
   - {key: financial.finance_cost, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.pbt, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.pat, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.pat_attributable_to_owners, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  # derived: when the field is not printed but the metric's inputs are (and `when` holds), the gap is recorded
+  # as not printed (non-critical, no exception): the calculations use the derived metric, cited to its inputs.
+  - {key: financial.pat_attributable_to_owners, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
+     derived: {metric: pat_attributable_derived, from: [financial.pat], when: "issuer.subsidiaries_wholly_owned == yes"}}
   - {key: financial.net_worth, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.total_borrowings, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.total_borrowings, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
+     derived: {metric: total_borrowings_derived, from: [financial.current_borrowings, financial.non_current_borrowings]}}
+  - {key: financial.current_borrowings, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.non_current_borrowings, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cash_and_equivalents, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.diluted_eps, group: financial, type: per_share, critical: true, slice: true, per_basis: true, per_period: true}
   # Issuer-reported figures: the issuer's own printed number, shown beside a calculated metric that is

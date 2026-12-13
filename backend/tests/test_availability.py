@@ -197,3 +197,46 @@ def test_mark_availability_writes_once_raises_missing_and_closes_it_when_the_val
     assert len(open_missing) == 3                                               # v1 kept beside its v2
     assert len(session.scalars(select(ExtractedField).where(
         ExtractedField.field_name == "issue.lot_size")).all()) == 2             # the missing version is kept
+
+
+# --- derived fields (catalogue derived: {metric, from, when}) --------------------------------------------------
+DERIVED = [FieldDef("financial.pat", True, per_basis=True, per_period=True),
+           FieldDef("financial.pat_attributable_to_owners", True, per_basis=True, per_period=True,
+                    derived=("pat_attributable_derived", ("financial.pat",), "issuer.subsidiaries_wholly_owned == yes")),
+           FieldDef("financial.total_borrowings", True, per_basis=True, per_period=True, stock=True,
+                    derived=("total_borrowings_derived",
+                             ("financial.current_borrowings", "financial.non_current_borrowings"), None)),
+           FieldDef("financial.current_borrowings", False, per_basis=True, per_period=True, stock=True),
+           FieldDef("financial.non_current_borrowings", False, per_basis=True, per_period=True, stock=True)]
+
+
+def test_a_derivable_field_is_not_printed_non_critical_and_otherwise_stays_missing():
+    records = [rec("financial.pat", D("10"), C, FY25), rec("financial.pat", D("12"), C, FY26),
+               rec("financial.current_borrowings", D("30"), C, FY26),
+               rec("financial.non_current_borrowings", D("0"), C, FY26)]          # a printed dash is nil
+    p = plan(records, DERIVED)
+    tb26, tb25 = by(p, C, "FY26")["financial.total_borrowings"], by(p, C, "FY25")["financial.total_borrowings"]
+    assert tb26.availability == Availability.NOT_AVAILABLE_NON_CRITICAL and not tb26.exception
+    assert tb26.note == ("not printed for FY26; derived by total_borrowings_derived from financial.current_borrowings, "
+                         "financial.non_current_borrowings")
+    assert tb25.availability == Availability.NOT_AVAILABLE_CRITICAL and tb25.exception        # components missing
+    pat = by(p, C, "FY26")["financial.pat_attributable_to_owners"]
+    assert pat.availability == Availability.NOT_AVAILABLE_CRITICAL                            # no NCI-nil evidence
+    p2 = plan(records + [rec("issuer.subsidiaries_wholly_owned", "yes")], DERIVED)
+    pat2 = by(p2, C, "FY26")["financial.pat_attributable_to_owners"]
+    assert pat2.availability == Availability.NOT_AVAILABLE_NON_CRITICAL and not pat2.exception
+    assert "derived by pat_attributable_derived" in pat2.note and "== yes" in pat2.note
+
+
+def test_catalogue_derived_entries_name_registered_metrics_with_catalogued_inputs():
+    from app.pipeline.s6_calculate.registry import load_registry
+
+    reg, cat = load_registry(), load_catalogue()
+    keys = {f.key for f in cat}
+    derived = {f.key: f.derived for f in cat if f.derived}
+    assert set(derived) == {"financial.pat_attributable_to_owners", "financial.total_borrowings"}
+    for field, (metric, inputs, when) in derived.items():
+        assert metric in reg.keys() and set(inputs) <= keys and set(inputs) <= set(reg[metric].input_keys)
+        assert any(field in g and f"metric.{metric}" in g for s in reg for g in s.input_groups)   # used as alternative
+        if when:
+            assert parse_rule(when).field in keys

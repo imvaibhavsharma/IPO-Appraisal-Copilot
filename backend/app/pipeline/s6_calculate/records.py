@@ -10,15 +10,20 @@ Stores the engine's results as Calculated Metric Records, append-only (design §
 - calculate_case() runs the engine on the case's latest resolved fields (resolver.field_values), with the
   parameters the policy rules give (the stop-loss factor), and stores the results. The case's amount tested and
   price inputs come from the case's fields; a missing one leaves the metrics that need it Unsupported.
+- A printed figure and its derived metric that differ (engine DERIVED_CONFLICT) raise one Conflicting value
+  exception per basis and period, High, blocking and clear before final, linked to the metrics in conflict; an
+  open one with the same description is not raised again. Never silently picked.
 
 Inputs:   case ID; the case's latest Extracted Field Records; catalogue/policy_rules.yaml (parameters)
-Outputs:  Calculated Metric Records; audit event metrics.calculated; the engine Results
+Outputs:  Calculated Metric Records; audit event metrics.calculated; the engine Results; Conflicting value
+          exceptions (printed and derived differ)
 Tests:    tests/test_generate.py: stored once, a changed input gives a new version, references point to records
 Design:   docs/design.md §4.7, §5.2
 Status:   done (see docs/file-ownership.md)
 """
 
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,10 +35,12 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
 from app.models.calculated_metric import CalculatedMetric
-from app.models.enums import PriceBasis
+from app.models.enums import ExceptionStatus, ExceptionType, PriceBasis, Severity
+from app.models.enums import MetricExceptionStatus as MS
+from app.models.exception import ExceptionRecord
 from app.pipeline.s5_validate.resolver import field_values, latest_fields
 from app.pipeline.s6_calculate.bank_metrics import params_from_policy
-from app.pipeline.s6_calculate.engine import MetricResult, Results, Value, compute
+from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT, MetricResult, Results, Value, compute
 
 ACTOR = "system:s6_calculate"
 _POLICY = Path(__file__).resolve().parents[2] / "catalogue" / "policy_rules.yaml"
@@ -44,6 +51,7 @@ class StoredMetrics:
     results: Results
     records: list[CalculatedMetric] = field(default_factory=list)       # the latest version of every key
     written: int = 0
+    exceptions: list[ExceptionRecord] = field(default_factory=list)
 
 
 def _key(metric: str, basis: Any, price: Any, period: str | None) -> tuple[str, str, str, str]:
@@ -128,4 +136,40 @@ def calculate_case(session: Session, case_id: Any, *, extra: Iterable[Value] = (
     """The engine on the case's latest fields (plus `extra` inputs such as the amount tested), stored."""
     values = [*field_values(latest_fields(session, case_id)), *extra]
     params = params_from_policy(yaml.safe_load(_POLICY.read_text(encoding="utf-8")))
-    return store_results(session, case_id, compute(values, params=params))
+    out = store_results(session, case_id, compute(values, params=params))
+    out.exceptions = raise_derived_conflicts(session, case_id, out.records)
+    return out
+
+
+def raise_derived_conflicts(session: Session, case_id: Any, records: Iterable[CalculatedMetric], *,
+                            actor: str = ACTOR) -> list[ExceptionRecord]:
+    """One Conflicting value exception per printed-vs-derived disagreement (basis and period)."""
+    groups: dict[str, list[CalculatedMetric]] = defaultdict(list)
+    for rec in records:
+        if rec.exception_status == MS.CONFLICT_IN_INPUT and (rec.note or "").startswith(DERIVED_CONFLICT):
+            where = f"{rec.reporting_basis.value.lower()}, {rec.period_label}"
+            groups[f"{rec.note} ({where}): a reviewer must pick the value"].append(rec)
+    if not groups:
+        return []
+    latest = (select(ExceptionRecord.record_id, func.max(ExceptionRecord.version).label("v"))
+              .where(ExceptionRecord.case_id == case_id).group_by(ExceptionRecord.record_id).subquery())
+    open_ = {e.description for e in session.scalars(select(ExceptionRecord).join(
+        latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))
+        if e.type == ExceptionType.CONFLICTING_VALUE and e.status == ExceptionStatus.OPEN}
+    out = []
+    for desc, recs in sorted(groups.items()):
+        if desc in open_:
+            continue
+        exc = ExceptionRecord(
+            case_id=case_id, type=ExceptionType.CONFLICTING_VALUE, severity=Severity.HIGH, blocking=True,
+            clear_before_final=True, description=desc,
+            linked_records=[{"record_type": "metric", "record_id": str(r.record_id), "version": r.version}
+                            for r in sorted(recs, key=lambda r: (r.metric, r.price_basis.value))],
+            created_by=actor)
+        session.add(exc)
+        session.flush()
+        out.append(exc)
+        append_event(session, actor=actor, case_id=case_id, record_type="exception", record_id=exc.record_id,
+                     action="exception.raised", after_value={"type": exc.type.value, "severity": exc.severity.value,
+                                                             "blocking": True, "description": exc.description})
+    return out

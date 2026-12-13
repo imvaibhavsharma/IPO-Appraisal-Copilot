@@ -443,3 +443,69 @@ def test_headroom_for_the_simulated_defence_demo():
     assert headroom(D("500000000"), D("180000000"), D("100000000"), D("0")) == D("220000000")
     assert headroom(D("500000000"), D("180000000"), D("100000000"), D("150000000")) == D("70000000")
     assert headroom(D("500000000"), D("180000000"), D("100000000"), D("250000000")) == D("-30000000")
+
+
+# --- printed or derived (catalogue printed|metric.<derived>; approved 13 Dec 2026) -----------------------------
+def _without(values, *keys):
+    return [v for v in values if v.key.removeprefix("financial.") not in keys]
+
+
+def _components(current="30", non_current="20", period=None):
+    period = period or as_at(FY26)
+    return [fin("current_borrowings", period, current), fin("non_current_borrowings", period, non_current)]
+
+
+def test_total_borrowings_derived_where_not_printed_and_cited_to_its_components():
+    res = run(_without(financials(), "total_borrowings") + _components())
+    derived = res.one("total_borrowings_derived", basis=C, period=as_at(FY26).label)
+    assert derived.value == D("50") and derived.note is None and derived.input_args == ("current", "non_current")
+    assert [v.key for v in derived.inputs] == ["financial.current_borrowings", "financial.non_current_borrowings"]
+    de = res.one("debt_to_equity", basis=C)
+    assert de.value == D("0.5") and "metric.total_borrowings_derived" in [v.key for v in de.inputs]
+    assert res.one("roce", basis=C, period="FY26").value == D("0.2")
+    spec = load_registry()["total_borrowings_derived"]
+    assert spec.note == "derived: sum of printed components" and spec.excel == "={current}+{non_current}"
+
+
+def test_printed_total_wins_when_it_agrees_and_a_disagreement_is_a_conflict_never_picked():
+    agree = run(financials() + _components("30", "20.004"))                      # rounding of printed components
+    de = agree.one("debt_to_equity", basis=C)
+    assert de.value == D("0.5") and "financial.total_borrowings" in [v.key for v in de.inputs]
+    differ = run(financials() + _components("30", "25"))
+    bad = differ.one("debt_to_equity", basis=C)
+    assert bad.status == MS.CONFLICT_IN_INPUT and bad.value is None
+    assert bad.note.startswith("printed and derived differ: financial.total_borrowings 50 against "
+                               "metric.total_borrowings_derived 55")
+    assert differ.one("roce", basis=C, period="FY26").status == MS.CONFLICT_IN_INPUT
+
+
+def test_pat_attributable_equals_pat_only_on_the_wholly_owned_statement():
+    base = _without(financials(), "pat_attributable_to_owners")
+    assert run(base).one("roe", basis=C, period="FY26").status == MS.UNSUPPORTED      # stays missing
+    no = run(base + [Value("issuer.subsidiaries_wholly_owned", "no")])
+    assert no.one("pat_attributable_derived", basis=C, period="FY26").status == MS.UNSUPPORTED
+    yes = run(base + [Value("issuer.subsidiaries_wholly_owned", "yes")])
+    assert yes.one("pat_attributable_derived", basis=C, period="FY26").value == D("18")
+    assert yes.one("roe", basis=C, period="FY26").value == D("0.18")
+    printed = run(financials() + [Value("issuer.subsidiaries_wholly_owned", "yes")])
+    assert printed.one("roe", basis=C, period="FY26").status == MS.CONFLICT_IN_INPUT  # 17 printed, PAT 18: a conflict
+
+
+def test_not_applicable_by_rule_on_the_printed_field_is_never_overridden_by_the_derived_value():
+    values = _without(financials(), "total_borrowings") + _components() + [
+        Value("financial.total_borrowings", None, basis=C, period=as_at(FY26), not_applicable=True)]
+    assert run(values).one("debt_to_equity", basis=C).status == MS.UNSUPPORTED
+
+
+def test_registry_alternatives_are_a_printed_field_then_derived_metrics():
+    good = {"key": "debt_to_equity", "formula": "f", "excel": "={borrowings}/{net_worth}", "unit": "x",
+            "period": "each", "inputs": {"borrowings": "financial.a|metric.debt_to_equity", "net_worth": "financial.n"}}
+    with pytest.raises(RegistryError, match="alternatives"):
+        build_registry({"metrics": [{**good, "inputs": {"borrowings": "financial.a|financial.b",
+                                                        "net_worth": "financial.n"}}]}, require_all=False)
+    with pytest.raises(RegistryError, match="alternatives"):
+        build_registry({"metrics": [{**good, "inputs": {"borrowings": "metric.x|financial.b",
+                                                        "net_worth": "financial.n"}}]}, require_all=False)
+    spec = load_registry()["debt_to_equity"]
+    assert spec.input_groups[0] == ("financial.total_borrowings", "metric.total_borrowings_derived")
+    assert "metric.total_borrowings_derived" in spec.input_keys

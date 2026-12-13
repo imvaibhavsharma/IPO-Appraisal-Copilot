@@ -93,7 +93,8 @@ class MetricSpec:
     unit: str
     period: str
     price_basis: str
-    inputs: Mapping[str, str]                 # argument -> input key (optionally key@prior / key@first)
+    inputs: Mapping[str, str]                 # argument -> input key (optionally key@prior / key@first), or
+                                              # printed|metric.<derived>: alternatives, printed first
     func: Callable[..., Any] = field(repr=False)
     na_as_zero: frozenset[str] = frozenset()
     params: tuple[str, ...] = ()
@@ -101,9 +102,14 @@ class MetricSpec:
     note: str | None = None
 
     @property
+    def input_groups(self) -> list[tuple[str, ...]]:
+        """Per input, its key and its alternatives (printed first, then derived), without @suffix."""
+        return list(dict.fromkeys(tuple(a.partition("@")[0] for a in k.split("|")) for k in self.inputs.values()))
+
+    @property
     def input_keys(self) -> list[str]:
-        """Input keys without @suffix, in declaration order."""
-        return list(dict.fromkeys(k.partition("@")[0] for k in self.inputs.values()))
+        """Input keys (alternatives included) without @suffix, in declaration order."""
+        return list(dict.fromkeys(k for group in self.input_groups for k in group))
 
     @property
     def metric_deps(self) -> list[str]:
@@ -160,7 +166,11 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
     constants = {k: str(v) for k, v in (raw.get("constants") or {}).items()}
     na_as_zero = frozenset(raw.get("na_as_zero") or ())
 
-    for key_ in inputs.values():
+    for alternatives in inputs.values():
+        first, *derived = alternatives.split("|")
+        if derived and (first.startswith(("metric.", "case.")) or any(not d.startswith("metric.") for d in derived)):
+            raise RegistryError(f"{where}: alternatives are a printed field, then derived metrics: {alternatives!r}")
+    for key_ in (alt for k in inputs.values() for alt in k.split("|")):
         base, _, suffix = key_.partition("@")
         if suffix and SUFFIXES.get(suffix) != period:
             raise RegistryError(f"{where}: @{suffix} needs period {SUFFIXES.get(suffix, '?')}")

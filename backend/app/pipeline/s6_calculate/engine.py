@@ -13,6 +13,10 @@ period, on unrounded Decimal inputs.
 - Guards: NM for zero or negative denominators and non-comparable periods; Unsupported for a missing input or a
   Not applicable one that no rule counts as zero; Conflict in input when a value is flagged or appears twice
   (never silently picked). A metric whose input metric is not usable carries that status.
+- Printed or derived (catalogue `printed|metric.<derived>`): the printed field where it is printed, else the derived
+  metric (a sum of printed components, cited to them). Where both exist and differ beyond rounding
+  (DERIVED_TOLERANCE, relative), the input is in conflict with both values in the note (records.py raises the
+  Conflicting value exception); a Not applicable set by a rule on the printed field is never overridden.
 - Rounding happens only for display, never here.
 
 Inputs:   Value per resolved field (one record version each), case.amount_tested, params from the policy rules
@@ -39,6 +43,8 @@ NA = ReportingBasis.NOT_APPLICABLE
 BANDS = (PriceBasis.LOWER, PriceBasis.UPPER)
 NM_STATUSES = frozenset({MS.DIVISION_BY_ZERO, MS.NEGATIVE_DENOMINATOR, MS.NON_COMPARABLE_PERIOD})
 BAND_FIELDS = {PriceBasis.LOWER: "issue.price_band_lower", PriceBasis.UPPER: "issue.price_band_upper"}
+DERIVED_TOLERANCE = Decimal("0.0001")       # printed vs derived: 0.01% relative (rounding of printed components)
+DERIVED_CONFLICT = "printed and derived differ"
 
 
 def _no_float(value: Any) -> None:
@@ -61,6 +67,7 @@ class Value:
     printed: str | None = None              # as printed, with its unit, e.g. "₹685.43 million" (for reasons only)
     cite: str | None = None                 # e.g. "RHP printed page 89 (PDF page index 93), Restated financial
                                             # information": quoted in a rule's reason so a reviewer can check it
+    conflict_note: str | None = None        # why the input is in conflict (printed and derived differ)
 
     def __post_init__(self) -> None:
         _no_float(self.value)
@@ -172,7 +179,7 @@ def evaluate(spec: MetricSpec, args: Mapping[str, Value | None], *, basis: Repor
                 continue
             return done(None, MS.UNSUPPORTED, f"missing input {key}")
         if v.conflict:
-            return done(None, MS.CONFLICT_IN_INPUT, f"conflict in {v.key}")
+            return done(None, MS.CONFLICT_IN_INPUT, v.conflict_note or f"conflict in {v.key}")
         if v.status != MS.NONE:
             return done(None, v.status, f"input {v.key}: {v.status.value}")
         if v.not_applicable:
@@ -244,13 +251,15 @@ class _Run:
             return list(BANDS)
         return [PriceBasis.NONE]
 
-    def _dated(self, key: str, basis: ReportingBasis, price: PriceBasis) -> list[Period]:
-        if key.startswith("metric."):
-            items = [r.period for r in self.results.find(key[len("metric."):])
-                     if r.reporting_basis in (basis, NA) and r.price_basis in (price, PriceBasis.NONE)]
-        else:
-            items = [v.period for v in self.by_key.get(key, [])
-                     if not self.per_basis(key) or v.basis == basis]
+    def _dated(self, keys: tuple[str, ...], basis: ReportingBasis, price: PriceBasis) -> list[Period]:
+        items: list[Period | None] = []
+        for key in keys:                                                 # a key and its alternatives
+            if key.startswith("metric."):
+                items += [r.period for r in self.results.find(key[len("metric."):])
+                          if r.reporting_basis in (basis, NA) and r.price_basis in (price, PriceBasis.NONE)]
+            else:
+                items += [v.period for v in self.by_key.get(key, [])
+                          if not self.per_basis(key) or v.basis == basis]
         unique: dict[tuple[Any, ...], Period] = {}
         for p in items:
             if p is not None:
@@ -262,8 +271,8 @@ class _Run:
         if spec.period == "none":
             return [(None, None)]
         periods: list[Period] = []
-        for key in spec.input_keys:
-            periods = self._dated(key, basis, price)
+        for group in spec.input_groups:
+            periods = self._dated(group, basis, price)
             if periods:
                 break
         full = [p for p in periods if p.type == PeriodType.FULL_YEAR]
@@ -279,6 +288,9 @@ class _Run:
 
     def lookup(self, key: str, basis: ReportingBasis, price: PriceBasis, period: Period | None,
                other: Period | None) -> Value | None:
+        if "|" in key:
+            return self._printed_or_derived(key, [self.lookup(k, basis, price, period, other)
+                                                  for k in key.split("|")])
         base, _, suffix = key.partition("@")
         target = other if suffix else period
         if base == "case.price":
@@ -297,6 +309,27 @@ class _Run:
         if len(candidates) > 1:                                          # never silently pick between values
             return Value(base, None, basis=candidates[0].basis, period=candidates[0].period, conflict=True)
         return candidates[0]
+
+    @staticmethod
+    def _printed_or_derived(key: str, found: list[Value | None]) -> Value | None:
+        """The printed value where printed, else the derived one; both present and different: a conflict."""
+        present = [v for v in found if v is not None]
+        if not present:
+            return None
+        for v in present:
+            if v.conflict or v.not_applicable:                          # a flag or a rule's Not applicable wins
+                return v
+        usable = [v for v in present if v.value is not None and v.status == MS.NONE]
+        if not usable:
+            return present[0]
+        first = usable[0]
+        for v in usable[1:]:
+            scale = max(abs(first.value), abs(v.value))
+            if abs(first.value - v.value) > scale * DERIVED_TOLERANCE:
+                return Value(key, None, basis=first.basis, period=first.period, conflict=True,
+                             conflict_note=f"{DERIVED_CONFLICT}: {first.key} {first.value} against {v.key} "
+                                           f"{v.value}")
+        return first
 
     def earlier_on_other_basis(self, spec: MetricSpec, basis: ReportingBasis) -> tuple[Period, Period,
                                                                                          ReportingBasis] | None:

@@ -6,7 +6,8 @@ Extracts non-table fields (issuer, issue terms, dates, rating) from the text lay
   in the rule's cited groups (the value, or the cells that prove it), on the page the match is on.
 - Rules: label-anchored patterns, each limited to the document types and sections the value is printed in (the
   SEBI cover table "DETAILS OF THE OFFER TO PUBLIC", the cover's offer calendar, "ISSUED, SUBSCRIBED AND PAID-UP
-  SHARE CAPITAL BEFORE THE OFFER", the price band advertisement's programme and price band lines). A rule takes
+  SHARE CAPITAL BEFORE THE OFFER", the price band advertisement's programme and price band lines, the restated
+  financial information's statement naming the subsidiaries as wholly owned). A rule takes
   its first match in the document unless it lists every match (credit rating sentences).
 - Values: counts and per-share amounts parsed from the printed string into Decimal (normalise.parse_number; the
   ad's backtick is the rupee sign); dates day-first into ISO dates; lists (BRLMs, exchanges) in printed order.
@@ -283,6 +284,13 @@ RULES: tuple[Rule, ...] = (
     Rule("ad.lot_size", _AD, None,
          _rx(r"BIDS\s+CAN\s+BE\s+MADE\s+FOR\s+A\s+MINIMUM\s+OF\s+(?P<lot>[\d,]+)\s+EQUITY\s+SHARES", re.I),
          (Output("issue.lot_size", "lot", _number, base_unit="shares"),)),
+    # "The wholly owned subsidiaries, Tonbo Systems Pty Ltd and Tonbo LLC, were incorporated ...": the definite
+    # list of the group's subsidiaries, all wholly owned, so non-controlling interests are nil. Only this
+    # wording in the restated financial information; anything weaker gives nothing (PAT attributable stays missing).
+    Rule("financials.wholly_owned", _OFFER_DOCS, frozenset({"Restated financial information"}),
+         _rx(r"(?P<phrase>\bThe\s+wholly\s+owned\s+subsidiaries,\s+(?P<names>[A-Z][^,.;]{2,80}?(?:,\s+[A-Z][^,.;]{2,80}?)*"
+             r"(?:,?\s+and\s+[A-Z][^,.;]{2,80}?)?),\s+were\s+incorporated)"),
+         (Output("issuer.subsidiaries_wholly_owned", "phrase", lambda _: "yes"),)),
     Rule("capital.pre_issue_shares", _OFFER_DOCS, frozenset({"Capital structure"}),
          _rx(r"ISSUED,?\s+SUBSCRIBED\s+AND\s+PAID[- ]UP\s+(?:EQUITY\s+)?SHARE\s+CAPITAL\s+BEFORE\s+THE\s+(?:OFFER|ISSUE)"
              r"\s+(?:\d\.\s+)?(?P<shares>[\d,]+)\s+Equity\s+Shares"),

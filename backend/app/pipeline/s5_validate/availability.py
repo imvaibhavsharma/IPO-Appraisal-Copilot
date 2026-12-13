@@ -20,6 +20,10 @@ Marks missing fields critical/non-critical, applies rule-based Not applicable, a
   lines (catalogue `optional`) are recorded as not reported, with no exception. A period missing on the
   non-primary basis as a whole (standalone statements not in the RHP) gives one Low exception for the period, not
   one per field.
+- Derived (catalogue `derived: {metric, from, when}`): a per-basis, per-period field the statement does not print,
+  whose derived metric's inputs (`from`) are all available for that basis and period and whose `when` rule (same
+  fixed operators) holds, is Not available non-critical with no exception: the calculations use the derived
+  metric (s6_calculate, printed|metric.<derived>), cited to its inputs. The field itself is never filled in.
 - Pending: a field the documents print as a placeholder (₹[●], filled in at the prospectus or allotment), given by
   the extractors, is Pending with the citation of the placeholder.
 - Exceptions (§9.2): Missing field, Critical and blocking for a critical field, else Low. When a value later
@@ -68,7 +72,8 @@ from app.pipeline.s5_validate.normalise import Period
 from app.pipeline.s5_validate.resolver import HUMAN, latest_fields
 
 ACTOR = "system:s5_validate"
-CODE_VERSION = "availability.1"
+CODE_VERSION = "availability.2"
+DERIVED_NOTE = "not printed"
 CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
 C, S, NA = ReportingBasis.CONSOLIDATED, ReportingBasis.STANDALONE, ReportingBasis.NOT_APPLICABLE
 _RULE = re.compile(r"^\s*(?P<field>[a-z_]+(?:\.[a-z0-9_]+)+)\s*(?P<op>==|!=|in)\s*(?P<rhs>.+?)\s*$")
@@ -85,6 +90,7 @@ class FieldDef:
     optional: bool = False
     expected: bool = True              # reported-only and per-segment fields are not expected
     stock: bool = False                # a balance sheet line: its periods are "as at" dates
+    derived: tuple[str, tuple[str, ...], str | None] | None = None   # (metric, inputs, when rule) if not printed
 
 
 def load_catalogue(path: Path | None = None, row_labels: Path | None = None) -> list[FieldDef]:
@@ -97,9 +103,16 @@ def load_catalogue(path: Path | None = None, row_labels: Path | None = None) -> 
     for f in data["fields"]:
         if f.get("na_rule"):
             parse_rule(f["na_rule"])                   # a bad rule fails at load, not mid-case
+        derived = None
+        if d := f.get("derived"):
+            if not (isinstance(d.get("metric"), str) and d.get("from") and set(d) <= {"metric", "from", "when"}):
+                raise ValueError(f"{f['key']}: derived needs metric and from (and optionally when)")
+            if d.get("when"):
+                parse_rule(d["when"])
+            derived = (d["metric"], tuple(d["from"]), d.get("when"))
         out.append(FieldDef(f["key"], bool(f.get("critical", True)), bool(f.get("per_basis")),
                             bool(f.get("per_period")), f.get("na_rule"), bool(f.get("optional")),
-                            not (f.get("reported_only") or f.get("per_segment")), f["key"] in stock))
+                            not (f.get("reported_only") or f.get("per_segment")), f["key"] in stock, derived))
     return out
 
 
@@ -195,6 +208,9 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
     """What availability records the case needs, from the latest records. Pure: no database."""
     out = Plan()
     have = {(r.field_name, r.reporting_basis, r.period_end) for r in records}
+    printed = {(r.field_name, r.reporting_basis, r.period_end) for r in records
+               if r.availability == Availability.AVAILABLE and r.validation_status != ValidationStatus.CONFLICT
+               and r.value is not None}
     available = {r.field_name: r.value for r in records
                  if r.availability == Availability.AVAILABLE and r.reporting_basis == NA
                  and r.validation_status != ValidationStatus.CONFLICT and r.value is not None}
@@ -267,6 +283,15 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
                                           "not reported in the statement (optional line; checks take it as nil)",
                                           False, exception=False))
                     continue
+                if f.derived and all((k, basis, end) in printed for k in f.derived[1]):
+                    metric, inputs, when = f.derived
+                    holds = evaluate_rule(parse_rule(when), available)[0] if when else True
+                    if holds:
+                        cond = f" ({when})" if when else ""
+                        out.marks.append(Mark(f.key, basis, period, Availability.NOT_AVAILABLE_NON_CRITICAL,
+                                              f"{DERIVED_NOTE} for {period.label}; derived by {metric} from "
+                                              f"{', '.join(inputs)}{cond}", False, exception=False))
+                        continue
                 out.marks.append(_missing(f, basis, period, critical,
                                           f"not found for {period.label} ({basis.value.lower()})"))
     gaps: dict[tuple, list[str]] = defaultdict(list)
@@ -277,6 +302,23 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
     for (basis, end), keys in sorted(gaps.items(), key=lambda kv: (kv[0][0].value, kv[0][1])):
         out.period_gaps.append((basis, flows.get(end) or stocks[end], keys))
     return out
+
+
+def _resolve(session: Session, case_id: Any, exc: ExceptionRecord, action: str, records: list[Any], rationale: str,
+             out: "AvailabilitySummary") -> None:
+    closed = ExceptionRecord(
+        record_id=exc.record_id, version=exc.version + 1, case_id=case_id, type=exc.type, severity=exc.severity,
+        blocking=exc.blocking, clear_before_final=exc.clear_before_final, linked_records=exc.linked_records,
+        description=exc.description, status=ExceptionStatus.RESOLVED,
+        resolution={"action": action, "records": [{"record_id": str(r.record_id), "version": r.version}
+                                                  for r in records]},
+        rationale=rationale, resolved_by=ACTOR, resolved_at=utcnow(), created_by=ACTOR)
+    session.add(closed)
+    session.flush()
+    out.closed.append(closed)
+    append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
+                 action="exception.resolved", before_value={"status": exc.status.value},
+                 after_value={"status": closed.status.value, "rationale": closed.rationale})
 
 
 def _missing(f: FieldDef, basis: ReportingBasis, period: Period | None, critical: bool, note: str) -> Mark:
@@ -323,21 +365,8 @@ def mark_availability(session: Session, case_id: Any, *, basis_statements: Itera
         linked = [by_record.get(str(link.get("record_id"))) for link in exc.linked_records
                   if link.get("record_type") == "field"]
         if linked and all(r is not None and r.availability == Availability.AVAILABLE for r in linked):
-            closed = ExceptionRecord(
-                record_id=exc.record_id, version=exc.version + 1, case_id=case_id, type=exc.type,
-                severity=exc.severity, blocking=exc.blocking, clear_before_final=exc.clear_before_final,
-                linked_records=exc.linked_records, description=exc.description, status=ExceptionStatus.RESOLVED,
-                resolution={"action": "value_extracted",
-                            "records": [{"record_id": str(r.record_id), "version": r.version} for r in linked]},
-                rationale="The value is now extracted: " + ", ".join(f"{r.field_name} version {r.version}"
-                                                                    for r in linked),
-                resolved_by=ACTOR, resolved_at=utcnow(), created_by=ACTOR)
-            session.add(closed)
-            session.flush()
-            out.closed.append(closed)
-            append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
-                         action="exception.resolved", before_value={"status": exc.status.value},
-                         after_value={"status": closed.status.value, "rationale": closed.rationale})
+            _resolve(session, case_id, exc, "value_extracted", linked, "The value is now extracted: " + ", ".join(
+                f"{r.field_name} version {r.version}" for r in linked), out)
 
     # write what the plan says, where it differs from the latest record
     present = [r for r in records if r.availability == Availability.AVAILABLE]
@@ -399,6 +428,17 @@ def mark_availability(session: Session, case_id: Any, *, basis_statements: Itera
             append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
                          action="exception.raised",
                          after_value={"type": exc.type.value, "severity": exc.severity.value, "field": m.field_name})
+
+    # derived since it was raised: the field's own Missing field exception is resolved, citing the record
+    for exc in exceptions:
+        if exc.type != ExceptionType.MISSING_FIELD or exc.status != ExceptionStatus.OPEN \
+                or len(exc.linked_records) != 1 or exc.record_id in {c.record_id for c in out.closed}:
+            continue
+        rid = str(exc.linked_records[0].get("record_id"))
+        rec = next((r for r in written.values() if str(r.record_id) == rid), None)
+        if rec is not None and (rec.note or "").startswith(DERIVED_NOTE):
+            _resolve(session, case_id, exc, "derived", [rec], f"{rec.field_name} version {rec.version}: {rec.note}",
+                     out)
 
     # a whole period missing on the non-primary basis: one Low exception for the period
     for basis, period, keys in the_plan.period_gaps:

@@ -134,3 +134,30 @@ def test_indian_display_and_live_formula_refuses_missing_cells():
     cells = {f"r{i}": f"Inputs!$E${i + 3}" for i in range(len(spec.inputs))}
     assert live_formula(m, spec, cells).startswith("=IFERROR(")
     assert live_formula(m, spec, {}) is None                                          # never a formula on a guess
+
+
+def test_printed_and_derived_borrowings_that_differ_raise_one_conflict(session, case):
+    from app.models.enums import Availability, Confidence, ExceptionType, PeriodType, ReportingBasis, Severity
+    from app.models.enums import MetricExceptionStatus as MS
+    from app.models.enums import ValidationStatus
+    from app.models.extracted_field import ExtractedField
+    from app.pipeline.s6_calculate.records import calculate_case
+
+    for key, value in (("financial.total_borrowings", "500"), ("financial.current_borrowings", "300"),
+                       ("financial.non_current_borrowings", "250"), ("financial.net_worth", "1000")):
+        f = ExtractedField(case_id=case.id, field_name=key, unit="INR", reporting_basis=ReportingBasis.CONSOLIDATED,
+                           availability=Availability.AVAILABLE, validation_status=ValidationStatus.EXTRACTED,
+                           confidence=Confidence.MEDIUM, created_by="test", page_index=431, page_label="427",
+                           period_type=PeriodType.AS_ON, period_end=date(2026, 3, 31), period_label="As at FY26")
+        f.value = D(value)
+        session.add(f)
+    session.flush()
+    out = calculate_case(session, case.id)
+    de = out.results.one("debt_to_equity", basis=ReportingBasis.CONSOLIDATED)
+    assert de.status == MS.CONFLICT_IN_INPUT and de.value is None                   # never silently picked
+    (exc,) = out.exceptions
+    assert exc.type == ExceptionType.CONFLICTING_VALUE and exc.severity == Severity.HIGH and exc.blocking
+    assert exc.clear_before_final and "financial.total_borrowings 500 against metric.total_borrowings_derived 550" \
+        in exc.description
+    assert {link["record_type"] for link in exc.linked_records} == {"metric"}
+    assert calculate_case(session, case.id).exceptions == []                        # not raised twice

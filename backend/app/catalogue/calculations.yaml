@@ -9,7 +9,10 @@
 #   unit         ratio | x | INR | INR_per_share | shares | days
 #   inputs       function argument -> input key: a field key from fields.yaml, metric.<key>, case.price (the band
 #                price), or case.amount_tested (the analyst's assumption for testing headroom; not a recommendation).
-#                key@prior is the previous full year (period: pair); key@first the first full year (period: span)
+#                key@prior is the previous full year (period: pair); key@first the first full year (period: span).
+#                printed|metric.<derived> takes the printed field and, where it is not printed, the derived metric
+#                (both cited); where both exist and differ beyond rounding (0.01%), the input is in conflict and
+#                a Conflicting value exception is raised. Never silently picked.
 #   period       none | each (every period of the first dated input) | latest_fy | pair (consecutive full years)
 #                | span (first to last full year; the function receives years)
 #   price_basis  none (inherited from metric inputs) | both | fresh_issue (both only when there is a fresh issue)
@@ -17,8 +20,23 @@
 #   params       values supplied from the policy rules YAML, never hard-coded here
 #   constants    fixed arguments for one function registered under several keys
 # Headroom per limit (design §7.2) is computed per limit by s7_policy/limits.py with bank_metrics.headroom.
-calc_code_version: "0.1.0"
+calc_code_version: "0.2.0"
 metrics:
+  # Derived from printed components where the RHP does not print the total (approved 13 Dec 2026, design §14.1).
+  - key: total_borrowings_derived
+    formula: "Current borrowings + Non-current borrowings"
+    excel: '={current}+{non_current}'
+    unit: INR
+    period: each
+    inputs: {current: financial.current_borrowings, non_current: financial.non_current_borrowings}
+    note: "derived: sum of printed components"
+  - key: pat_attributable_derived
+    formula: "PAT, when non-controlling interests are nil (all subsidiaries wholly owned)"
+    excel: '=IF({wholly_owned}="yes",{pat},"NM")'
+    unit: INR
+    period: each
+    inputs: {pat: financial.pat, wholly_owned: issuer.subsidiaries_wholly_owned}
+    note: "equals PAT when NCI is nil: the RHP states the subsidiaries are wholly owned"
   # --- 7.1 Financial metrics (each reporting basis separately) -----------------------------------------------
   - key: revenue_growth_yoy
     formula: "Revenue(t) / Revenue(t-1) - 1"
@@ -50,7 +68,7 @@ metrics:
     excel: '=IF({net_worth}<=0,"NM",{pat}/{net_worth})'
     unit: ratio
     period: each
-    inputs: {pat: financial.pat_attributable_to_owners, net_worth: financial.net_worth}
+    inputs: {pat: financial.pat_attributable_to_owners|metric.pat_attributable_derived, net_worth: financial.net_worth}
   - key: ebit
     formula: "PBT + Finance cost"
     excel: '={pbt}+{finance_cost}'
@@ -62,13 +80,14 @@ metrics:
     excel: '=IF({net_worth}+{borrowings}<=0,"NM",{ebit}/({net_worth}+{borrowings}))'
     unit: ratio
     period: each
-    inputs: {ebit: metric.ebit, net_worth: financial.net_worth, borrowings: financial.total_borrowings}
+    inputs: {ebit: metric.ebit, net_worth: financial.net_worth,
+             borrowings: financial.total_borrowings|metric.total_borrowings_derived}
   - key: debt_to_equity
     formula: "Total borrowings / Net worth"
     excel: '=IF({net_worth}<=0,"NM",{borrowings}/{net_worth})'
     unit: x
     period: each
-    inputs: {borrowings: financial.total_borrowings, net_worth: financial.net_worth}
+    inputs: {borrowings: financial.total_borrowings|metric.total_borrowings_derived, net_worth: financial.net_worth}
   - key: interest_coverage
     formula: "EBIT / Finance cost"
     excel: '=IF({finance_cost}=0,"No finance cost",IF({finance_cost}<0,"NM",{ebit}/{finance_cost}))'
@@ -159,7 +178,8 @@ metrics:
     unit: x
     period: latest_fy
     inputs: {ebitda: financial.ebitda, market_cap: metric.market_cap_post_issue,
-             borrowings: financial.total_borrowings, cash: financial.cash_and_equivalents,
+             borrowings: financial.total_borrowings|metric.total_borrowings_derived,
+             cash: financial.cash_and_equivalents,
              fresh_amount: issue.fresh_issue_amount}
     na_as_zero: [fresh_amount]
   - key: pb
