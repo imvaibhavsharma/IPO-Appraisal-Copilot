@@ -8,13 +8,15 @@ one Extracted paragraph (each verified fact a segment linked to its record), one
 a segment linked to its record) and the AI narrative as stored; numbers always come from records, never from text.
 
 Inputs:   CaseContext, rows
-Outputs:  `RecordContext`, `calculated_metric`, `exception_record`, `ic_note_section`
+Outputs:  `RecordContext`, `calculated_metric`, `exception_record`, `ic_note_section`, `compliance_test`
 Tests:    tests/test_api_read.py (shapes match frontend/src/mocks key for key)
 Design:   docs/api-contract.md (Metrics, Exceptions, IC Note), docs/design.md §4.9, §5.2, §5.4, §9.2
 Status:   in progress (see docs/file-ownership.md)
 """
 
+import re
 import uuid
+from decimal import Decimal
 from functools import cached_property
 from typing import Any
 
@@ -24,7 +26,7 @@ from app.api.serializers import (CaseContext, citation, dec, display_value, idst
                                  latest_versions, period)
 from app.models.calculated_metric import CalculatedMetric
 from app.models.compliance_test import ComplianceTest
-from app.models.enums import MetricExceptionStatus
+from app.models.enums import MetricExceptionStatus, PriceBasis, ReportingBasis
 from app.models.exception import ExceptionRecord
 from app.models.extracted_field import ExtractedField
 from app.models.field_candidate import FieldCandidate
@@ -183,7 +185,7 @@ def latest_sections(db, case_id: Any, case_version_id: Any) -> list[IcNoteSectio
     return sorted(latest.values(), key=lambda s: s.order)
 
 
-def _pid(section: IcNoteSection, tag: str) -> str:
+def paragraph_id(section: IcNoteSection, tag: str) -> str:
     return str(uuid.uuid5(section.record_id, tag))
 
 
@@ -212,14 +214,14 @@ def ic_note_section(s: IcNoteSection, rc: RecordContext, actor_name) -> dict:
     human = s.section_name == RECOMMENDATION
     if not human:
         if verified:
-            paragraphs.append({"paragraph_id": _pid(s, "Extracted"), "tag": "Extracted", "segments": _segments(
+            paragraphs.append({"paragraph_id": paragraph_id(s, "Extracted"), "tag": "Extracted", "segments": _segments(
                 [(label(v["key"]), v["display_value"], v["record_id"]) for v in verified])})
         if calculated:
-            paragraphs.append({"paragraph_id": _pid(s, "Calculated"), "tag": "Calculated", "segments": _segments(
+            paragraphs.append({"paragraph_id": paragraph_id(s, "Calculated"), "tag": "Calculated", "segments": _segments(
                 [(metric_label(c["key"]) + ("" if c["price_basis"] == "None" else f" ({c['price_basis'].lower()})"),
                   c["display_value"], c["record_id"]) for c in calculated])})
         if s.narrative:
-            paragraphs.append({"paragraph_id": _pid(s, "AI narrative"), "tag": "AI narrative",
+            paragraphs.append({"paragraph_id": paragraph_id(s, "AI narrative"), "tag": "AI narrative",
                                "segments": [{"text": s.narrative, "fact_id": None}]})
     sources = []
     seen = set()
@@ -252,3 +254,76 @@ def _changes(bound: list[dict], rc: RecordContext) -> list[dict]:
                     "label": label(rec.field_name) if kind == "field" else metric_label(rec.metric),
                     "from_version": b["version"], "to_version": rec.version, "reason": None})
     return out
+
+
+# --- compliance tests (contract: ComplianceTest) ---------------------------------------------------------------
+_METRIC_STATUSES = {s.value for s in MetricExceptionStatus}
+_LAST_N_FY = re.compile(r"^(?P<key>.+)_last_(?P<n>\d+)_fy$")
+
+
+def _metric_for(rc: RecordContext, name: str, band: str, basis: ReportingBasis) -> CalculatedMetric | None:
+    price = PriceBasis.NONE if band == "value" else PriceBasis(band)
+    found = [m for m in rc.metrics.values() if m.metric == name and m.price_basis == price
+             and m.reporting_basis in (basis, ReportingBasis.NOT_APPLICABLE)]
+    found.sort(key=lambda m: (m.period_label is not None, m.period_end or ""))
+    return found[0] if found else None
+
+
+def _threshold(t: ComplianceTest, rule: Any, unit: str | None) -> dict:
+    out = jsonable(dict(t.threshold or {}))
+    raw = (t.threshold or {}).get("value")
+    if raw is None:
+        return out                                     # R1: rating and outlooks, shown as they are
+    v = Decimal(str(raw))
+    op = out.get("operator")
+    if op == "monitoring_condition":
+        out["display_value"] = f"{display_value(v, 'ratio')} of the acquisition price"
+    elif op == "all_gt" and rule is not None and (m := _LAST_N_FY.match(rule.input)):
+        out["display_value"] = (f"{label(m['key'])} above {display_value(v, unit or 'INR')} in each of the last "
+                                f"{m['n']} full years")
+    else:
+        out["display_value"] = display_value(v, (t.threshold or {}).get("unit") or unit)
+    return out
+
+
+def compliance_test(t: ComplianceTest, rc: RecordContext, rule: Any) -> dict:
+    """`rule` is the loaded rule definition (s7_policy.loader.Rule) for price-band handling and the input name."""
+    actual, unit, simulated = {}, None, False
+    av = t.actual_value or {}
+    metric = rule.input.removeprefix("metric.") if rule is not None and rule.input.startswith("metric.") else None
+    if metric:
+        for band, v in av.items():
+            m = _metric_for(rc, metric, band, t.reporting_basis)
+            unit = unit or (m.unit if m else None)
+            simulated = simulated or (m is not None and rc.simulated_metric(m))
+            is_status = v in _METRIC_STATUSES
+            actual[band] = {"value": None if is_status else v, "status": v if is_status else None,
+                            "display_value": None if is_status or v is None else display_value(Decimal(v),
+                                                                                              m.unit if m else None),
+                            "record_id": idstr(m.record_id) if m else None}
+    elif rule is not None and rule.operator == "all_gt":
+        used = [rc.fields[str(u["record_id"])] for u in t.inputs_used or ()
+                if u.get("kind") == "field" and str(u.get("record_id")) in rc.fields]
+        for lbl, v in av.items():
+            year, _, other = lbl.partition(" (")
+            basis = other.rstrip(")") or None
+            f = next((x for x in used if x.period_label == year
+                      and (basis is None or x.reporting_basis.value == basis)), None)
+            unit = unit or (f.unit if f else None)
+            actual[lbl] = {"value": v, "display_value": display_value(Decimal(v), f.unit if f else "INR") if v else None,
+                           "record_id": idstr(f.record_id) if f else None}
+    else:
+        actual = jsonable(av)
+    for u in t.inputs_used or ():
+        f = rc.fields.get(str(u.get("record_id"))) if u.get("kind") == "field" else None
+        doc = rc.ctx.document(f.source_document_id) if f is not None else None
+        simulated = simulated or bool(doc is not None and doc.simulated)
+    return {"record_id": str(t.record_id), "version": t.version, "rule_id": t.rule_id,
+            "rule_description": t.rule_description, "policy_clause": t.policy_clause,
+            "policy_version": t.policy_version, "rules_version": t.rules_version,
+            "threshold": _threshold(t, rule, unit), "actual_value": actual, "status": t.status.value,
+            "status_reason": t.status_reason, "reviewer_note": t.reviewer_note,
+            "inputs_used": jsonable(t.inputs_used or []), "reporting_basis": t.reporting_basis.value,
+            "price_band_handling": rule.price_band if rule is not None else None,
+            "deviation_reference": t.deviation_reference, "deviation_approved_by": t.deviation_approved_by,
+            "simulated": simulated, "evaluated_at": iso(t.created_at)}

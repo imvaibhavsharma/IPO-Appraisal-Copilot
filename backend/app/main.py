@@ -11,7 +11,7 @@ Status:   done (see docs/file-ownership.md)
 
 from fastapi import FastAPI
 
-from app.api import audit, cases, documents, exceptions, fields, jobs, metrics, outputs, review, session
+from app.api import audit, cases, documents, exceptions, fields, jobs, metrics, outputs, policy, review, session
 from app.api.errors import install_error_handlers
 from app.config import settings
 
@@ -26,5 +26,5 @@ def health() -> dict:
     return {"status": "ok", "env": settings.env, "llm_provider": settings.llm_provider}
 
 
-for _module in (session, cases, documents, fields, metrics, exceptions, review, outputs, jobs, audit):
+for _module in (session, cases, documents, fields, metrics, policy, exceptions, review, outputs, jobs, audit):
     app.include_router(_module.router, prefix=API_PREFIX, tags=[_module.__name__.rsplit(".", 1)[-1]])
