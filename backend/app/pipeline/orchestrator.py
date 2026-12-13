@@ -41,7 +41,7 @@ from app.models.enums import DocumentType
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, exposure, industry_map, table_reader, text_fields
+from app.pipeline.s4_extract import anchor, exposure, industry_map, peers, table_reader, text_fields
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -93,6 +93,10 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         if doc.doc_type not in OFFER:
             continue
+        res = peers.extract_peers(text_pages)
+        out.text_candidates += len(text_fields.store_candidates(
+            session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
+        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         data = storage.get(doc.storage_path)
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
