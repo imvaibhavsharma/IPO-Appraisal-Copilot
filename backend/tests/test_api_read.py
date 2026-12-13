@@ -242,3 +242,114 @@ def test_candidates_and_history(client, engine, seeded, users):  # noqa: F811
     assert [h["version"] for h in hist] == [2, 1] and hist[0]["value"] == ["BSE", "NSE"]
     assert client.get(f"{V}/cases/{seeded.case.id}/fields/{'0' * 32}/history",
                       headers=as_user(users.reviewer)).status_code == 404
+
+
+# --- metrics, exceptions, IC Note, audit (on a generated case) -------------------------------------------------
+@pytest.fixture
+def generated(engine, storage, seeded, monkeypatch):
+    """The seeded case after the real stages 6-8 (run_generate): metrics, compliance tests, a frozen case version
+    and IC Note sections."""
+    from app.pipeline import orchestrator
+    from app.pipeline.s8_generate import ic_note
+
+    monkeypatch.setattr(ic_note, "to_pdf", lambda docx, timeout=180: None)      # LibreOffice is slow; tested apart
+    with Session(engine, expire_on_commit=False) as s:
+        out = orchestrator.run_generate(s, storage, seeded.case.id, generated_at=datetime(2026, 12, 13, tzinfo=UTC))
+        s.commit()
+    return seeded, out
+
+
+@pytest.fixture
+def full_client(engine, storage, users):  # noqa: F811
+    from app.api import audit, exceptions, metrics, review
+
+    return make_client(engine, storage, cases.router, fields.router, metrics.router, exceptions.router,
+                       review.router, audit.router)
+
+
+def test_metrics_match_the_mock_with_both_bands(full_client, generated, users):  # noqa: F811
+    seeded, _ = generated
+    body = full_client.get(f"{V}/cases/{seeded.case.id}/metrics", headers=as_user(users.reviewer)).json()
+    assert _keys(body) == _keys(_mock("metrics.json")) and body["items"]
+    mock_item = _mock("metrics.json")["items"][0]
+    assert all(_keys(m) == _keys(mock_item) for m in body["items"])
+    cap = [m for m in body["items"] if m["metric"] == "market_cap_post_issue"]
+    assert {m["price_basis"] for m in cap} == {"Lower band", "Upper band"}
+    assert all(m["result"] is None or isinstance(m["result"], str) for m in body["items"])      # never a float
+    upper = full_client.get(f"{V}/cases/{seeded.case.id}/metrics", headers=as_user(users.reviewer),
+                            params={"price_basis": "Upper band"}).json()["items"]
+    assert upper and all(m["price_basis"] == "Upper band" for m in upper)
+
+
+def test_exceptions_match_the_mock_with_labels_source_and_filters(full_client, generated, users):  # noqa: F811
+    seeded, _ = generated
+    url = f"{V}/cases/{seeded.case.id}/exceptions"
+    body = full_client.get(url, headers=as_user(users.reviewer)).json()
+    assert _keys(body) == _keys(_mock("exceptions.json"))
+    assert _keys(body["counts"]) == _keys(_mock("exceptions.json")["counts"])
+    mock_item = _mock("exceptions.json")["items"][0]
+    assert all(_keys(e) == _keys(mock_item) for e in body["items"])
+    conflict = next(e for e in body["items"] if e["type"] == "Conflicting value")
+    assert conflict["blocking"] and conflict["status"] == "Open"
+    assert conflict["linked_records"][0]["label"] == "Listing exchanges"
+    assert conflict["source"]["document_id"] == str(seeded.docs["rhp"].id)          # the suggested reading
+    only = full_client.get(url, headers=as_user(users.reviewer), params={"type": "Conflicting value"}).json()
+    assert [e["type"] for e in only["items"]] == ["Conflicting value"]
+    assert only["counts"] == body["counts"]                                           # counts cover the case
+
+
+def test_ic_note_matches_the_mock_and_never_recommends(full_client, generated, users):  # noqa: F811
+    seeded, out = generated
+    body = full_client.get(f"{V}/cases/{seeded.case.id}/ic-note", headers=as_user(users.reviewer)).json()
+    assert _keys(body) == _keys(_mock("ic-note.json"))
+    assert body["case_version"] == out.version_number and body["simulated"]
+    assert body["simulated_label"] == "Simulated data"
+    mock_section = _mock("ic-note.json")["sections"][1]
+    assert body["sections"] and all(_keys(s) == _keys(mock_section) for s in body["sections"])
+    rec = next(s for s in body["sections"] if s["section_name"] == "Recommendation")
+    assert rec["requires_human"] and rec["paragraphs"] == [] and "never recommends" in rec["empty_reason"]
+    facts = [seg for s in body["sections"] for p in s["paragraphs"] for seg in p["segments"] if seg["fact_id"]]
+    known = {f["record_id"] for s in body["sections"] for f in s["verified_facts"] + s["calculated_facts"]}
+    assert facts and {seg["fact_id"] for seg in facts} <= known            # every linked number is a stored record
+
+
+def test_ic_note_before_generation_is_empty(full_client, seeded, users):  # noqa: F811
+    body = full_client.get(f"{V}/cases/{seeded.case.id}/ic-note", headers=as_user(users.reviewer)).json()
+    assert body["case_version"] is None and body["sections"] == []
+
+
+def test_audit_events_page_verify_and_detect_tampering(full_client, engine, generated, users):  # noqa: F811
+    from sqlalchemy import text
+
+    seeded, _ = generated
+    url = f"{V}/cases/{seeded.case.id}/audit-events"
+    first = full_client.get(url, headers=as_user(users.reviewer), params={"limit": 2}).json()
+    assert _keys(first) == _keys(_mock("audit-events.json")) and len(first["items"]) == 2
+    assert all(_keys(e) == _keys(_mock("audit-events.json")["items"][0]) for e in first["items"])
+    second = full_client.get(url, headers=as_user(users.reviewer),
+                             params={"limit": 2, "cursor": first["next_cursor"]}).json()
+    assert second["items"][0]["seq"] > first["items"][-1]["seq"]
+    sys_only = full_client.get(url, headers=as_user(users.reviewer), params={"actor": "system:s5_validate",
+                                                                            "limit": 500}).json()["items"]
+    assert sys_only and all(e["actor"] == "system:s5_validate" for e in sys_only)
+
+    ok = full_client.get(f"{url}/verify", headers=as_user(users.reviewer)).json()
+    assert _keys(ok) == _keys(_mock("audit-verify.json")) and ok["ok"] and ok["first_bad_seq"] is None
+    with engine.begin() as conn:                                  # a direct database edit, as an attacker would
+        conn.execute(text("UPDATE audit_events SET reason = 'edited' WHERE seq = 2"))
+    bad = full_client.get(f"{url}/verify", headers=as_user(users.reviewer)).json()
+    assert not bad["ok"] and bad["first_bad_seq"] == 2
+
+
+def test_audit_export_has_the_problem_statement_columns(full_client, generated, users):  # noqa: F811
+    import csv
+    import io
+
+    seeded, _ = generated
+    resp = full_client.get(f"{V}/cases/{seeded.case.id}/audit-events/export?format=csv",
+                           headers=as_user(users.reviewer))
+    assert resp.status_code == 200 and resp.headers["content-type"].startswith("text/csv")
+    rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
+    assert rows[0] == ["source file", "page/section", "original value", "revised value", "reviewer", "rationale",
+                       "timestamp", "version"]
+    assert len(rows) > 2 and all(len(r) == 8 for r in rows)
