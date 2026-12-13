@@ -1,0 +1,141 @@
+"""
+Policy checks: the case's compliance tests with the conclusion, the amount tested, and a recorded deviation.
+
+- GET /cases/{id}/policy-checks: the latest Compliance Test Record of each rule, the amount tested, and the
+  conclusion from pipeline/s7_policy/conclusion.conclude (never decided here).
+- PUT /cases/{id}/amount-tested (Analyst, with a reason): sets Case.amount_tested (the analyst's assumption for
+  headroom; not a recommendation), audits it, re-runs stages 6-7 (calculate_case with the amount, evaluate_case)
+  and returns the re-evaluated policy checks.
+- POST /cases/{id}/policy-checks/{rule_id}/deviation (IC member, with a note): records the deviation reference
+  and who approved it on a new version of a Fail test. The status stays Fail; the conclusion shows "Eligible only
+  under approved deviation". evaluate_case carries the deviation into later versions.
+
+Not here yet (questions to the pipeline owner, 13 Dec 2026):
+- `limits` (issuer, annual, industry, CME headroom): the pipeline does not compute or store them yet, so the list
+  is empty and the conclusion is drawn from the stored rule tests only.
+- POST .../override (Reviewer): evaluate_case would replace an overridden status on the next run (nothing marks a
+  status as set by a reviewer), so it waits for that.
+
+Inputs:   HTTP requests, DB session
+Outputs:  PolicyChecks; ComplianceTest
+Tests:    tests/test_api_writes.py (amount tested re-evaluates, deviation keeps Fail and changes the conclusion)
+Design:   docs/design.md §8 (rules, conclusion), §10.1
+Status:   in progress (see docs/file-ownership.md)
+"""
+
+from decimal import InvalidOperation
+from typing import Annotated
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from app.api import deps, writes
+from app.api.case_view import CaseReader, _rules, amount_tested, conclusion_of
+from app.api.errors import not_found, validation_error
+from app.api.record_views import RecordContext, compliance_test
+from app.api.serializers import CaseContext, actor_display, dec, latest_versions, users_by_id
+from app.core.audit_chain import append_event
+from app.core.decimal_ctx import D
+from app.models.case import Case
+from app.models.compliance_test import ComplianceTest
+from app.models.enums import Role, RuleStatus
+from app.models.user import User
+
+router = APIRouter()
+Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
+IcMember = Annotated[User, Depends(deps.require_role(Role.IC_MEMBER))]
+SIMULATED_LABEL = "Simulated data"
+
+
+def _test_json(t: ComplianceTest, rc: RecordContext, users: dict) -> dict:
+    rules = {r.id: r for r in _rules().rules}
+    out = compliance_test(t, rc, rules.get(t.rule_id))
+    if t.deviation_approved_by:
+        out["deviation_approved_by"] = actor_display(t.deviation_approved_by, users)[0]
+    return out
+
+
+def policy_checks(db: Session, case: Case) -> dict:
+    rules = _rules()
+    users = users_by_id(db)
+    rc = RecordContext(CaseContext(db, case.id))
+    tests = sorted(latest_versions(db, ComplianceTest, case.id), key=lambda t: t.rule_id)
+    items = [_test_json(t, rc, users) for t in tests]
+    simulated = any(i["simulated"] for i in items)
+    c = conclusion_of(db, case)
+    return {"case_id": str(case.id), "rules_version": rules.rules_version, "policy_version": rules.policy_version,
+            "policy_confirmed": rules.confirmed, "simulated": simulated,
+            "simulated_label": SIMULATED_LABEL if simulated else None,
+            "amount_tested": amount_tested(db, case, users), "rules": items,
+            "limits": [],                              # not computed by the pipeline yet (see the header)
+            "conclusion": {"text": c.text, "failing": list(c.failing), "failing_clauses": list(c.failing_clauses),
+                           "deviations": list(c.deviations), "manual_review": list(c.manual_review),
+                           "conditions": list(c.conditions), "reasons": list(c.reasons)}}
+
+
+@router.get("/cases/{case_id}/policy-checks")
+def get_policy_checks(case: CaseReader, db: deps.DB) -> dict:
+    return policy_checks(db, case)
+
+
+class AmountTested(BaseModel):
+    amount: str
+    reason: str | None = None
+
+
+@router.put("/cases/{case_id}/amount-tested")
+def set_amount_tested(case_id: str, body: AmountTested, user: Analyst, db: deps.DB) -> dict:
+    case = deps.get_case(db, case_id)
+    deps.ensure_case_writable(case)
+    deps.ensure_not_running(case)
+    reason = deps.require_reason(body.reason)
+    try:
+        amount = D(body.amount.strip().replace(",", ""))
+    except (InvalidOperation, ValueError):
+        raise validation_error(f"Not an amount in INR: {body.amount!r}", field="amount") from None
+    if not amount.is_finite() or amount <= 0:
+        raise validation_error("The amount tested is a positive amount in INR", field="amount")
+    before = case.amount_tested
+    case.amount_tested = amount
+    actor = deps.actor_of(user)
+    append_event(db, actor=actor, action="case.amount_tested", record_type="case", record_id=case.id,
+                 case_id=case.id, reason=reason, before_value={"amount_tested": dec(before)},
+                 after_value={"amount_tested": dec(amount),
+                              "note": "Assumption for testing headroom; not a recommendation"})
+    writes.rerun_downstream(db, case, actor)
+    db.commit()
+    return policy_checks(db, case)
+
+
+class Deviation(BaseModel):
+    base_version: int
+    deviation_reference: str | None = None
+    reviewer_note: str | None = None
+
+
+@router.post("/cases/{case_id}/policy-checks/{rule_id}/deviation")
+def record_deviation(case_id: str, rule_id: str, body: Deviation, user: IcMember, db: deps.DB) -> dict:
+    case = deps.get_case(db, case_id)
+    deps.ensure_case_writable(case)
+    deps.ensure_not_running(case)
+    t = next((x for x in latest_versions(db, ComplianceTest, case.id) if x.rule_id == rule_id), None)
+    if t is None:
+        raise not_found("Policy check", rule_id)
+    deps.check_base_version(t.version, body.base_version)
+    note = deps.require_reason(body.reviewer_note, "reviewer_note")
+    ref = deps.require_reason(body.deviation_reference, "deviation_reference")
+    if t.status != RuleStatus.FAIL:
+        raise validation_error(f"A deviation is recorded against a Fail; {rule_id} is {t.status.value}",
+                               field="rule_id", status=t.status.value)
+    deps.ensure_not_maker(user, case.created_by, "this case")
+    actor = deps.actor_of(user)
+    row = writes.new_version(t, actor, deviation_reference=ref, deviation_approved_by=actor, reviewer_note=note)
+    db.add(row)
+    db.flush()
+    append_event(db, actor=actor, action="policy.deviation_recorded", record_type="compliance_test",
+                 record_id=t.record_id, version=row.version, case_id=case.id, reason=note,
+                 before_value={"deviation_reference": t.deviation_reference},
+                 after_value={"rule_id": rule_id, "status": row.status.value, "deviation_reference": ref})
+    db.commit()
+    return _test_json(row, RecordContext(CaseContext(db, case.id)), users_by_id(db))

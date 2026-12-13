@@ -2,89 +2,89 @@
 # when the Detailed Data Document arrives. Vertical slice targets ~30 fields
 # marked slice: true.
 fields:
-  - {key: issuer.legal_name, group: issuer, type: text, critical: true, slice: true}
-  - {key: issuer.cin, group: issuer, type: text, critical: true, slice: true}
-  - {key: issuer.industry, group: issuer, type: text, critical: true, slice: true}
-  - {key: issuer.credit_rating, group: issuer, type: rating, critical: true, slice: true}
+  - {key: issuer.legal_name, label: "Legal name", group: issuer, type: text, critical: true, slice: true}
+  - {key: issuer.cin, label: "CIN", group: issuer, type: text, critical: true, slice: true}
+  - {key: issuer.industry, label: "Industry (bank classification)", group: issuer, type: text, critical: true, slice: true}
+  - {key: issuer.credit_rating, label: "Credit rating", group: issuer, type: rating, critical: true, slice: true}
   # Evidence that non-controlling interests are nil (the RHP states every subsidiary is wholly owned): lets
   # PAT attributable to owners be derived as PAT (calculations.yaml pat_attributable_derived).
-  - {key: issuer.subsidiaries_wholly_owned, group: issuer, type: "enum[yes]", critical: false, slice: false}
+  - {key: issuer.subsidiaries_wholly_owned, label: "All subsidiaries wholly owned", group: issuer, type: "enum[yes]", critical: false, slice: false}
   # The issuer's own statement of the share of its intellectual property it owns (Our business): a cited value
   # the narrative may use as a placeholder instead of writing the figure.
-  - {key: issuer.ip_ownership, group: issuer, type: ratio, critical: false, slice: true}
-  - {key: issue.type, group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
-  - {key: issue.fresh_issue_amount, group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
-  - {key: issue.fresh_issue_expenses, group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
-  - {key: issue.ofs_shares, group: issue, type: count, critical: true, slice: true}
-  - {key: issue.face_value, group: issue, type: per_share, critical: true, slice: true}
-  - {key: issue.price_band_lower, group: issue, type: per_share, critical: true, slice: true}
-  - {key: issue.price_band_upper, group: issue, type: per_share, critical: true, slice: true}
-  - {key: issue.lot_size, group: issue, type: count, critical: true, slice: true}
-  - {key: issue.anchor_date, group: issue, type: date, critical: true, slice: true}
-  - {key: issue.bid_open, group: issue, type: date, critical: true, slice: true}
-  - {key: issue.bid_close, group: issue, type: date, critical: true, slice: true}
-  - {key: issue.qib_portion_shares, group: issue, type: count, critical: true, slice: false,
+  - {key: issuer.ip_ownership, label: "Intellectual property owned", group: issuer, type: ratio, critical: false, slice: true}
+  - {key: issue.type, label: "Issue type", group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
+  - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
+  - {key: issue.fresh_issue_expenses, label: "Fresh issue expenses", group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
+  - {key: issue.ofs_shares, label: "Offer for sale shares", group: issue, type: count, critical: true, slice: true}
+  - {key: issue.face_value, label: "Face value", group: issue, type: per_share, critical: true, slice: true}
+  - {key: issue.price_band_lower, label: "Price band (lower)", group: issue, type: per_share, critical: true, slice: true}
+  - {key: issue.price_band_upper, label: "Price band (upper)", group: issue, type: per_share, critical: true, slice: true}
+  - {key: issue.lot_size, label: "Lot size", group: issue, type: count, critical: true, slice: true}
+  - {key: issue.anchor_date, label: "Anchor bidding date", group: issue, type: date, critical: true, slice: true}
+  - {key: issue.bid_open, label: "Bid/offer opens", group: issue, type: date, critical: true, slice: true}
+  - {key: issue.bid_close, label: "Bid/offer closes", group: issue, type: date, critical: true, slice: true}
+  - {key: issue.qib_portion_shares, label: "QIB portion shares", group: issue, type: count, critical: true, slice: false,
      derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares], when: "issue.type == ofs"}}
-  - {key: issue.employee_reservation_shares, group: issue, type: count, critical: false, slice: false}
-  - {key: issue.brlms, group: issue, type: list, critical: false, slice: true}
-  - {key: issue.registrar, group: issue, type: text, critical: false, slice: true}
-  - {key: issue.listing_exchanges, group: issue, type: list, critical: false, slice: true}
-  - {key: shareholding.pre_issue_shares, group: shareholding, type: count, critical: true, slice: true}
-  - {key: shareholding.promoter_pre_pct, group: shareholding, type: ratio, critical: true, slice: true}
-  - {key: shareholding.promoter_pre_shares, group: shareholding, type: count, critical: false, slice: false}
-  - {key: shareholding.promoter_post_shares, group: shareholding, type: count, critical: true, slice: true}
-  - {key: financial.revenue_from_operations, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.other_income, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.total_income, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.ebitda, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.finance_cost, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.pbt, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.pat, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false}
+  - {key: issue.brlms, label: "Book running lead managers", group: issue, type: list, critical: false, slice: true}
+  - {key: issue.registrar, label: "Registrar", group: issue, type: text, critical: false, slice: true}
+  - {key: issue.listing_exchanges, label: "Listing exchanges", group: issue, type: list, critical: false, slice: true}
+  - {key: shareholding.pre_issue_shares, label: "Pre-issue shares", group: shareholding, type: count, critical: true, slice: true}
+  - {key: shareholding.promoter_pre_pct, label: "Promoter and promoter group holding (pre-issue)", group: shareholding, type: ratio, critical: true, slice: true}
+  - {key: shareholding.promoter_pre_shares, label: "Promoter and promoter group shares (pre-issue)", group: shareholding, type: count, critical: false, slice: false}
+  - {key: shareholding.promoter_post_shares, label: "Promoter and promoter group shares (post-issue)", group: shareholding, type: count, critical: true, slice: true}
+  - {key: financial.revenue_from_operations, label: "Revenue from operations", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.other_income, label: "Other income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.total_income, label: "Total income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.ebitda, label: "EBITDA", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.finance_cost, label: "Finance cost", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.pbt, label: "Profit before tax", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.pat, label: "Restated profit after tax", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   # derived: when the field is not printed but the metric's inputs are (and `when` holds), the gap is recorded
   # as not printed (non-critical, no exception): the calculations use the derived metric, cited to its inputs.
-  - {key: financial.pat_attributable_to_owners, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
+  - {key: financial.pat_attributable_to_owners, label: "Profit after tax attributable to owners", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
      derived: {metric: pat_attributable_derived, from: [financial.pat], when: "issuer.subsidiaries_wholly_owned == yes"}}
-  - {key: financial.net_worth, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.total_borrowings, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
+  - {key: financial.net_worth, label: "Net worth", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.total_borrowings, label: "Total borrowings", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
      derived: {metric: total_borrowings_derived, from: [financial.current_borrowings, financial.non_current_borrowings]}}
-  - {key: financial.current_borrowings, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.non_current_borrowings, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.cash_and_equivalents, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
-  - {key: financial.diluted_eps, group: financial, type: per_share, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.current_borrowings, label: "Current borrowings", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.non_current_borrowings, label: "Non-current borrowings", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cash_and_equivalents, label: "Cash and cash equivalents", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  - {key: financial.diluted_eps, label: "Diluted EPS", group: financial, type: per_share, critical: true, slice: true, per_basis: true, per_period: true}
   # Issuer-reported figures: the issuer's own printed number, shown beside a calculated metric that is
   # Non-comparable period (labelled "as presented by the issuer; bases differ"). Never a calculation or rule input.
-  - {key: financial.revenue_growth_issuer_reported, group: financial, type: ratio, critical: false, slice: true, per_period: true, reported_only: true, shows_beside: revenue_growth_yoy, note: "year-on-year revenue growth as printed by the issuer (RHP risk factors)"}
-  - {key: financial.trade_receivables, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.inventories, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.trade_payables, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.cfo, group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.revenue_growth_issuer_reported, label: "Revenue growth (issuer-reported)", group: financial, type: ratio, critical: false, slice: true, per_period: true, reported_only: true, shows_beside: revenue_growth_yoy, note: "year-on-year revenue growth as printed by the issuer (RHP risk factors)"}
+  - {key: financial.trade_receivables, label: "Trade receivables", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.inventories, label: "Inventories", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.trade_payables, label: "Trade payables", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cfo, label: "Cash flow from operations", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   # Accounting consistency check inputs (design §7.3; added 12 Dec 2026). Not used by policy rules. Lines marked
   # optional are taken as nil by the checks when the statement does not report them.
-  - {key: financial.total_assets, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.total_equity, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.total_liabilities, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.total_expenses, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.exceptional_items, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
-  - {key: financial.share_of_associates, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
-  - {key: financial.total_tax_expense, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.basic_eps, type: per_share, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.weighted_average_shares_basic, type: count, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.cash_opening, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, opening cash and cash equivalents"}
-  - {key: financial.net_cash_flow, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.cash_fx_difference, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true}
-  - {key: financial.cash_closing, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, closing cash and cash equivalents"}
-  - {key: financial.segment_revenue, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, per_segment: true, note: "stored as financial.segment_revenue.<segment>"}
-  - {key: valuation.peers, group: valuation, type: list, critical: true, slice: false}
+  - {key: financial.total_assets, label: "Total assets", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_equity, label: "Total equity", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_liabilities, label: "Total liabilities", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_expenses, label: "Total expenses", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.exceptional_items, label: "Exceptional items", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
+  - {key: financial.share_of_associates, label: "Share of profit of associates", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
+  - {key: financial.total_tax_expense, label: "Total tax expense", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.basic_eps, label: "Basic EPS", type: per_share, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.weighted_average_shares_basic, label: "Weighted average shares (basic)", type: count, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cash_opening, label: "Opening cash and cash equivalents", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, opening cash and cash equivalents"}
+  - {key: financial.net_cash_flow, label: "Net cash flow", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.cash_fx_difference, label: "Exchange difference on cash", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true}
+  - {key: financial.cash_closing, label: "Closing cash and cash equivalents", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, closing cash and cash equivalents"}
+  - {key: financial.segment_revenue, label: "Segment revenue", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, per_segment: true, note: "stored as financial.segment_revenue.<segment>"}
+  - {key: valuation.peers, label: "Listed peers", group: valuation, type: list, critical: true, slice: false}
   # The RHP's printed average P/E of the peer set (Basis for offer price summary sentence), shown beside the
   # calculated median (calculations.yaml peer_median_pe); stored only when it matches the table.
-  - {key: valuation.peer_pe_average, group: valuation, type: multiple, critical: false, slice: false}
-  - {key: anchor.total_amount, group: anchor, type: currency, critical: true, slice: true}
-  - {key: anchor.total_shares, group: anchor, type: count, critical: true, slice: false}
-  - {key: anchor.allocations, group: anchor, type: list, critical: true, slice: false}
-  - {key: bank.existing_holding_shares, group: bank, type: count, critical: true, slice: true}
-  - {key: bank.industry_category, group: bank, type: text, critical: false, slice: false}
-  - {key: bank.industry_utilisation, group: bank, type: currency, critical: true, slice: true}
-  - {key: bank.industry_pending_commitments, group: bank, type: currency, critical: true, slice: true}
-  - {key: bank.group_utilisation, group: bank, type: currency, critical: false, slice: true}
-  - {key: bank.group_pending_commitments, group: bank, type: currency, critical: false, slice: true}
+  - {key: valuation.peer_pe_average, label: "Peer average P/E (as printed)", group: valuation, type: multiple, critical: false, slice: false}
+  - {key: anchor.total_amount, label: "Anchor amount", group: anchor, type: currency, critical: true, slice: true}
+  - {key: anchor.total_shares, label: "Anchor shares", group: anchor, type: count, critical: true, slice: false}
+  - {key: anchor.allocations, label: "Anchor allocations", group: anchor, type: list, critical: true, slice: false}
+  - {key: bank.existing_holding_shares, label: "Bank's existing holding (shares)", group: bank, type: count, critical: true, slice: true}
+  - {key: bank.industry_category, label: "Industry category (bank classification)", group: bank, type: text, critical: false, slice: false}
+  - {key: bank.industry_utilisation, label: "Industry exposure utilised", group: bank, type: currency, critical: true, slice: true}
+  - {key: bank.industry_pending_commitments, label: "Industry pending commitments", group: bank, type: currency, critical: true, slice: true}
+  - {key: bank.group_utilisation, label: "Group exposure utilised", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.group_pending_commitments, label: "Group pending commitments", group: bank, type: currency, critical: false, slice: true}
   # ... remaining groups from design §6 (valuation peers, risk, objects, market, bank internal)
