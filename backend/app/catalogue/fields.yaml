@@ -9,6 +9,9 @@ fields:
   # Evidence that non-controlling interests are nil (the RHP states every subsidiary is wholly owned): lets
   # PAT attributable to owners be derived as PAT (calculations.yaml pat_attributable_derived).
   - {key: issuer.subsidiaries_wholly_owned, group: issuer, type: "enum[yes]", critical: false, slice: false}
+  # The issuer's own statement of the share of its intellectual property it owns (Our business): a cited value
+  # the narrative may use as a placeholder instead of writing the figure.
+  - {key: issuer.ip_ownership, group: issuer, type: ratio, critical: false, slice: true}
   - {key: issue.type, group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
   - {key: issue.fresh_issue_amount, group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
   - {key: issue.fresh_issue_expenses, group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
@@ -72,6 +75,9 @@ fields:
   - {key: financial.cash_closing, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, closing cash and cash equivalents"}
   - {key: financial.segment_revenue, type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, per_segment: true, note: "stored as financial.segment_revenue.<segment>"}
   - {key: valuation.peers, group: valuation, type: list, critical: true, slice: false}
+  # The RHP's printed average P/E of the peer set (Basis for offer price summary sentence), shown beside the
+  # calculated median (calculations.yaml peer_median_pe); stored only when it matches the table.
+  - {key: valuation.peer_pe_average, group: valuation, type: multiple, critical: false, slice: false}
   - {key: anchor.total_amount, group: anchor, type: currency, critical: true, slice: true}
   - {key: anchor.total_shares, group: anchor, type: count, critical: true, slice: false}
   - {key: anchor.allocations, group: anchor, type: list, critical: true, slice: false}

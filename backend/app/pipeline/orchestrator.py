@@ -244,7 +244,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
 
     narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
                                           provider=get_provider(llm_provider) if llm_provider else None,
-                                          record=record_llm)
+                                          record=record_llm, as_of=case.appraisal_as_of)
     files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
                                              narratives=narratives)
     ic_note.store_sections(session, frozen, used, docs)

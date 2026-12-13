@@ -38,6 +38,21 @@ def qib_portion_max(offer: Decimal, employee: Decimal, kind: str, share: str) ->
     return ((offer - employee) * D(share)).to_integral_value(rounding=ROUND_FLOOR)
 
 
+@metric("promoter_pre_pct_computed")
+def promoter_pre_pct_computed(held: Decimal, total: Decimal, printed: Decimal, tolerance: str) -> tuple[Decimal, str]:
+    """Promoter and promoter group pre-offer shares / pre-offer shares, a cross-check of the printed percentage
+    (which stays the value). The printed total sums rounded row percentages, so it may differ by up to tolerance;
+    beyond it the two are in conflict and a reviewer picks (never silently)."""
+    from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT
+
+    pct = div(held, total)
+    if abs(pct - printed) > D(tolerance):
+        raise NotMeaningful(MetricExceptionStatus.CONFLICT_IN_INPUT,
+                            f"{DERIVED_CONFLICT}: shareholding.promoter_pre_pct {printed} against computed "
+                            f"{pct.quantize(D('0.0001'))} (shares), beyond rounding of summed percentages")
+    return pct, "cross-check of the printed value (kept): within rounding of summed percentages"
+
+
 @metric("post_issue_shares")
 def post_issue_shares(pre_issue_shares: Decimal, fresh_shares: Decimal) -> Decimal:
     return pre_issue_shares + fresh_shares
@@ -80,8 +95,9 @@ def _median(values: list[Decimal]) -> Decimal:
     return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
 
 
-@metric("pe_premium_to_peer_median")
-def pe_premium_to_peer_median(pe: Decimal, peers: list[dict[str, Any]]) -> tuple[Decimal, str]:
+def _peer_median(peers: list[dict[str, Any]]) -> tuple[Decimal, str]:
+    """Median P/E of the peers with a meaningful one; the note lists those excluded as NM and names a peer reported
+    on a basis other than the rest (a standalone peer among consolidated ones)."""
     usable, excluded = [], []
     for peer in peers:
         value = peer.get("pe")
@@ -89,10 +105,23 @@ def pe_premium_to_peer_median(pe: Decimal, peers: list[dict[str, Any]]) -> tuple
         (usable if value is not None and value > 0 else excluded).append((peer.get("name", "?"), value))
     if not usable:
         raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "no peer with a meaningful P/E")
-    median = _median([v for _, v in usable])
     note = f"Peer median P/E over {len(usable)} peers"
     if excluded:
         note += "; excluded as NM: " + ", ".join(str(name) for name, _ in excluded)
+    standalone = [str(p.get("name", "?")) for p in peers if str(p.get("basis", "")).casefold() == "standalone"]
+    if standalone and len(standalone) < len(peers):
+        note += "; reported on a standalone basis (the others consolidated): " + ", ".join(standalone)
+    return _median([v for _, v in usable]), note
+
+
+@metric("peer_median_pe")
+def peer_median_pe(peers: list[dict[str, Any]]) -> tuple[Decimal, str]:
+    return _peer_median(peers)
+
+
+@metric("pe_premium_to_peer_median")
+def pe_premium_to_peer_median(pe: Decimal, peers: list[dict[str, Any]]) -> tuple[Decimal, str]:
+    median, note = _peer_median(peers)
     return div(pe, median) - 1, note
 
 

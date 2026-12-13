@@ -286,7 +286,8 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     root = tmp_path / "fixtures"
     for section, answer in (("Strengths", Scripted().answers[0]), ("Key risks", Scripted().answers[1])):
         req = narrative.build_request(section, "Example Ltd", narrative.placeholders(frozen, [doc]),
-                                      narrative.passages(session, store, [doc], section))
+                                      narrative.passages(session, store, [doc], section),
+                                      narrative.known_dates(frozen))
         from app.llm.adapter import LLMResult
         record_fixture(req, LLMResult(answer, "groq", "gpt", req.prompt_id, req.prompt_version, "k"), root)
     again = narrative.write_sections(session, store, frozen, [doc], "Example Ltd",           # cache key has the

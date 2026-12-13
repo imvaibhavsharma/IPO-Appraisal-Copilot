@@ -321,6 +321,12 @@ RULES: tuple[Rule, ...] = (
          _rx(r"\bOur\s+Company\s+operates\s+in\s+the\s+(?P<ind>[a-z][a-z/&-]*(?:\s+[a-z][a-z/&-]*){0,4}?)\s+"
              r"(?:sector|industry)\b"),
          (Output("issuer.industry", "ind", lambda s: " ".join(s.split())),)),
+    # The issuer's own statement of how much of its intellectual property it owns: "as it owns 100% of its
+    # intellectual property" in Our business (Tonbo PDF page 257). The same claim attributed to a third party
+    # ("As per the F&S Report, ... we own 100% of our intellectual property") is not the issuer's statement.
+    Rule("business.ip_ownership", _OFFER_DOCS, frozenset({"Our business"}),
+         _rx(r"(?P<phrase>\bas\s+it\s+owns\s+(?P<pct>\d{1,3}(?:\.\d+)?)\s?%\s+of\s+its\s+intellectual\s+property)"),
+         (Output("issuer.ip_ownership", "pct", _pct_cell, cite=("phrase",), base_unit="ratio"),)),
     # "Employee Reservation Portion of up to 14,000 Equity Shares" in the capital structure's offer lines: the Net
     # Offer is the Offer less this reservation (the QIB portion is derived from it, calculations.yaml).
     Rule("capital.employee_reservation", _OFFER_DOCS, frozenset({"Capital structure"}),

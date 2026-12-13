@@ -68,10 +68,11 @@ SECTION_FIELDS = {
 }
 SECTION_METRICS = {
     "Executive summary": ["issue_size", "market_cap_post_issue"],
-    "Issue details": ["issue_size", "post_issue_shares", "free_float_post_issue"],
+    "Issue details": ["issue_size", "post_issue_shares", "free_float_post_issue", "promoter_pre_pct_computed"],
     "Financial performance": ["revenue_growth_yoy", "revenue_cagr", "ebitda_margin", "pat_margin", "roe", "roce",
                               "debt_to_equity", "interest_coverage"],
-    "Valuation and peers": ["market_cap_post_issue", "pe", "ev_ebitda", "pb"],
+    "Valuation and peers": ["market_cap_post_issue", "pe", "ev_ebitda", "pb", "peer_median_pe",
+                            "pe_premium_to_peer_median"],
     "Anchor analysis": ["anchor_share_of_issue", "anchor_top5_concentration", "anchor_mix_mf", "anchor_mix_insurer",
                         "anchor_mix_fpi", "anchor_mix_other"],
 }

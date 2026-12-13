@@ -55,9 +55,16 @@ _PLACEHOLDER = re.compile(r"\{(\w+)(?:\.(\w+))?\}")     # {arg} or {arg.column} 
 ANCHOR_COLUMNS = {"shares": "C", "amount": "E", "category": "G"}
 
 
+# where the key does not read well
+LABELS = {"issuer.ip_ownership": "Share of intellectual property owned",
+          "promoter_pre_pct_computed": "Promoter and promoter group pre-offer % (computed from shares)",
+          "valuation.peer_pe_average": "Peer average P/E (as printed)", "peer_median_pe": "Peer median P/E",
+          "pe_premium_to_peer_median": "P/E premium to peer median"}
+
+
 def label(key: str) -> str:
     """'financial.revenue_from_operations' -> 'Revenue from operations'."""
-    return key.split(".", 1)[-1].replace("_", " ").capitalize()
+    return LABELS.get(key) or key.split(".", 1)[-1].replace("_", " ").capitalize()
 
 
 def _cell_value(v: Any) -> Any:

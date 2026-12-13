@@ -48,6 +48,19 @@ metrics:
     inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type}
     constants: {share: "0.5"}
     note: "derived: the most the QIB portion can be (not more than 50% of the Net Offer); the printed count wins"
+  # Decision 13 Dec 2026: the printed promoter and promoter group pre-offer % (18.57%, the shareholding pattern's
+  # total of rounded row percentages) stays the value; this computes it from the share counts as a cross-check.
+  # Tolerance: a total of up to four rounded percentages (0.005 percentage points each); beyond it, a Conflicting
+  # value exception.
+  - key: promoter_pre_pct_computed
+    formula: "Promoter and promoter group pre-offer shares / Pre-offer shares (cross-check of the printed %)"
+    excel: '=IF({total}>0,IF(ABS({held}/{total}-{printed})<={tolerance},{held}/{total},"Conflict"),"NM")'
+    unit: ratio
+    period: none
+    inputs: {held: shareholding.promoter_pre_shares, total: shareholding.pre_issue_shares,
+             printed: shareholding.promoter_pre_pct}
+    constants: {tolerance: "0.0002"}
+    note: "cross-check: the printed percentage is kept"
   # --- 7.1 Financial metrics (each reporting basis separately) -----------------------------------------------
   - key: revenue_growth_yoy
     formula: "Revenue(t) / Revenue(t-1) - 1"
@@ -199,6 +212,14 @@ metrics:
     unit: x
     period: latest_fy
     inputs: {post_net_worth: metric.post_issue_net_worth, market_cap: metric.market_cap_post_issue}
+  # Decision 13 Dec 2026: the RHP's printed average peer P/E is shown as a cited field (valuation.peer_pe_average);
+  # the median is calculated here, and the premium is measured against it.
+  - key: peer_median_pe
+    formula: "Median P/E of the listed peers (peers with NM excluded and listed)"
+    excel: '=IFERROR(MEDIAN({peers.pe}),"NM")'
+    unit: x
+    period: none
+    inputs: {peers: valuation.peers}
   - key: pe_premium_to_peer_median
     formula: "Issuer P/E / Median peer P/E - 1 (peers with NM excluded and listed)"
     excel: '=IFERROR({pe}/MEDIAN({peers.pe})-1,"NM")'

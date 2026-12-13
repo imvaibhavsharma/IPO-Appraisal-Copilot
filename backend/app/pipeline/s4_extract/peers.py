@@ -11,11 +11,15 @@ Reads the listed industry peers from the RHP's "Comparison of accounting ratios 
 - Cross-checks, each failing one an issue and nothing stored: every peer's P/E equals its closing price divided by
   its diluted EPS, within the rounding of the three printed figures; where the section prints the peer set's
   highest, lowest and average P/E, they equal the table's (average rounded half up to two decimals).
+- The printed average P/E is its own cited field (valuation.peer_pe_average, the summary sentence's figure), stored
+  only when it matches the table; the median is calculated (calculations.yaml peer_median_pe), never read.
+- A peer reported on a basis other than the rest (Tonbo: Data Patterns, standalone) is named in the table's note.
 - The LLM is not involved.
 
 Inputs:   the offer document's pages in the Basis for offer price section, with word boxes
-Outputs:  TextResult with one valuation.peers candidate (list of dicts, numbers as strings) or the issues;
-          stored with text_fields.store_candidates (code version peers.1, audit action document.peers_read)
+Outputs:  TextResult with a valuation.peers candidate (list of dicts, numbers as strings) and, where printed, a
+          valuation.peer_pe_average candidate, or the issues; stored with text_fields.store_candidates (code
+          version peers.2, audit action document.peers_read)
 Tests:    tests/test_peers.py: synthetic table and checks; the Tonbo RHP's five peers (printed page 141)
 Design:   docs/design.md §6, §7.1
 Status:   done (see docs/file-ownership.md)
@@ -30,9 +34,10 @@ from app.core.errors import NormalisationError
 from app.pipeline.s4_extract.text_fields import TextCandidate, TextIssue, TextPage, TextResult, reading_text
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number
 
-CODE_VERSION = "peers.1"
+CODE_VERSION = "peers.2"
 SECTION = "Basis for offer price"
 FIELD = "valuation.peers"
+AVERAGE = "valuation.peer_pe_average"
 _R = r"(?:₹|`|Rs\.?)"
 _HEADER = re.compile(
     r"Comparison\s+of\s+accounting\s+ratios\s+with\s+listed\s+industry\s+peers\s+Name\s+of\s+the\s+Company\s+"
@@ -71,10 +76,11 @@ def _pe_check(name: str, row: dict) -> str | None:
 def extract_peers(pages: Iterable[TextPage]) -> TextResult:
     out = TextResult()
     pages = [p for p in pages if p.section == SECTION]
-    summary = None
+    summary, summary_at = None, None
     for page in pages:
-        if summary is None and (s := _SUMMARY.search(reading_text(page.words).text)):
-            summary = s
+        rt = reading_text(page.words)
+        if summary is None and (s := _SUMMARY.search(rt.text)):
+            summary, summary_at = s, (page.page_index, rt)
     for page in pages:
         rt = reading_text(page.words)
         head = _HEADER.search(rt.text)
@@ -116,9 +122,19 @@ def extract_peers(pages: Iterable[TextPage]) -> TextResult:
             note = "highest, lowest and average P/E match the section's summary"
         raw = (f"{len(peers)} listed peers as printed ({'; '.join(p['name'] for p in peers)}); P/E on closing prices "
                f"as on {head.group('date')}; {note}")
+        bases = {p["basis"] for p in peers}
+        if len(bases) > 1:
+            for basis in sorted(bases):
+                if (odd := [p["name"] for p in peers if p["basis"] == basis]) and len(odd) < len(peers) / 2:
+                    raw += f"; reported on a {basis.lower()} basis: {', '.join(odd)}"
         if problems:
             out.issues.append(TextIssue(FIELD, page.page_index, box, raw[:200], "; ".join(problems)))
             return out
         out.candidates.append(TextCandidate(FIELD, peers, raw, None, None, page.page_index, box, "peers.table"))
+        if summary is not None and pes:
+            at, srt = summary_at
+            if (avg_box := srt.box([summary.span("avg")])) is not None:
+                out.candidates.append(TextCandidate(AVERAGE, Decimal(summary.group("avg")), summary.group("avg"), "x",
+                                                    "x", at, avg_box, "peers.summary_average"))
         return out
     return out

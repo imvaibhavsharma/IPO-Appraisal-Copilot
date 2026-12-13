@@ -11,7 +11,9 @@ adapter and the narrative guard (design §4.9).
   RHP's Risk factors section; Strengths get the text under "Our strengths" in Our business, up to "Our
   strategies", at most three pages. Each passage carries its PDF page index and printed page.
 - The LLM (llm/adapter.call_llm; mock by default, fixtures in tests/fixtures/llm/) answers sentences with
-  placeholders and cited pages; narrative_guard checks each one. Blocked sentences are never printed: one
+  placeholders and cited pages; narrative_guard checks each one. The request lists the case's own periods and
+  dates (known_dates: full fiscal years and stubs of its period records, issue dates, appraisal as-of in IST):
+  the only dates and period phrases the guard lets through. Blocked sentences are never printed: one
   Narrative guard exception per section lists them (High, blocking, clear before final), raised once while open.
 - No answer (no fixture, provider refused, error): the section says the narrative is not available and why; the
   reviewer writes it.
@@ -34,6 +36,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta, timezone, UTC
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -47,7 +50,8 @@ from app.core.storage import Storage
 from app.models.base import utcnow
 from app.llm.adapter import LLMError, LLMRequest, call_llm
 from app.llm.cache import StorageCache
-from app.models.enums import Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType, Severity
+from app.models.enums import (Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType,
+                              PeriodType, Severity)
 from app.models.exception import ExceptionRecord
 from app.models.extracted_field import ExtractedField
 from app.models.calculated_metric import CalculatedMetric
@@ -56,10 +60,10 @@ from app.models.page import Page
 from app.pipeline.s4_extract.text_fields import load_pages, reading_text
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s8_generate.freeze import Frozen
-from app.pipeline.s8_generate.narrative_guard import GuardedSentence, Placeholder, guard
+from app.pipeline.s8_generate.narrative_guard import GuardedSentence, KnownDates, Placeholder, guard
 
 ACTOR = "system:s8_generate"
-PROMPT = ("narrative_section", "v1")
+PROMPT = ("narrative_section", "v2")
 SECTIONS = ("Strengths", "Key risks")
 MAX_RISKS = 15
 MAX_PAGE_CHARS = 2500
@@ -215,18 +219,39 @@ def passages(session: Session, storage: Storage, documents: Iterable[Any], secti
     return out
 
 
+# --- known periods and dates --------------------------------------------------------------------------------
+IST = timezone(timedelta(hours=5, minutes=30))
+ISSUE_DATES = {"issue.anchor_date": "Anchor date", "issue.bid_open": "Bid/offer opens",
+               "issue.bid_close": "Bid/offer closes"}
+
+
+def known_dates(frozen: Frozen, as_of: Any = None) -> KnownDates:
+    """The frozen version's own periods (full years, stubs) and dates (issue dates, appraisal as-of in IST)."""
+    recs = [*frozen.fields, *frozen.metrics]
+    full = {r.period_end for r in recs if r.period_type == PeriodType.FULL_YEAR and r.period_end}
+    stubs = {(r.period_months, r.period_end) for r in recs
+             if r.period_type == PeriodType.STUB and r.period_end and r.period_months}
+    dates = {name: f.value_date for f in frozen.fields if (name := ISSUE_DATES.get(f.field_name))
+             and isinstance(f.value_date, date)}
+    if as_of is not None:
+        dates["Appraisal as-of"] = (as_of if as_of.tzinfo else as_of.replace(tzinfo=UTC)).astimezone(IST).date()
+    return KnownDates.build(full_years=full, stubs=stubs, dates=dates)
+
+
 # --- writing a section --------------------------------------------------------------------------------------
-def build_request(section: str, issuer: str, values: dict[str, Placeholder], found: list[Passage]) -> LLMRequest:
+def build_request(section: str, issuer: str, values: dict[str, Placeholder], found: list[Passage],
+                  known: KnownDates | None = None) -> LLMRequest:
     table = "\n".join(f"{p.pid} | {p.label} | {p.display}" for p in values.values())
     what = ("the issuer's key risks, from its risk factors" if section == "Key risks" else
             "the issuer's strengths as the issuer states them")
-    return LLMRequest(PROMPT[0], PROMPT[1], [f"Verified values (ID | value | as displayed):\n{table}",
+    dated = [f"Known periods and dates (the only ones you may write):\n{known.describe() or 'none'}"] if known else []
+    return LLMRequest(PROMPT[0], PROMPT[1], [f"Verified values (ID | value | as displayed):\n{table}", *dated,
                                              *[p.block() for p in found]], [], SCHEMA, "Public",
                       task=f"Write the '{section}' section of the IC Note on {issuer}: {what}.")
 
 
 def write_section(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], section: str,
-                  issuer: str, *, provider: Any = None, record: bool = False) -> SectionNarrative:
+                  issuer: str, *, provider: Any = None, record: bool = False, as_of: Any = None) -> SectionNarrative:
     out = SectionNarrative(section)
     found = passages(session, storage, documents, section)
     if not found:
@@ -234,7 +259,8 @@ def write_section(session: Session, storage: Storage, frozen: Frozen, documents:
         return out
     out.placeholders = placeholders(frozen, documents)
     out.page_labels = {p.page_index: p.page_label or str(p.page_index) for p in found}
-    req = build_request(section, issuer, out.placeholders, found)
+    known = known_dates(frozen, as_of)
+    req = build_request(section, issuer, out.placeholders, found, known)
     try:
         result = call_llm(req, provider=provider, cache=StorageCache(storage))
     except LLMError as e:
@@ -246,7 +272,8 @@ def write_section(session: Session, storage: Storage, frozen: Frozen, documents:
         record_fixture(req, result)
     append_event(session, actor=ACTOR, case_id=frozen.version.case_id, record_type="case_version",
                  record_id=frozen.version.id, action="llm.called", after_value={"section": section, **out.log})
-    out.sentences = guard(result.data.get("sentences", []), out.placeholders, {p.page_index: p.text for p in found})
+    out.sentences = guard(result.data.get("sentences", []), out.placeholders, {p.page_index: p.text for p in found},
+                          known)
     if not out.printed:
         out.note = "every sentence was blocked by the narrative guard"
     return out
@@ -262,7 +289,7 @@ def _locked(session: Session, case_id: Any, section: str) -> IcNoteSection | Non
 
 
 def write_sections(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], issuer: str, *,
-                   provider: Any = None, record: bool = False) -> dict[str, SectionNarrative]:
+                   provider: Any = None, record: bool = False, as_of: Any = None) -> dict[str, SectionNarrative]:
     """Strengths and Key risks for one frozen version, guarded; Narrative guard exceptions for blocked text."""
     out = {}
     for section in SECTIONS:
@@ -273,7 +300,7 @@ def write_sections(session: Session, storage: Storage, frozen: Frozen, documents
             out[section] = n
             continue
         out[section] = write_section(session, storage, frozen, documents, section, issuer, provider=provider,
-                                     record=record)
+                                     record=record, as_of=as_of)
         _raise_blocked(session, frozen.version.case_id, out[section])
     return out
 

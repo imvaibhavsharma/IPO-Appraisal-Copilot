@@ -237,6 +237,29 @@ def test_real_rhp_industry_defence_electronics_on_printed_page_22():
     assert [(c.value, c.page_index) for c in found] == [("defence electronics", 26)]
 
 
+def test_ip_ownership_is_the_issuers_own_statement_in_our_business():
+    text = ("Our Company is one of the few companies in India with no dependence on external technology partners as "
+            "it owns 100% of its intellectual property since Fiscal 2024, pursuant to assignment agreements.")
+    res = extract_document("rhp", [page(text, index=257, section="Our business")])
+    (c,) = [c for c in res.candidates if c.field_name == "issuer.ip_ownership"]
+    assert (c.value, c.base_unit, c.page_index) == (D("1.00"), "ratio", 257)
+    assert c.raw_text == "100" and c.bbox is not None                # the box covers the whole statement
+    assert not extract_document("rhp", [page(text, section="Industry overview")]).candidates  # third-party report
+    reported = ("As per the F&S Report, our Company is one of the few companies in India with no dependence on "
+                "external technology partners as we own 100% of our intellectual property since Fiscal 2024.")
+    assert not [c for c in extract_document("rhp", [page(reported, section="Our business")]).candidates
+                if c.field_name == "issuer.ip_ownership"]
+
+
+def test_ip_ownership_has_a_readable_label_and_is_a_placeholder_value():
+    from app.pipeline.s8_generate.excel_working import label
+    from app.pipeline.s8_generate.narrative import _slice_fields
+
+    assert label("issuer.ip_ownership") == "Share of intellectual property owned"
+    assert label("financial.revenue_from_operations") == "Revenue from operations"
+    assert "issuer.ip_ownership" in _slice_fields()
+
+
 AD_ROWS = ("3. Pre-Offer and post-Offer shareholding of our Promoters, the members of our Promoter Group",
            "Promoters (A)",
            "1. Ankit Kumar 3,036,700 5.30 2,456,700 4.29 2,456,700 4.29",

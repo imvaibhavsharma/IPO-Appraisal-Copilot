@@ -511,6 +511,43 @@ def test_registry_alternatives_are_a_printed_field_then_derived_metrics():
     assert "metric.total_borrowings_derived" in spec.input_keys
 
 
+def test_peer_median_pe_is_its_own_metric_and_both_peer_notes_flag_a_standalone_peer():
+    def peer(name, pe, basis="Consolidated"):
+        return {"name": name, "basis": basis, "pe": pe}
+
+    peers = [peer("Paras", "117.74"), peer("Data Patterns", "87.29", "Standalone"), peer("Astra", "83.92"),
+             peer("Zen", "73.44"), peer("BEL", "45.70"), peer("Loss Co", None)]
+    res = run([Value("valuation.peers", peers)])
+    median = res.one("peer_median_pe")
+    assert median.value == D("83.92") and median.unit == "x"
+    assert median.note == ("Peer median P/E over 5 peers; excluded as NM: Loss Co; reported on a standalone basis "
+                           "(the others consolidated): Data Patterns")
+    spec = load_registry()["peer_median_pe"]
+    assert spec.excel == '=IFERROR(MEDIAN({peers.pe}),"NM")'
+    premium = run(tonbo() + [Value("valuation.peers", peers)]).find("pe_premium_to_peer_median")
+    assert premium and all("standalone basis (the others consolidated): Data Patterns" in r.note for r in premium)
+
+
+def test_promoter_pre_pct_is_cross_checked_against_the_shares_and_the_printed_value_is_kept():
+    """Decision 13 Dec 2026: the printed 18.57% (sum of rounded row percentages) stays the value; the computed
+    10,642,300 / 57,282,100 = 18.58% is a cross-check, within rounding of summed percentages."""
+    from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT
+
+    base = [Value("shareholding.promoter_pre_shares", D("10642300")), Value("shareholding.pre_issue_shares",
+                                                                              D("57282100"))]
+    res = run(base + [Value("shareholding.promoter_pre_pct", D("0.1857"))])
+    check = res.one("promoter_pre_pct_computed")
+    assert check.value == D("10642300") / D("57282100") and check.status == MS.NONE
+    assert check.note == "cross-check of the printed value (kept): within rounding of summed percentages"
+    off = run(base + [Value("shareholding.promoter_pre_pct", D("0.1830"))]).one("promoter_pre_pct_computed")
+    assert off.value is None and off.status == MS.CONFLICT_IN_INPUT and off.note.startswith(DERIVED_CONFLICT)
+    assert "0.1830" in off.note and "0.1858" in off.note
+    assert run(base).one("promoter_pre_pct_computed").status == MS.UNSUPPORTED        # nothing printed to check
+    spec = load_registry()["promoter_pre_pct_computed"]
+    assert spec.unit == "ratio" and spec.excel == ('=IF({total}>0,IF(ABS({held}/{total}-{printed})<={tolerance},'
+                                                   '{held}/{total},"Conflict"),"NM")')
+
+
 def test_qib_portion_max_is_half_the_net_offer_rounded_down_and_only_for_an_offer_for_sale():
     """Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP prints 'not
     more than 50% of the Net Offer', the offer and the employee reservation. The derived value is a maximum."""
