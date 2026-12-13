@@ -8,7 +8,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `backend/app/main.py` | API | FastAPI application entry point | Vaibhav | done |  |
 | 2 | `backend/app/config.py` | Core | Typed settings read from environment variables (.env in local dev) | Vaibhav | done |  |
-| 3 | `backend/app/api/deps.py` | API | Request dependencies: DB session, current user, role checks enforced on every request |  | stub |  |
+| 3 | `backend/app/api/deps.py` + `errors.py` + `serializers.py` + `backend/tests/test_api_foundations.py` | API | Request dependencies: DB session, demo user (X-Demo-User), role checks, maker-checker, clearance + Confidential access log, optimistic lock, case guards; contract error envelope; rows to contract shapes | Kushagra | in progress |  |
 | 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions |  | stub | ✓ |
 | 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image |  | stub | ✓ |
 | 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value |  | stub | ✓ |
@@ -123,7 +123,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | in progress | ✓ |
 | 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
 | 111 | `scripts/eval_gold.py` + `backend/tests/test_eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage | Vaibhav | done |  |
-| 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
+| 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough | Kushagra | stub |  |
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
 | 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
