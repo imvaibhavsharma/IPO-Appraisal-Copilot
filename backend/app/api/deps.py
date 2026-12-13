@@ -4,7 +4,8 @@ Request dependencies: DB session, current user, role checks enforced on every re
 Prototype auth (docs/api-contract.md §1): the header `X-Demo-User: <user_id>` names a row in `users`. Roles and
 clearance are checked here, in the API, on every request; the UI only hides what the API already refuses.
 
-Dependencies:  `get_db`, `get_storage`, `current_user`, `require_role(*roles)`
+Dependencies:  `get_db`, `get_storage`, `get_session_factory` (background jobs open their own sessions),
+               `current_user`, `require_role(*roles)`
 Guards:        `actor_of`, `ensure_not_maker`, `ensure_cleared`, `log_confidential_access`, `require_reason`,
                `check_base_version`, `get_case`, `ensure_case_writable`, `ensure_not_running`
 
@@ -20,12 +21,13 @@ from collections.abc import Callable, Iterator
 from typing import Annotated, Any
 
 from fastapi import Depends, Header
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.errors import (case_locked, forbidden, not_found, pipeline_busy, reason_required,
                             version_conflict)
 from app.core import storage as storage_mod
 from app.core.audit_chain import append_event
+from app.core import db as db_mod
 from app.core.db import get_session
 from app.models.case import Case
 from app.models.enums import Confidentiality, Role
@@ -49,7 +51,13 @@ def get_storage() -> storage_mod.Storage:
     return storage_mod.get_storage()
 
 
+def get_session_factory() -> sessionmaker:
+    """For background jobs, which outlive the request's session. Tests override it with their own engine."""
+    return db_mod.SessionLocal
+
+
 DB = Annotated[Session, Depends(get_db)]
+SessionFactory = Annotated[sessionmaker, Depends(get_session_factory)]
 
 
 def current_user(db: DB, x_demo_user: Annotated[str | None, Header()] = None) -> User:

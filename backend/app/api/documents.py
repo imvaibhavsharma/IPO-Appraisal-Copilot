@@ -6,37 +6,46 @@ Access (design §10.1): a document is readable when it is linked to a case the u
 documents are listed for everyone who may read the case, but their file, pages and images need clearance, and
 every such access is an audit event.
 
-POST /cases/{id}/documents (upload through ingest) is added with the pipeline jobs (Step 3).
+Upload (POST /cases/{id}/documents, Analyst): the file goes through ingest (safety check, SHA-256 identity, stored
+once, linked to the case, audited). A file already stored returns 200 with "duplicate": true. Policy extracts and
+exposure summaries are bank-scope documents (design §4.1). An approved snapshot also records its two timestamps
+(data as-of, retrieved at); its stale and post-decision flags are set later by s5_validate, not here.
 
 Inputs:   HTTP requests, DB session, storage
 Outputs:  JSON (Document, Page), application/pdf bytes, image/png
-Tests:    tests/test_api_read.py (listing, Range, clearance + log, page image cached)
+Tests:    tests/test_api_read.py (listing, Range, clearance + log, page image cached);
+          tests/test_api_jobs.py (upload, duplicate, rejected file, snapshot timestamps)
 Design:   docs/design.md §4.1, §4.2, §10.1
 Status:   in progress (see docs/file-ownership.md)
 """
 
 import re
 import uuid
+from datetime import UTC, date, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 
 from app.api import deps, serializers
 from app.api.case_view import CaseReader, can_read_case
-from app.api.errors import ApiError, forbidden, not_found
+from app.api.errors import ApiError, bad_request, forbidden, not_found, validation_error
+from app.core.audit_chain import append_event
 from app.core.storage import Storage
 from app.models.case import Case
 from app.models.document import CaseDocument, Document
-from app.models.enums import Confidentiality
+from app.models.enums import Confidentiality, DocumentScope, DocumentType, Role
 from app.models.page import Page
 from app.models.snapshot import Snapshot
 from app.models.user import User
+from app.pipeline.s1_ingest.service import DocumentMeta, IngestError, IngestRejected, ingest
 
 router = APIRouter()
 StorageDep = Annotated[Storage, Depends(deps.get_storage)]
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
+Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
+BANK_DOCUMENTS = {DocumentType.INVESTMENT_POLICY, DocumentType.EXPOSURE_SUMMARY}   # stored once at bank level
 
 
 # --- access ----------------------------------------------------------------------------------------------------
@@ -83,6 +92,69 @@ def list_documents(case: CaseReader, db: deps.DB, cursor: str | None = None,
                            .where(CaseDocument.case_id == case.id).order_by(Document.ingested_at, Document.file_name)))
     page, nxt = serializers.paginate(docs, cursor, limit)
     return {"items": [_document_json(db, d, case.id) for d in page], "next_cursor": nxt}
+
+
+def _aware(v: datetime | None, name: str) -> datetime | None:
+    if v is not None and v.tzinfo is None:
+        raise validation_error(f"{name} needs a time zone (for example 2026-10-13T18:00:00+05:30)", field=name)
+    return v.astimezone(UTC) if v is not None else None
+
+
+@router.post("/cases/{case_id}/documents", status_code=201)
+def upload_document(case_id: str, user: Analyst, db: deps.DB, storage: StorageDep,
+                    file: Annotated[UploadFile, File()],
+                    doc_type: Annotated[DocumentType, Form()],
+                    source_owner: Annotated[str, Form(min_length=1)],
+                    confidentiality: Annotated[Confidentiality, Form()],
+                    version_or_date: Annotated[str | None, Form()] = None,
+                    replaces: Annotated[uuid.UUID | None, Form()] = None,
+                    data_as_of: Annotated[datetime | None, Form()] = None,
+                    retrieved_at: Annotated[datetime | None, Form()] = None,
+                    url: Annotated[str | None, Form()] = None,
+                    simulated: Annotated[bool, Form()] = False) -> JSONResponse:
+    case = deps.get_case(db, case_id)
+    deps.ensure_case_writable(case)
+    deps.ensure_not_running(case)
+    snapshot = doc_type == DocumentType.APPROVED_SNAPSHOT
+    data_as_of, retrieved_at = _aware(data_as_of, "data_as_of"), _aware(retrieved_at, "retrieved_at")
+    if snapshot and retrieved_at is None:
+        raise validation_error("An approved snapshot needs retrieved_at (when it was captured)", field="retrieved_at")
+    if not snapshot and (data_as_of or retrieved_at or url):
+        raise validation_error("data_as_of, retrieved_at and url are for approved snapshots only", field="doc_type")
+    if replaces is not None and db.get(CaseDocument, (case.id, replaces)) is None:
+        raise bad_request("replaces must name a document of this case", replaces=str(replaces))
+    version_or_date = (version_or_date or "").strip() or None
+    try:
+        document_date = date.fromisoformat(version_or_date) if version_or_date else None
+    except ValueError:
+        document_date = None                          # a version label, not a date
+    meta = DocumentMeta(file_name=file.filename or "upload", doc_type=doc_type, confidentiality=confidentiality,
+                        scope=DocumentScope.BANK if doc_type in BANK_DOCUMENTS else DocumentScope.CASE,
+                        version_label=version_or_date, document_date=document_date,
+                        source_owner=source_owner.strip(), replaces_id=replaces, simulated=simulated)
+    actor = deps.actor_of(user)
+    try:
+        result = ingest(db, storage, file.file.read(), meta, uploaded_by=actor, case_id=case.id)
+    except IngestRejected as e:
+        db.commit()                                   # the rejection is an audit event
+        raise validation_error(f"File rejected: {e}", field="file") from None
+    except IngestError as e:
+        db.rollback()
+        raise bad_request(str(e)) from None
+    doc = result.document
+    if snapshot and db.scalars(select(Snapshot).where(Snapshot.case_id == case.id,
+                                                      Snapshot.document_id == doc.id)).first() is None:
+        snap = Snapshot(case_id=case.id, document_id=doc.id, source_name=source_owner.strip(), url=url,
+                        data_as_of=data_as_of, retrieved_at=retrieved_at, captured_by=actor)
+        db.add(snap)
+        db.flush()
+        append_event(db, actor=actor, action="snapshot.registered", record_type="snapshot", record_id=snap.id,
+                     case_id=case.id, source_document_id=doc.id,
+                     after_value={"source_name": snap.source_name, "url": url, "data_as_of": serializers.iso(data_as_of),
+                                  "retrieved_at": serializers.iso(retrieved_at)})
+    db.commit()
+    body = {**_document_json(db, doc, case.id), "duplicate": not result.created}
+    return JSONResponse(body, status_code=201 if result.created else 200)
 
 
 @router.get("/documents/{document_id}")

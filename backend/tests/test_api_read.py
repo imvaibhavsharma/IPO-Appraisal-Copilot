@@ -250,9 +250,10 @@ def generated(engine, storage, seeded, monkeypatch):
     """The seeded case after the real stages 6-8 (run_generate): metrics, compliance tests, a frozen case version
     and IC Note sections."""
     from app.pipeline import orchestrator
-    from app.pipeline.s8_generate import ic_note
+    from app.pipeline.s8_generate import excel_recalc, ic_note
 
     monkeypatch.setattr(ic_note, "to_pdf", lambda docx, timeout=180: None)      # LibreOffice is slow; tested apart
+    monkeypatch.setattr(excel_recalc, "check", lambda xlsx, expected, timeout=180: None)
     with Session(engine, expire_on_commit=False) as s:
         out = orchestrator.run_generate(s, storage, seeded.case.id, generated_at=datetime(2026, 12, 13, tzinfo=UTC))
         s.commit()

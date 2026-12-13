@@ -14,7 +14,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value | Kushagra | in progress (reads done; writes in Step 4) | ✓ |
 | 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk | Kushagra | in progress (reads done; writes in Step 4) |  |
 | 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) | Kushagra | in progress (reads done; writes in Step 4) |  |
-| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports | Kushagra | in progress (Step 3) |  |
+| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports | Kushagra | in progress (generate, list, download done) |  |
 | 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV | Kushagra | in progress (reads done; Step 4: audit on writes) |  |
 | 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
 | 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS | Vaibhav | done | ✓ |

@@ -6,7 +6,8 @@ Shared fixtures and helpers for the API tests (tests/test_api_*.py). Import the 
 - `users`: one demo user per role, plus a second reviewer and an inactive user (in-memory SQLite, `engine` from
   conftest.py).
 - `make_client(engine, storage, *routers)`: a TestClient on an app with the contract's error envelope; the routers
-  are mounted under /api/v1 like the real app, and get_db / get_storage point at the test database and folder.
+  are mounted under /api/v1 like the real app, and get_db / get_session_factory / get_storage point at the test
+  database and folder.
 - `as_user(user)`: the X-Demo-User header.
 """
 
@@ -16,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api import deps
 from app.api.errors import install_error_handlers
@@ -36,6 +37,7 @@ def make_app(engine, storage=None, *routers: APIRouter) -> FastAPI:
             yield s
 
     app.dependency_overrides[deps.get_db] = _db
+    app.dependency_overrides[deps.get_session_factory] = lambda: sessionmaker(bind=engine, expire_on_commit=False)
     if storage is not None:
         app.dependency_overrides[deps.get_storage] = lambda: storage
     return app
