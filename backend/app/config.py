@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     llm_text_model: str = ""                # strict json_schema
     llm_vision_model: str = ""              # json_object, max 3 images per request
     openai_api_key: SecretStr = SecretStr("")   # Public documents only (enforced in llm/router.py)
+    llm_price_in_per_mtok: str = ""         # USD per million input tokens, for the call log; empty: not priced
+    llm_price_out_per_mtok: str = ""        # USD per million output tokens
     aws_region: str = "ap-south-1"
     snapshot_stale_hours: int = 24
     exposure_max_age_days: int = 31     # older exposure snapshot: limits are Manual review (design §8.1)

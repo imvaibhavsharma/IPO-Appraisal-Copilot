@@ -226,3 +226,71 @@ def test_the_cases_stored_amount_tested_is_used_when_none_is_given(session, case
     wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
     rows = {r[1]: r[4] for r in wb["Inputs"].iter_rows(values_only=True) if r and len(r) > 4}
     assert D(str(rows["case.amount_tested"])) == D("150000000")
+
+
+def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_exception_for_blocked(session, case,
+                                                                                                tmp_path):
+    import pymupdf
+
+    from app.core.storage import LocalStorage
+    from app.llm.adapter import ProviderReply
+    from app.llm.providers.mock import MockProvider, record_fixture
+    from app.models.enums import Confidentiality, DocumentType, ExceptionType
+    from app.models.exception import ExceptionRecord
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s2_parse.text_layer import parse_document
+    from app.pipeline.s8_generate import narrative
+    from app.pipeline.s8_generate.freeze import freeze, load_frozen
+
+    store = LocalStorage(tmp_path)
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 72), "Internal Risk Factors\n1. Our business depends on government budget "
+                                         "cycles and tender timing.", fontname="helv")
+    pdf.new_page().insert_text((72, 72), "OUR STRENGTHS\nWe are a leading maker of thermal cameras.\n"
+                                         "OUR STRATEGIES\nGrow exports.", fontname="helv")
+    doc = ingest(session, store, pdf.tobytes(), DocumentMeta("rhp.pdf", DocumentType.RHP, Confidentiality.PUBLIC),
+                 uploaded_by="test", case_id=case.id).document
+    pages = parse_document(session, store, doc)
+    pages[0].section, pages[1].section = "Risk factors", "Our business"
+    session.flush()
+    frozen = load_frozen(session, freeze(session, case.id))
+
+    class Scripted:
+        name = "scripted"
+
+        def __init__(self):
+            self.answers = [
+                {"sentences": [{"text": "The RHP describes the company as a leading maker of thermal cameras.",
+                                "pages": [1]},
+                               {"text": "It is the largest supplier with 34.2% share.", "pages": [1]}]},
+                {"sentences": [{"text": "Revenue depends on government budget cycles and tender timing.",
+                                "pages": [0]}]}]
+
+        def model_for(self, req):
+            return "scripted"
+
+        def complete_json(self, req, system):
+            assert req.confidentiality == "Public" and "OUR STRATEGIES" not in "".join(req.data_blocks)
+            return ProviderReply(self.answers.pop(0), "scripted")
+
+    out = narrative.write_sections(session, store, frozen, [doc], "Example Ltd", provider=Scripted())
+    strengths, risks = out["Strengths"], out["Key risks"]
+    assert [s.text for s in strengths.printed] == ["The RHP describes the company as a leading maker of thermal "
+                                                   "cameras."]
+    assert any("unverified number 34.2" in r for r in strengths.blocked[0].reasons)
+    assert risks.printed[0].pages == [0] and not risks.blocked
+    (exc,) = [e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]
+    assert exc.blocking and "34.2%" in exc.description
+
+    # the same answers recorded as fixtures replay through the mock, without raising the exception again
+    root = tmp_path / "fixtures"
+    for section, answer in (("Strengths", Scripted().answers[0]), ("Key risks", Scripted().answers[1])):
+        req = narrative.build_request(section, "Example Ltd", narrative.placeholders(frozen, [doc]),
+                                      narrative.passages(session, store, [doc], section))
+        from app.llm.adapter import LLMResult
+        record_fixture(req, LLMResult(answer, "groq", "gpt", req.prompt_id, req.prompt_version, "k"), root)
+    again = narrative.write_sections(session, store, frozen, [doc], "Example Ltd",           # cache key has the
+                                     provider=MockProvider(root))                           # provider: a miss
+    assert again["Strengths"].log["provider"] == "mock" and not again["Strengths"].log["cached"]
+    assert [s.text for s in again["Strengths"].printed] == [s.text for s in strengths.printed]
+    assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]) == 1

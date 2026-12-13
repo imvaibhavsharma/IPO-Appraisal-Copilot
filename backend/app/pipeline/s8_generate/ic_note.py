@@ -8,8 +8,10 @@ Calculated / AI narrative (design §4.9).
   by code from the records; no number is ever typed into text.
 - Financial performance is on the case's primary basis; the other basis is an appendix table. Missing values say
   "Not available" (or Not applicable with the rule's note), never a guess.
-- AI narrative: written only through narrative_guard.py (placeholders filled by code, post-checked). Until that
-  guard is built the narrative paragraphs say so and are left to the reviewer; no unguarded LLM text is printed.
+- AI narrative (Strengths, Key risks): only the sentences narrative_guard.py let through (narrative.py:
+  placeholders filled by code, post-checked), each tagged AI narrative with its RHP page citations; when there is
+  none, the section says why and is left to the reviewer. No unguarded LLM text is ever printed. The section
+  record keeps the placeholder draft (narrative_template) beside the filled text.
 - Recommendation: always empty, with the reviewer sign-off box. The policy section states the rules' overall
   eligibility statement (conclusion.py), which is never a recommendation.
 - Stamp in the first table and the footer; DRAFT in the header while open exceptions keep the version in Draft;
@@ -220,7 +222,8 @@ def _financial_table(doc: Any, fields: list[Any], basis: ReportingBasis, docs: d
 
 
 def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclusion: str,
-               sections: list[str] | None = None) -> tuple[bytes, list[dict[str, Any]]]:
+               sections: list[str] | None = None,
+               narratives: dict[str, Any] | None = None) -> tuple[bytes, list[dict[str, Any]]]:
     """The IC Note .docx and, per section, the records it cited (for the IC Note Section records)."""
     docs = {d.id: d for d in documents}
     sections = sections or load_sections()
@@ -264,8 +267,21 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
                 box.rows[i].cells[0].text = k
             tags.append("Reviewer sign-off")
         elif name in NARRATIVE_SECTIONS:
-            par = doc.add_paragraph(NARRATIVE_PENDING)
-            _tag(par, "AI narrative")
+            n = (narratives or {}).get(name)
+            printed = n.printed if n is not None else []
+            for s in printed:
+                par = doc.add_paragraph(s.text, style="List Bullet")
+                cite = ", ".join(f"p. {n.page_labels.get(p, p)}" for p in s.pages)
+                if cite:
+                    par.add_run(f" (RHP {cite})").italic = True
+                _tag(par, "AI narrative")
+            if not printed:
+                text = NARRATIVE_PENDING if n is None else f"AI narrative not available: {n.note}. To be written " \
+                                                           f"by the reviewer."
+                _tag(doc.add_paragraph(text), "AI narrative")
+            elif n.blocked:
+                doc.add_paragraph(f"{len(n.blocked)} generated sentence(s) were blocked by the narrative guard and "
+                                  f"are listed in the exceptions.").runs[0].italic = True
             tags.append("AI narrative")
         elif name == "Financial performance":
             fields_used += _financial_table(doc, frozen.fields, basis, docs)
@@ -300,8 +316,9 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
                                                     if m.reporting_basis in (basis, ReportingBasis.NOT_APPLICABLE)],
                                               metric)
             tags.append("Calculated")
+        n = (narratives or {}).get(name)
         used_by_section.append({"name": name, "order": order, "fields": fields_used, "metrics": metrics_used,
-                                "tags": sorted(set(tags))})
+                                "tags": sorted(set(tags)), "narrative": n})
 
     other = ReportingBasis.STANDALONE if basis == ReportingBasis.CONSOLIDATED else ReportingBasis.CONSOLIDATED
     doc.add_heading(f"Appendix: {other.value.lower()} summary", 1)
@@ -327,12 +344,23 @@ def store_sections(session: Session, frozen: Frozen, used: list[dict[str, Any]],
             case_id=cv.case_id, case_version_id=cv.id, section_name=s["name"], order=s["order"],
             verified_facts=[{"record_id": str(f.record_id), "version": f.version} for f in s["fields"]],
             calculated_facts=[{"record_id": str(m.record_id), "version": m.version} for m in s["metrics"]],
-            narrative=NARRATIVE_PENDING if "AI narrative" in s["tags"] else "", paragraph_tags=s["tags"],
+            narrative=_narrative_text(s) if "AI narrative" in s["tags"] else "",
+            narrative_template="\n".join(x.draft for x in s["narrative"].printed) if s.get("narrative") else None,
+            paragraph_tags=s["tags"],
             sources=[{"document_id": d, "page_label": p} for d, p in sources], created_by=created_by)
         session.add(rec)
         out.append(rec)
     session.flush()
     return out
+
+
+def _narrative_text(s: dict[str, Any]) -> str:
+    n = s.get("narrative")
+    if n is None:
+        return NARRATIVE_PENDING
+    if not n.printed:
+        return f"AI narrative not available: {n.note}"
+    return "\n".join(x.text for x in n.printed)
 
 
 def to_pdf(docx: bytes, timeout: int = 180) -> bytes | None:

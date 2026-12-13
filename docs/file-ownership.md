@@ -75,20 +75,20 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets | Vaibhav | done | ✓ |
 | 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` + `backend/tests/test_excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every formula cell with Python; a mismatch raises Excel mismatch and blocks export | Vaibhav | done |  |
 | 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note (built-in layout until the bank's docxtpl template arrives); tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
-| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims |  | stub |  |
+| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims | Vaibhav | done |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |
 | 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
 | 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
-| 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) |  | stub | ✓ |
-| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API |  | stub |  |
-| 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version |  | stub |  |
-| 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ |  | stub | ✓ |
+| 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) | Vaibhav | done | ✓ |
+| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API | Vaibhav | done |  |
+| 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version | Vaibhav | done |  |
+| 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ | Vaibhav | done | ✓ |
 | 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider (Claude family), temperature 0, pinned model ID |  | stub |  |
 | 79 | `backend/app/llm/providers/openai_api.py` | LLM | ChatGPT API provider, Public documents only |  | stub |  |
 | 80 | `backend/app/llm/prompts/classify_page.v1.md` | LLM | Prompt: Label an RHP page with one of the 13 sections, or 'unknown'. |  | stub |  |
 | 81 | `backend/app/llm/prompts/extract_field_group.v1.md` | LLM | Prompt: Extract one field group as strict JSON with raw text, unit as printed, period, page, box. |  | stub |  |
 | 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: Read numbers from a page image for the listed fields; never compute or infer. |  | stub |  |
-| 83 | `backend/app/llm/prompts/narrative_section.v1.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. |  | stub |  |
+| 83 | `backend/app/llm/prompts/narrative_section.v1.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. | Vaibhav | done |  |
 | 84 | `backend/app/workers/queue.py` | Workers | Queue abstraction: inline (local dev) or SQS (visibility heartbeat, DLQ) |  | stub |  |
 | 85 | `backend/app/workers/worker.py` | Workers | Worker loop: pulls jobs, runs idempotent stage functions, moves failures to Failed states |  | stub |  |
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
@@ -100,13 +100,15 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 145 | `backend/app/pipeline/s6_calculate/records.py` | 6 Calculate | Stores engine results as Calculated Metric Records (append-only, unchanged results not rewritten, inputs cited by record and argument); calculate_case | Vaibhav | done | ✓ |
 | 146 | `backend/app/pipeline/s7_policy/records.py` | 7 Policy | Stores rule results as Compliance Test Records (append-only, reviewer notes and deviations carried); evaluate_case | Vaibhav | done | ✓ |
 | 147 | `backend/tests/test_generate.py` + `backend/migrations/versions/0003_metric_note.py` | Tests | Generate stage: both files from one frozen version, live formulas on input cells, DRAFT while critical open, recommendation empty, rerun gives the same version | Vaibhav | done | ✓ |
+| 148 | `backend/app/pipeline/s8_generate/narrative.py` | 8 Generate | Strengths and Key risks from the RHP's own pages: public-source placeholders only, guarded, cited; Narrative guard exception when a sentence is blocked; locked sections kept | Vaibhav | done | ✓ |
+| 149 | `backend/tests/test_llm.py` + `backend/tests/fixtures/llm/narrative_section/` | Tests | Router refuses non-Public data for Groq/OpenAI, retry on invalid JSON, cache, mock replay and recording, Groq 429 backoff, no key in errors; recorded Groq fixtures | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 | Vaibhav | done |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 | Vaibhav | done |  |
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
-| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
+| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 | Vaibhav | done |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
 | 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
 | 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. | Rashmi | done | ✓ |
@@ -127,7 +129,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
 | 116 | `backend/app/pipeline/s4_extract/exposure.py` + `backend/tests/test_exposure.py` | 4 Extract | Parses the Capital Market Exposure summary (CSV/XLSX) and the commitment ledger into holding, industry/group utilisation and pending commitments, cited to cells; Simulated data enforced | Vaibhav | done | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
-| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
+| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 | Vaibhav | done | ✓ |
 | 119 | `backend/app/models/enums.py` | Data model | Every enumerated value, stored with the design's wording | Vaibhav | done | ✓ |
 | 120 | `backend/alembic.ini` + `backend/migrations/env.py` | Data model | Alembic setup for SQLite and PostgreSQL | Vaibhav | done | ✓ |
 | 121 | `backend/migrations/versions/0001_initial_schema.py` | Data model | First migration: all 16 tables | Vaibhav | done | ✓ |

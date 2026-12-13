@@ -161,7 +161,8 @@ class GenerateSummary:
 
 
 def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tested: Decimal | None = None,
-                 generated_at: datetime | None = None) -> GenerateSummary:
+                 generated_at: datetime | None = None, llm_provider: str | None = None,
+                 record_llm: bool = False) -> GenerateSummary:
     """Stages 6–8 inline. The caller commits. amount_tested is the analyst's assumption for headroom tests;
     when not given, the case's stored amount tested (Case.amount_tested) is used."""
     import yaml
@@ -175,7 +176,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     from app.pipeline.s7_policy.conclusion import conclude
     from app.pipeline.s7_policy.loader import load_rules
     from app.pipeline.s7_policy.records import evaluate_case
-    from app.pipeline.s8_generate import excel_recalc, excel_working, ic_note
+    from app.pipeline.s8_generate import excel_recalc, excel_working, ic_note, narrative
     from app.pipeline.s8_generate.freeze import draft_reasons, freeze, load_frozen
     from app.pipeline.s8_generate.stamping import make_stamp
 
@@ -205,7 +206,13 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     metric_cells: dict = {}
     files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
                                                   expected=expected, metric_cells=metric_cells)}
-    files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion)
+    from app.llm.router import get_provider
+
+    narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
+                                          provider=get_provider(llm_provider) if llm_provider else None,
+                                          record=record_llm)
+    files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
+                                             narratives=narratives)
     ic_note.store_sections(session, frozen, used, docs)
     notes: list[str] = []
     recon = excel_recalc.check(files["xlsx"], expected)
@@ -233,6 +240,9 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
             files["pdf"] = pdf
     except Exception as e:                          # LibreOffice failing never loses the Word file
         notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
+    for name, n in narratives.items():
+        notes.append(f"{name}: {len(n.printed)} sentence(s) printed, {len(n.blocked)} blocked by the narrative guard"
+                     if n.sentences else f"{name}: AI narrative not available ({n.note})")
     names = {"xlsx": "ipo_working.xlsx", "docx": "ic_note.docx", "pdf": "ic_note.pdf"}
     keys = {}
     for kind, data in files.items():                # write-once storage: one key per content

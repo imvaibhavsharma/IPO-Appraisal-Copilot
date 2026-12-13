@@ -140,7 +140,7 @@ def markdown(rows: list[Row]) -> str:
 
 
 def run_raw(raw: Path, gold: dict, outputs: Path | None = None, simulated: Path | None = None,
-            amount_tested: Decimal | None = None) -> list[Row]:
+            amount_tested: Decimal | None = None, llm: str | None = None, record_llm: bool = False) -> list[Row]:
     """Stages 2–5 on the documents in `raw`, in a throwaway database, then score; with `outputs`, stages 6–8 too.
     With `simulated`, the bank's simulated exposure summary and commitment ledger are added (Confidential, marked
     simulated, so every output says "Simulated data")."""
@@ -183,7 +183,8 @@ def run_raw(raw: Path, gold: dict, outputs: Path | None = None, simulated: Path 
             if outputs is not None:
                 from app.pipeline.orchestrator import run_generate
 
-                g = run_generate(s, store, case.id, amount_tested=amount_tested)
+                g = run_generate(s, store, case.id, amount_tested=amount_tested, llm_provider=llm,
+                                 record_llm=record_llm)
                 s.commit()
                 outputs.mkdir(parents=True, exist_ok=True)
                 for key in g.outputs.values():
@@ -207,6 +208,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--outputs", type=Path, help="with --raw: also generate the IPO Working and IC Note here")
     ap.add_argument("--simulated", type=Path, help="with --raw: add the simulated exposure summary and ledger here")
     ap.add_argument("--amount-tested", type=Decimal, help="with --outputs: the analyst's amount tested, INR")
+    ap.add_argument("--llm", help="with --outputs: LLM provider for the narrative (default: settings; mock)")
+    ap.add_argument("--record-llm", action="store_true",
+                    help="with --llm groq: record real answers as fixtures in backend/tests/fixtures/llm/")
     args = ap.parse_args(argv)
     gold = yaml.safe_load(args.gold.read_text(encoding="utf-8"))
     if args.case_id:
@@ -220,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
             docs = {d.id: d.doc_type.value for d in s.query(Document)}
             rows = score(latest_fields(s, uuid.UUID(args.case_id)), docs, gold)
     else:
-        rows = run_raw(args.raw, gold, args.outputs, args.simulated, args.amount_tested)
+        rows = run_raw(args.raw, gold, args.outputs, args.simulated, args.amount_tested, args.llm, args.record_llm)
     if args.table:
         print(markdown(rows))
     print(summary(rows))
