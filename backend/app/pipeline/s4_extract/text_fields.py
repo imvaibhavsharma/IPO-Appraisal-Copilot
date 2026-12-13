@@ -16,6 +16,11 @@ Extracts non-table fields (issuer, issue terms, dates, rating) from the text lay
   against the fresh issue cell: "Offer for Sale" with a fresh issue amount printed is an issue, not a candidate.
   A rating's instrument, outlook or date that the sentence does not print is null (R1 then gives Manual review);
   "As on the date of this RHP" dates it by the document's own printed date ("Dated October 10, 2026").
+- Promoter and promoter group post-offer shares (promoter_post_offer): the RHP prints them as [●]; the price band
+  ad prints one row per promoter (A) and promoter group member (B), at both ends of the band, assuming full
+  subscription, with no total. Code sums the printed rows (approved 13 Dec 2026), only when every row is the
+  same at both ends and the rows' pre-offer shares add up to the RHP's printed promoter and promoter group
+  total; otherwise nothing is stored and the reason is an issue. Run once the RHP figure is resolved.
 - The LLM is not involved: these fields are printed in fixed SEBI formats. Fields that need reading prose
   (industry, risk factors, objects) are left to the LLM field-group extractor (llm/adapter.py), not guessed here.
 
@@ -307,15 +312,78 @@ RULES: tuple[Rule, ...] = (
          _rx(r"ISSUED,?\s+SUBSCRIBED\s+AND\s+PAID[- ]UP\s+(?:EQUITY\s+)?SHARE\s+CAPITAL\s+BEFORE\s+THE\s+(?:OFFER|ISSUE)"
              r"\s+(?:\d\.\s+)?(?P<shares>[\d,]+)\s+Equity\s+Shares"),
          (Output("shareholding.pre_issue_shares", "shares", _number, base_unit="shares"),)),
+    # "Employee Reservation Portion of up to 14,000 Equity Shares" in the capital structure's offer lines: the Net
+    # Offer is the Offer less this reservation (the QIB portion is derived from it, calculations.yaml).
+    Rule("capital.employee_reservation", _OFFER_DOCS, frozenset({"Capital structure"}),
+         _rx(r"Employee\s+Reservation\s+Portion\s+of\s+up\s+to\s+(?P<n>[\d,]+)\s+Equity\s+Shares"),
+         (Output("issue.employee_reservation_shares", "n", _number, base_unit="shares"),)),
     # SEBI shareholding pattern (Regulation 31): "(A) Promoters and Promoter Group | holders | IV fully paid-up
     # shares | V partly paid | VI DRs | VII total | VIII % of total shares (SCRR)". The field is the promoter and
     # promoter group holding (design §6); a row for promoters alone is a different figure and gives nothing.
     Rule("capital.promoter_group_pct", _OFFER_DOCS, frozenset({"Capital structure"}),
          _rx(r"(?P<label>\(A\)\s+Promoters?\s+(?:and|&)\s+Promoter\s+Group)\s+\d{1,3}\s+(?P<held>[\d,]+)\s+"
              r"(?:-\s+){2}(?P<total>[\d,]+)\s+(?P<pct>\d{1,3}\.\d{1,2})(?![\d.])"),
-         (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),),
+         (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),
+          Output("shareholding.promoter_pre_shares", "held", _number, cite=("label", "held"), base_unit="shares")),
          check=_same_shares_check),
 )
+
+# Promoter and promoter group rows of the price band ad's "Pre-Offer and post-Offer shareholding" table: name,
+# pre-offer shares and %, post-offer shares and % at the lower end, then at the upper end.
+_PROMOTER_BLOCK = _rx(r"Promoters\s+\(A\)(?P<a>.+?)(?:Promoter\s+Group\s+\(B\)(?P<b>.+?))?"
+                      r"(?=Public\s+Shareholders|\(C\)|Total\s+\(A\)|$)")
+_HOLDER_ROW = _rx(r"(?:^|\s)\d{1,2}\.\s+(?P<name>[^\d\s][^\d]{1,120}?)\s+(?P<pre>\d[\d,]*)\s+\d{1,3}\.\d{2}\s+"
+                  r"(?P<lo>\d[\d,]*)\s+\d{1,3}\.\d{2}\s+(?P<hi>\d[\d,]*)\s+\d{1,3}\.\d{2}(?![\d.])")
+POST_RULE = "ad.promoter_post_rows"
+
+
+def promoter_post_offer(pages: Iterable[TextPage], *, rhp_pre_shares: Decimal | None) -> TextResult:
+    """The ad's promoter (A) and promoter group (B) post-offer rows, summed: one candidate, or an issue saying why
+    there is none. rhp_pre_shares is the RHP's printed promoter and promoter group pre-offer total."""
+    out = TextResult()
+    field_name = "shareholding.promoter_post_shares"
+    for page in pages:
+        rt = reading_text(page.words)
+        m = _PROMOTER_BLOCK.search(rt.text)
+        if m is None:
+            continue
+        rows = [(g, r) for g in ("a", "b") if m.group(g) for r in _HOLDER_ROW.finditer(m.group(g))]
+        if not any(g == "a" for g, _ in rows):
+            continue
+        spans = [(m.start(g) + r.start("name"), m.start(g) + r.end()) for g, r in rows]
+        box = rt.box([(m.start(), m.start() + len("Promoters (A)")), *spans])
+        if box is None:
+            continue
+        names = [" ".join(r.group("name").split()) for _, r in rows]
+        shown = "; ".join(f"{n} {r.group('lo')}" for n, (_, r) in zip(names, rows, strict=True))
+
+        reason, lo = None, []
+        try:
+            pre = sum((_number(r.group("pre")) for _, r in rows), Decimal(0))
+            lo = [_number(r.group("lo")) for _, r in rows]
+            hi = [_number(r.group("hi")) for _, r in rows]
+        except Refused as e:
+            reason = str(e)
+        else:
+            uneven = [n for n, a, b in zip(names, lo, hi, strict=True) if a != b]
+            if uneven:
+                reason = f"post-offer shares differs between the ends of the price band for {', '.join(uneven)}"
+            elif rhp_pre_shares is None:
+                reason = ("no RHP pre-offer figure for the promoter and promoter group to check the rows against: "
+                          "not stored")
+            elif pre != rhp_pre_shares:
+                reason = f"the rows' pre-offer shares add up to {pre:,} but the RHP prints {rhp_pre_shares:,}: not stored"
+        if reason:
+            out.issues.append(TextIssue(field_name, page.page_index, box, shown, f"{POST_RULE}: {reason}"))
+        else:
+            out.candidates.append(TextCandidate(
+                field_name, sum(lo, Decimal(0)),
+                f"{shown} (sum of {len(rows)} printed rows, Promoters (A) and Promoter Group (B), the same at both "
+                f"ends of the price band; assuming full subscription, as printed)", None, "shares", page.page_index,
+                box, POST_RULE))
+        return out
+    return out
+
 
 # Credit rating: one sentence naming a rating and an agency, read whole so the term, instrument and date it
 # prints stay with the grade. Gradings of the IPO itself ("IPO grade") are not credit ratings and are skipped.

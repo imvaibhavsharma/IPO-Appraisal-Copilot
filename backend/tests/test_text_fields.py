@@ -181,12 +181,84 @@ def test_promoter_and_group_pre_offer_percentage_from_the_shareholding_pattern_r
     res = extract_document("rhp", [page("Our shareholding pattern", row, index=128, section="Capital structure")])
     (c,) = [c for c in res.candidates if c.field_name == "shareholding.promoter_pre_pct"]
     assert (c.value, c.base_unit, c.page_index, c.raw_text) == (D("0.1857"), "ratio", 128, "18.57")
+    (n,) = [c for c in res.candidates if c.field_name == "shareholding.promoter_pre_shares"]
+    assert (n.value, n.base_unit, n.raw_text) == (D("10642300"), "shares", "1,06,42,300")
     assert not extract_document("rhp", [page(row, section="Our business")]).candidates           # section-scoped
     differ = row.replace("- - 1,06,42,300 18.57", "- - 1,06,42,301 18.57", 1)                   # IV and VII disagree
     res = extract_document("rhp", [page(differ, section="Capital structure")])
     assert not res.candidates and "differs" in res.issues[0].reason
     promoters_only = "(A) Promoters 3 99,82,600 - - 99,82,600 17.43"                            # not the group
     assert not extract_document("rhp", [page(promoters_only, section="Capital structure")]).candidates
+
+
+def test_employee_reservation_from_the_capital_structure_offer_lines():
+    lines = ("C) PRESENT OFFER(2)", "1. Offer for Sale of 12,174,046 Equity Shares of face value of ₹2 each",
+             "2. The Offer includes:", "3. Employee Reservation Portion of up to 14,000 Equity Shares of face value of "
+             "₹2 each(3) 28,000 [●]", "Net Offer of [●] Equity Shares of face value of ₹2 each [●] [●]")
+    res = extract_document("rhp", [page(*lines, index=110, section="Capital structure")])
+    (c,) = [c for c in res.candidates if c.field_name == "issue.employee_reservation_shares"]
+    assert (c.value, c.base_unit, c.page_index, c.raw_text) == (D("14000"), "shares", 110, "14,000")
+    assert not extract_document("rhp", [page(*lines, section="Definitions and abbreviations")]).candidates
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_employee_reservation_14_000_on_printed_page_106():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(i, "Capital structure", page_words(doc[i])) for i in range(105, 135)]
+    found = [c for c in extract_document("rhp", pages).candidates
+             if c.field_name == "issue.employee_reservation_shares"]
+    assert [(c.value, c.page_index) for c in found] == [(D("14000"), 110)]
+
+
+AD_ROWS = ("3. Pre-Offer and post-Offer shareholding of our Promoters, the members of our Promoter Group",
+           "Promoters (A)",
+           "1. Ankit Kumar 3,036,700 5.30 2,456,700 4.29 2,456,700 4.29",
+           "2. Cecilia D’Souza 1,977,500 3.45 1,747,500 3.05 1,747,500 3.05",
+           "3. Arvind Kondangi Lakshmikumar 4,968,400 8.67 3,818,400 6.67 3,818,400 6.67",
+           "Promoter Group (B)",
+           "4. Vinimaya Advisory LLP 659,700 1.15 320,000 0.56 320,000 0.56",
+           "Public Shareholders (top 10 Shareholders including certain Selling Shareholders) (C)",
+           "5. CEAQ Singapore 14,590,200 25.47 10,435,104 18.22 10,435,104 18.22")
+
+
+def test_promoter_post_offer_shares_sum_the_ads_promoter_and_group_rows_checked_against_the_rhp():
+    from app.pipeline.s4_extract.text_fields import promoter_post_offer
+
+    ad = [page(*AD_ROWS, index=4, section=None)]
+    res = promoter_post_offer(ad, rhp_pre_shares=D("10642300"))
+    (c,) = res.candidates
+    assert (c.field_name, c.value, c.base_unit, c.page_index) == ("shareholding.promoter_post_shares",
+                                                                  D("8342600"), "shares", 4)
+    assert "Vinimaya Advisory LLP 320,000" in c.raw_text and "assuming full subscription" in c.raw_text
+    assert "CEAQ" not in c.raw_text                                        # public shareholders are not promoters
+    _, y0, _, y1 = c.bbox
+    assert y0 < 120 and y1 > 160                                          # the rows, from Promoters (A) to (B)
+
+    for rhp, why in ((D("10642301"), "the RHP prints 10,642,301"), (None, "no RHP pre-offer figure")):
+        res = promoter_post_offer(ad, rhp_pre_shares=rhp)                  # nothing stored unless the pre rows
+        assert not res.candidates and why in res.issues[0].reason          # add up to the RHP's printed total
+    uneven = [page(*[r.replace("320,000 0.56 320,000", "320,000 0.56 321,000") for r in AD_ROWS], index=4,
+                   section=None)]
+    res = promoter_post_offer(uneven, rhp_pre_shares=D("10642300"))
+    assert not res.candidates and "differs between the ends of the price band" in res.issues[0].reason
+    assert not promoter_post_offer([page("no such table", section=None)], rhp_pre_shares=D("1")).candidates
+
+
+@pytest.mark.skipif(not (RAW / "price_band_ad_en.pdf").exists(), reason="Tonbo ad not in data/raw (shared via Drive)")
+def test_real_price_band_ad_promoter_and_group_post_offer_8_342_600():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+    from app.pipeline.s4_extract.text_fields import promoter_post_offer
+
+    with pymupdf.open(RAW / "price_band_ad_en.pdf") as doc:
+        pages = [TextPage(i, None, page_words(doc[i])) for i in range(len(doc))]
+    (c,) = promoter_post_offer(pages, rhp_pre_shares=D("10642300")).candidates
+    assert (c.value, c.page_index) == (D("8342600"), 4)
 
 
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")

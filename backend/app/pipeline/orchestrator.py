@@ -104,9 +104,12 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
     resolved = resolve_case(session, case_id)
+    again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
     if bank_docs:
         out.documents += len(bank_docs)
         out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
+        again = True
+    if again:
         resolved = resolve_case(session, case_id)
     marked = mark_availability(session, case_id, basis_statements=statements,
                                basis_document_id=basis_doc.id if basis_doc else None)
@@ -114,6 +117,28 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
     out.conflicts = resolved.conflicts
     out.exceptions = len(resolved.exceptions) + len(marked.exceptions)
     return out
+
+
+def _read_promoter_rows(session: Session, storage: Storage, case_id: Any, docs: list[Document],
+                        out: ExtractionSummary) -> int:
+    """Promoter and promoter group post-offer shares from the latest English price band ad, checked against the
+    RHP's resolved pre-offer total (text_fields.promoter_post_offer); 0 candidates when there is no ad."""
+    from app.models.enums import Availability
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    ads = [d for d in docs if d.doc_type == DocumentType.PRICE_BAND_AD_EN]
+    if not ads:
+        return 0
+    pre = next((f.value for f in latest_fields(session, case_id)
+                if f.field_name == "shareholding.promoter_pre_shares" and f.availability == Availability.AVAILABLE),
+               None)
+    doc = ads[-1]                                      # in ingestion order: the later ad wins
+    res = text_fields.promoter_post_offer(text_fields.load_pages(session, storage, doc),
+                                          rhp_pre_shares=pre if isinstance(pre, Decimal) else None)
+    out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+    added = text_fields.store_candidates(session, case_id, doc, res, action="document.promoter_rows_read")
+    out.text_candidates += len(added)
+    return len(added)
 
 
 def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: list[Document],

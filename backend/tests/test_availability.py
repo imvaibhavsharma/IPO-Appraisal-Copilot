@@ -234,9 +234,24 @@ def test_catalogue_derived_entries_name_registered_metrics_with_catalogued_input
     reg, cat = load_registry(), load_catalogue()
     keys = {f.key for f in cat}
     derived = {f.key: f.derived for f in cat if f.derived}
-    assert set(derived) == {"financial.pat_attributable_to_owners", "financial.total_borrowings"}
+    assert set(derived) == {"financial.pat_attributable_to_owners", "financial.total_borrowings",
+                            "issue.qib_portion_shares"}
     for field, (metric, inputs, when) in derived.items():
         assert metric in reg.keys() and set(inputs) <= keys and set(inputs) <= set(reg[metric].input_keys)
         assert any(field in g and f"metric.{metric}" in g for s in reg for g in s.input_groups)   # used as alternative
         if when:
             assert parse_rule(when).field in keys
+
+
+def test_qib_portion_is_derived_for_an_offer_for_sale_with_a_printed_employee_reservation():
+    cat = [FieldDef("issue.qib_portion_shares", True,
+                    derived=("qib_portion_max", ("issue.ofs_shares", "issue.employee_reservation_shares"),
+                             "issue.type == ofs")),
+           FieldDef("issue.ofs_shares", True), FieldDef("issue.employee_reservation_shares", False),
+           FieldDef("issue.type", True)]
+    base = [rec("issue.ofs_shares", D("12174046")), rec("issue.type", "ofs")]
+    assert by(plan(base, cat))["issue.qib_portion_shares"].availability == Availability.NOT_AVAILABLE_CRITICAL
+    p = plan(base + [rec("issue.employee_reservation_shares", D("14000"))], cat)
+    qib = by(p)["issue.qib_portion_shares"]
+    assert qib.availability == Availability.NOT_AVAILABLE_NON_CRITICAL and not qib.exception
+    assert "derived by qib_portion_max" in qib.note

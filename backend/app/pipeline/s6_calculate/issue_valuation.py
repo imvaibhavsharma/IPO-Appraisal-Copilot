@@ -12,7 +12,7 @@ Design:   docs/design.md §7.2
 Status:   done (see docs/file-ownership.md)
 """
 
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Any
 
 from app.core.decimal_ctx import D
@@ -27,6 +27,15 @@ def fresh_issue_shares(fresh_amount: Decimal, price: Decimal | None = None) -> D
     if price is None:
         raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "price needed for a fresh issue")
     return div(fresh_amount, price)
+
+
+@metric("qib_portion_max")
+def qib_portion_max(offer: Decimal, employee: Decimal, kind: str, share: str) -> Decimal:
+    """The most the QIB portion can be: share (50%) of the Net Offer (offer less the employee reservation), rounded
+    down. Offer for sale only: a fresh issue's share count depends on the price."""
+    if str(kind).strip().casefold() != "ofs":
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "QIB portion derived only for an offer for sale")
+    return ((offer - employee) * D(share)).to_integral_value(rounding=ROUND_FLOOR)
 
 
 @metric("post_issue_shares")

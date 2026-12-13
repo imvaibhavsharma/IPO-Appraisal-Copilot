@@ -37,6 +37,17 @@ metrics:
     period: each
     inputs: {pat: financial.pat, wholly_owned: issuer.subsidiaries_wholly_owned}
     note: "equals PAT when NCI is nil: the RHP states the subsidiaries are wholly owned"
+  # Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP and the ad print
+  # "not more than 50% of the Net Offer" (SEBI ICDR Reg 6(1)) and the Net Offer is the Offer less the employee
+  # reservation. A maximum, rounded down; offer for sale only (a fresh issue's share count depends on the price).
+  - key: qib_portion_max
+    formula: "Not more than 50% of the Net Offer: (Offer shares - Employee reservation shares) x 50%, rounded down"
+    excel: '=IF({kind}="ofs",ROUNDDOWN(({offer}-{employee})*{share},0),"NM")'
+    unit: shares
+    period: none
+    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type}
+    constants: {share: "0.5"}
+    note: "derived: the most the QIB portion can be (not more than 50% of the Net Offer); the printed count wins"
   # --- 7.1 Financial metrics (each reporting basis separately) -----------------------------------------------
   - key: revenue_growth_yoy
     formula: "Revenue(t) / Revenue(t-1) - 1"
@@ -211,7 +222,7 @@ metrics:
     excel: '=IF({qib_shares}<=0,"NM",{anchor_shares}/{qib_shares})'
     unit: ratio
     period: none
-    inputs: {anchor_shares: anchor.total_shares, qib_shares: issue.qib_portion_shares}
+    inputs: {anchor_shares: anchor.total_shares, qib_shares: issue.qib_portion_shares|metric.qib_portion_max}
   - key: anchor_top5_concentration
     formula: "Sum of the 5 largest anchor amounts / Total anchor amount"
     excel: '=IFERROR(SUMPRODUCT(LARGE({allocations.amount},ROW(INDIRECT("1:"&MIN(5,COUNT({allocations.amount}))))))/SUM({allocations.amount}),"NM")'

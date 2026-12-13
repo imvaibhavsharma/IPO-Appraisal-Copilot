@@ -20,12 +20,15 @@ fields:
   - {key: issue.anchor_date, group: issue, type: date, critical: true, slice: true}
   - {key: issue.bid_open, group: issue, type: date, critical: true, slice: true}
   - {key: issue.bid_close, group: issue, type: date, critical: true, slice: true}
-  - {key: issue.qib_portion_shares, group: issue, type: count, critical: true, slice: false}
+  - {key: issue.qib_portion_shares, group: issue, type: count, critical: true, slice: false,
+     derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares], when: "issue.type == ofs"}}
+  - {key: issue.employee_reservation_shares, group: issue, type: count, critical: false, slice: false}
   - {key: issue.brlms, group: issue, type: list, critical: false, slice: true}
   - {key: issue.registrar, group: issue, type: text, critical: false, slice: true}
   - {key: issue.listing_exchanges, group: issue, type: list, critical: false, slice: true}
   - {key: shareholding.pre_issue_shares, group: shareholding, type: count, critical: true, slice: true}
   - {key: shareholding.promoter_pre_pct, group: shareholding, type: ratio, critical: true, slice: true}
+  - {key: shareholding.promoter_pre_shares, group: shareholding, type: count, critical: false, slice: false}
   - {key: shareholding.promoter_post_shares, group: shareholding, type: count, critical: true, slice: true}
   - {key: financial.revenue_from_operations, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.other_income, group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}

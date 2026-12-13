@@ -509,3 +509,24 @@ def test_registry_alternatives_are_a_printed_field_then_derived_metrics():
     spec = load_registry()["debt_to_equity"]
     assert spec.input_groups[0] == ("financial.total_borrowings", "metric.total_borrowings_derived")
     assert "metric.total_borrowings_derived" in spec.input_keys
+
+
+def test_qib_portion_max_is_half_the_net_offer_rounded_down_and_only_for_an_offer_for_sale():
+    """Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP prints 'not
+    more than 50% of the Net Offer', the offer and the employee reservation. The derived value is a maximum."""
+    base = tonbo() + [Value("issue.employee_reservation_shares", D("14000")), Value("anchor.total_shares",
+                                                                                     D("3648013"))]
+    res = run(base)
+    qib = res.one("qib_portion_max")
+    assert qib.value == D("6080023") and qib.input_args == ("offer", "employee", "kind")         # (12,174,046 - 14,000) / 2
+    share = res.one("anchor_share_of_qib")
+    assert "metric.qib_portion_max" in [v.key for v in share.inputs]
+    assert abs(share.value - D("0.6")) < D("0.000001")
+    odd = run([v for v in base if v.key != "issue.ofs_shares"] + [Value("issue.ofs_shares", D("12174047"))])
+    assert odd.one("qib_portion_max").value == D("6080023")                              # not more than: floor
+    both = run([v for v in base if v.key != "issue.type"] + [Value("issue.type", "both")])
+    assert both.one("qib_portion_max").status == MS.UNSUPPORTED                          # needs the fresh shares
+    printed = run(base + [Value("issue.qib_portion_shares", D("6080022"))])               # printed wins, agrees
+    assert "issue.qib_portion_shares" in [v.key for v in printed.one("anchor_share_of_qib").inputs]
+    spec = load_registry()["qib_portion_max"]
+    assert spec.excel == '=IF({kind}="ofs",ROUNDDOWN(({offer}-{employee})*{share},0),"NM")'
