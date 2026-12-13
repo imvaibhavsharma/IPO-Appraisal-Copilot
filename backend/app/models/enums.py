@@ -124,6 +124,7 @@ class ExceptionType(StrEnum):
     POLICY_BREACH = "Policy breach"
     POLICY_UNCERTAINTY = "Policy uncertainty"
     NARRATIVE_GUARD = "Narrative guard"
+    STALE_NARRATIVE = "Stale narrative"
     PIPELINE_FAILURE = "Pipeline failure"
 
 

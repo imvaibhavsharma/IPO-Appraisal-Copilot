@@ -75,7 +75,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets | Vaibhav | done | ✓ |
 | 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` + `backend/tests/test_excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every formula cell with Python; a mismatch raises Excel mismatch and blocks export | Vaibhav | done |  |
 | 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note (built-in layout until the bank's docxtpl template arrives); tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
-| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims | Vaibhav | done |  |
+| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims; dates and period phrases only from the case's own records (KnownDates) | Vaibhav | done |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |
 | 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
 | 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
@@ -88,7 +88,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 80 | `backend/app/llm/prompts/classify_page.v1.md` | LLM | Prompt: Label an RHP page with one of the 13 sections, or 'unknown'. |  | stub |  |
 | 81 | `backend/app/llm/prompts/extract_field_group.v1.md` | LLM | Prompt: Extract one field group as strict JSON with raw text, unit as printed, period, page, box. |  | stub |  |
 | 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: Read numbers from a page image for the listed fields; never compute or infer. |  | stub |  |
-| 83 | `backend/app/llm/prompts/narrative_section.v1.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. | Vaibhav | done |  |
+| 83 | `backend/app/llm/prompts/narrative_section.v1.md`, `narrative_section.v2.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. v2 (live): dates and periods only from the Known periods and dates block | Vaibhav | done |  |
 | 84 | `backend/app/workers/queue.py` | Workers | Queue abstraction: inline (local dev) or SQS (visibility heartbeat, DLQ) |  | stub |  |
 | 85 | `backend/app/workers/worker.py` | Workers | Worker loop: pulls jobs, runs idempotent stage functions, moves failures to Failed states |  | stub |  |
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
@@ -102,13 +102,17 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 147 | `backend/tests/test_generate.py` + `backend/migrations/versions/0003_metric_note.py` | Tests | Generate stage: both files from one frozen version, live formulas on input cells, DRAFT while critical open, recommendation empty, rerun gives the same version | Vaibhav | done | ✓ |
 | 148 | `backend/app/pipeline/s8_generate/narrative.py` | 8 Generate | Strengths and Key risks from the RHP's own pages: public-source placeholders only, guarded, cited; Narrative guard exception when a sentence is blocked; locked sections kept | Vaibhav | done | ✓ |
 | 149 | `backend/tests/test_llm.py` + `backend/tests/fixtures/llm/narrative_section/` | Tests | Router refuses non-Public data for Groq/OpenAI, retry on invalid JSON, cache, mock replay and recording, Groq 429 backoff, no key in errors; recorded Groq fixtures | Vaibhav | done | ✓ |
+| 150 | `backend/app/pipeline/s4_extract/industry_map.py` + `backend/app/catalogue/industry_map.yaml` | 4 Extract | Issuer industry (RHP wording) to the bank's industry category by an explicit table (simulated); ambiguous or unmapped gives a Policy uncertainty exception and R6 Manual review; a reviewer's pick is used as is | Vaibhav | done | ✓ |
+| 151 | `backend/tests/test_industry_map.py` | Tests | Table names only the bank's categories; defence electronics ambiguous; whole-word matching; mapped category cited to its row; reviewer pick; one exception, resolved once the category is known | Vaibhav | done | ✓ |
+| 152 | `backend/app/pipeline/s4_extract/peers.py` + `backend/tests/test_peers.py` | 4 Extract | Listed industry peers from the RHP's comparison table: fixed SEBI header only; P/E = price / diluted EPS within rounding; highest, lowest and average match the section's summary; otherwise nothing stored; printed average P/E as its own cited field; a standalone peer named in the note | Vaibhav | done | ✓ |
+| 153 | `backend/scripts/recalc_check.py` + `backend/tests/test_recalc_check.py` + `make recalc-check` + `backend/.dockerignore` | Tools | Tonbo end to end in a throwaway SQLite database inside the API image; reports the LibreOffice recalculation: formula cells reconciled against Python and every mismatch; exit 1 on a mismatch or no LibreOffice | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
 | 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 | Vaibhav | done |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 | Vaibhav | done |  |
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
-| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 | Vaibhav | done |  |
+| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9; known and unknown dates and period phrases | Vaibhav | done |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
 | 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
 | 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. | Rashmi | done | ✓ |

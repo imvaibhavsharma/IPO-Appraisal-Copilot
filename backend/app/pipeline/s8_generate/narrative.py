@@ -11,10 +11,18 @@ adapter and the narrative guard (design §4.9).
   RHP's Risk factors section; Strengths get the text under "Our strengths" in Our business, up to "Our
   strategies", at most three pages. Each passage carries its PDF page index and printed page.
 - The LLM (llm/adapter.call_llm; mock by default, fixtures in tests/fixtures/llm/) answers sentences with
-  placeholders and cited pages; narrative_guard checks each one. Blocked sentences are never printed: one
+  placeholders and cited pages; narrative_guard checks each one. The request lists the case's own periods and
+  dates (known_dates: full fiscal years and stubs of its period records, issue dates, appraisal as-of in IST):
+  the only dates and period phrases the guard lets through. Blocked sentences are never printed: one
   Narrative guard exception per section lists them (High, blocking, clear before final), raised once while open.
 - No answer (no fixture, provider refused, error): the section says the narrative is not available and why; the
-  reviewer writes it. A section a reviewer has edited (IcNoteSection.locked) is not regenerated.
+  reviewer writes it.
+- A section a reviewer has edited (IcNoteSection.locked) is never regenerated or refreshed: it is printed as
+  written. Its facts name the record versions it was written on (ic_note.store_sections stores the placeholders
+  each printed sentence used). When any of those values has changed in the frozen version, or is no longer in
+  it, one Stale narrative exception (High, blocking, clear before final) links the changed records and the
+  section; it is raised once while open, and resolved when the reviewer re-confirms the text on the current
+  values (a locked version whose facts match).
 - Every call is audited (llm.called: provider, model, prompt, tokens, cost, cached).
 
 Inputs:   Frozen version, its documents and pages, storage (cache)
@@ -25,8 +33,10 @@ Status:   done (see docs/file-ownership.md)
 """
 
 import re
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta, timezone, UTC
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -37,19 +47,23 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
 from app.core.storage import Storage
+from app.models.base import utcnow
 from app.llm.adapter import LLMError, LLMRequest, call_llm
 from app.llm.cache import StorageCache
-from app.models.enums import Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType, Severity
+from app.models.enums import (Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType,
+                              PeriodType, Severity)
 from app.models.exception import ExceptionRecord
+from app.models.extracted_field import ExtractedField
+from app.models.calculated_metric import CalculatedMetric
 from app.models.ic_note_section import IcNoteSection
 from app.models.page import Page
 from app.pipeline.s4_extract.text_fields import load_pages, reading_text
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s8_generate.freeze import Frozen
-from app.pipeline.s8_generate.narrative_guard import GuardedSentence, Placeholder, guard
+from app.pipeline.s8_generate.narrative_guard import GuardedSentence, KnownDates, Placeholder, guard
 
 ACTOR = "system:s8_generate"
-PROMPT = ("narrative_section", "v1")
+PROMPT = ("narrative_section", "v2")
 SECTIONS = ("Strengths", "Key risks")
 MAX_RISKS = 15
 MAX_PAGE_CHARS = 2500
@@ -61,6 +75,18 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sentenc
 _RISK = re.compile(r"(?:^|\s)(\d{1,2})\.\s+([A-Z][^.]{20,400}?\.)(?=\s|$)")
 
 
+@dataclass(frozen=True)
+class Changed:
+    """A value a locked section was written on that is different, or gone, in the frozen version."""
+    record_type: str                            # field | metric
+    record_id: str
+    old_version: int
+    new_version: int | None                     # None: no longer in this version
+    label: str
+    old: str
+    new: str
+
+
 @dataclass
 class SectionNarrative:
     section: str
@@ -69,6 +95,8 @@ class SectionNarrative:
     placeholders: dict[str, Placeholder] = field(default_factory=dict)
     page_labels: dict[int, str] = field(default_factory=dict)
     log: dict[str, Any] | None = None
+    locked: IcNoteSection | None = None         # the reviewer's version, printed as written
+    stale: list[Changed] = field(default_factory=list)
 
     @property
     def printed(self) -> list[GuardedSentence]:
@@ -191,18 +219,39 @@ def passages(session: Session, storage: Storage, documents: Iterable[Any], secti
     return out
 
 
+# --- known periods and dates --------------------------------------------------------------------------------
+IST = timezone(timedelta(hours=5, minutes=30))
+ISSUE_DATES = {"issue.anchor_date": "Anchor date", "issue.bid_open": "Bid/offer opens",
+               "issue.bid_close": "Bid/offer closes"}
+
+
+def known_dates(frozen: Frozen, as_of: Any = None) -> KnownDates:
+    """The frozen version's own periods (full years, stubs) and dates (issue dates, appraisal as-of in IST)."""
+    recs = [*frozen.fields, *frozen.metrics]
+    full = {r.period_end for r in recs if r.period_type == PeriodType.FULL_YEAR and r.period_end}
+    stubs = {(r.period_months, r.period_end) for r in recs
+             if r.period_type == PeriodType.STUB and r.period_end and r.period_months}
+    dates = {name: f.value_date for f in frozen.fields if (name := ISSUE_DATES.get(f.field_name))
+             and isinstance(f.value_date, date)}
+    if as_of is not None:
+        dates["Appraisal as-of"] = (as_of if as_of.tzinfo else as_of.replace(tzinfo=UTC)).astimezone(IST).date()
+    return KnownDates.build(full_years=full, stubs=stubs, dates=dates)
+
+
 # --- writing a section --------------------------------------------------------------------------------------
-def build_request(section: str, issuer: str, values: dict[str, Placeholder], found: list[Passage]) -> LLMRequest:
+def build_request(section: str, issuer: str, values: dict[str, Placeholder], found: list[Passage],
+                  known: KnownDates | None = None) -> LLMRequest:
     table = "\n".join(f"{p.pid} | {p.label} | {p.display}" for p in values.values())
     what = ("the issuer's key risks, from its risk factors" if section == "Key risks" else
             "the issuer's strengths as the issuer states them")
-    return LLMRequest(PROMPT[0], PROMPT[1], [f"Verified values (ID | value | as displayed):\n{table}",
+    dated = [f"Known periods and dates (the only ones you may write):\n{known.describe() or 'none'}"] if known else []
+    return LLMRequest(PROMPT[0], PROMPT[1], [f"Verified values (ID | value | as displayed):\n{table}", *dated,
                                              *[p.block() for p in found]], [], SCHEMA, "Public",
                       task=f"Write the '{section}' section of the IC Note on {issuer}: {what}.")
 
 
 def write_section(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], section: str,
-                  issuer: str, *, provider: Any = None, record: bool = False) -> SectionNarrative:
+                  issuer: str, *, provider: Any = None, record: bool = False, as_of: Any = None) -> SectionNarrative:
     out = SectionNarrative(section)
     found = passages(session, storage, documents, section)
     if not found:
@@ -210,7 +259,8 @@ def write_section(session: Session, storage: Storage, frozen: Frozen, documents:
         return out
     out.placeholders = placeholders(frozen, documents)
     out.page_labels = {p.page_index: p.page_label or str(p.page_index) for p in found}
-    req = build_request(section, issuer, out.placeholders, found)
+    known = known_dates(frozen, as_of)
+    req = build_request(section, issuer, out.placeholders, found, known)
     try:
         result = call_llm(req, provider=provider, cache=StorageCache(storage))
     except LLMError as e:
@@ -222,7 +272,8 @@ def write_section(session: Session, storage: Storage, frozen: Frozen, documents:
         record_fixture(req, result)
     append_event(session, actor=ACTOR, case_id=frozen.version.case_id, record_type="case_version",
                  record_id=frozen.version.id, action="llm.called", after_value={"section": section, **out.log})
-    out.sentences = guard(result.data.get("sentences", []), out.placeholders, {p.page_index: p.text for p in found})
+    out.sentences = guard(result.data.get("sentences", []), out.placeholders, {p.page_index: p.text for p in found},
+                          known)
     if not out.printed:
         out.note = "every sentence was blocked by the narrative guard"
     return out
@@ -238,16 +289,18 @@ def _locked(session: Session, case_id: Any, section: str) -> IcNoteSection | Non
 
 
 def write_sections(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], issuer: str, *,
-                   provider: Any = None, record: bool = False) -> dict[str, SectionNarrative]:
+                   provider: Any = None, record: bool = False, as_of: Any = None) -> dict[str, SectionNarrative]:
     """Strengths and Key risks for one frozen version, guarded; Narrative guard exceptions for blocked text."""
     out = {}
     for section in SECTIONS:
         if (locked := _locked(session, frozen.version.case_id, section)) is not None:
-            out[section] = SectionNarrative(section, note=f"edited by a reviewer (locked); kept as written: "
-                                                          f"{locked.narrative}")
+            n = SectionNarrative(section, note="edited by a reviewer (locked); kept as written", locked=locked,
+                                 stale=stale_values(session, frozen, locked))
+            _raise_or_resolve_stale(session, frozen, n)
+            out[section] = n
             continue
         out[section] = write_section(session, storage, frozen, documents, section, issuer, provider=provider,
-                                     record=record)
+                                     record=record, as_of=as_of)
         _raise_blocked(session, frozen.version.case_id, out[section])
     return out
 
@@ -272,3 +325,99 @@ def _raise_blocked(session: Session, case_id: Any, n: SectionNarrative) -> None:
     append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
                  action="exception.raised", after_value={"type": exc.type.value, "severity": exc.severity.value,
                                                          "section": n.section, "blocked": len(n.blocked)})
+
+
+# --- locked sections ----------------------------------------------------------------------------------------
+def _value(rec: Any) -> tuple[Any, str]:
+    """Comparable value and display of a field or metric record."""
+    from app.pipeline.s8_generate.ic_note import display
+
+    if isinstance(rec, CalculatedMetric):
+        v = "NM" if rec.is_nm else rec.result
+        return v, display(v, rec.unit) if v != "NM" else "NM"
+    return rec.value, display(rec.value, rec.unit)
+
+
+def _label(rec: Any) -> str:
+    from app.pipeline.s8_generate.excel_working import label
+
+    name = label(rec.metric if isinstance(rec, CalculatedMetric) else rec.field_name)
+    parts = [b for b in (None if rec.reporting_basis.value == "Not applicable" else rec.reporting_basis.value,
+                         rec.period_label) if b]
+    return f"{name} ({', '.join(parts)})" if parts else name
+
+
+def stale_values(session: Session, frozen: Frozen, locked: IcNoteSection) -> list[Changed]:
+    """The values the locked text was written on that differ, or are gone, in this frozen version."""
+    current = {("field", str(f.record_id)): f for f in frozen.fields}
+    current |= {("metric", str(m.record_id)): m for m in frozen.metrics}
+    refs = [("field", r) for r in locked.verified_facts or []] + [("metric", r) for r in locked.calculated_facts or []]
+    out: list[Changed] = []
+    seen: set[tuple[str, str]] = set()
+    for kind, ref in refs:
+        rid, version = str(ref.get("record_id")), int(ref.get("version") or 0)
+        if (kind, rid) in seen:
+            continue
+        seen.add((kind, rid))
+        now = current.get((kind, rid))
+        if now is not None and now.version == version:
+            continue
+        model = ExtractedField if kind == "field" else CalculatedMetric
+        old = session.scalars(select(model).where(model.record_id == uuid.UUID(rid), model.version == version)).first()
+        if old is None:                                     # nothing to compare against: shown as changed
+            old_value, old_display, label = None, "not found", _label(now) if now is not None else rid
+        else:
+            (old_value, old_display), label = _value(old), _label(old)
+        if now is None:
+            out.append(Changed(kind, rid, version, None, label, old_display, "no longer in this version"))
+            continue
+        new_value, new_display = _value(now)
+        if old is None or new_value != old_value:
+            out.append(Changed(kind, rid, version, now.version, label, old_display, new_display))
+    return sorted(out, key=lambda c: (c.label, c.record_id))
+
+
+def _open_stale(session: Session, case_id: Any, section: str) -> list[ExceptionRecord]:
+    latest = (select(ExceptionRecord.record_id, func.max(ExceptionRecord.version).label("v"))
+              .where(ExceptionRecord.case_id == case_id, ExceptionRecord.type == ExceptionType.STALE_NARRATIVE)
+              .group_by(ExceptionRecord.record_id).subquery())
+    return [e for e in session.scalars(select(ExceptionRecord).join(
+        latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))
+        if e.status == ExceptionStatus.OPEN and e.description.startswith(f"Stale narrative, {section}:")]
+
+
+def _raise_or_resolve_stale(session: Session, frozen: Frozen, n: SectionNarrative) -> None:
+    case_id, locked = frozen.version.case_id, n.locked
+    desc = (f"Stale narrative, {n.section}: edited by a reviewer and kept as written, but {len(n.stale)} value(s) "
+            f"it was written on changed: " + "; ".join(f"{c.label}: {c.old} -> {c.new}" for c in n.stale))[:4000]
+    for e in _open_stale(session, case_id, n.section):
+        if n.stale and e.description == desc:
+            return                                          # raised once while open
+        why = ("superseded: the values the text was written on changed again" if n.stale else
+               "the reviewer re-confirmed the text on the current values")
+        closed = ExceptionRecord(
+            record_id=e.record_id, version=e.version + 1, case_id=case_id, type=e.type, severity=e.severity,
+            blocking=e.blocking, clear_before_final=e.clear_before_final, linked_records=e.linked_records,
+            description=e.description, status=ExceptionStatus.RESOLVED,
+            resolution={"action": "superseded" if n.stale else "reconfirmed",
+                        "section_version": locked.version if locked else None,
+                        "version_number": frozen.version.version_number},
+            rationale=f"Version {frozen.version.version_number}: {why}", resolved_by=ACTOR, resolved_at=utcnow(),
+            created_by=ACTOR)
+        session.add(closed)
+        session.flush()
+        append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=closed.record_id,
+                     action="exception.resolved", before_value={"status": e.status.value},
+                     after_value={"status": closed.status.value, "rationale": closed.rationale})
+    if not n.stale or locked is None:
+        return
+    links = [{"record_type": c.record_type, "record_id": c.record_id, "version": c.new_version}
+             for c in n.stale if c.new_version is not None]
+    links.append({"record_type": "ic_note_section", "record_id": str(locked.record_id), "version": locked.version})
+    exc = ExceptionRecord(case_id=case_id, type=ExceptionType.STALE_NARRATIVE, severity=Severity.HIGH, blocking=True,
+                          clear_before_final=True, description=desc, linked_records=links, created_by=ACTOR)
+    session.add(exc)
+    session.flush()
+    append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
+                 action="exception.raised", after_value={"type": exc.type.value, "severity": exc.severity.value,
+                                                         "section": n.section, "changed": len(n.stale)})

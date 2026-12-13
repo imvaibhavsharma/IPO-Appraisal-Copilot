@@ -20,8 +20,9 @@ Marks missing fields critical/non-critical, applies rule-based Not applicable, a
   lines (catalogue `optional`) are recorded as not reported, with no exception. A period missing on the
   non-primary basis as a whole (standalone statements not in the RHP) gives one Low exception for the period, not
   one per field.
-- Derived (catalogue `derived: {metric, from, when}`): a per-basis, per-period field the statement does not print,
-  whose derived metric's inputs (`from`) are all available for that basis and period and whose `when` rule (same
+- Derived (catalogue `derived: {metric, from, when}`): a field the documents do not print (per basis and period for
+  a financial field, once for an issue field such as the QIB portion), whose derived metric's inputs (`from`) are
+  all available for that basis and period and whose `when` rule (same
   fixed operators) holds, is Not available non-critical with no exception: the calculations use the derived
   metric (s6_calculate, printed|metric.<derived>), cited to its inputs. The field itself is never filled in.
 - Pending: a field the documents print as a placeholder (₹[●], filled in at the prospectus or allotment), given by
@@ -251,6 +252,14 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
                     continue
                 if decided is None:
                     out.marks.append(_missing(f, NA, None, f.critical, f"not found; {reason}"))
+                    continue
+            if f.derived and all((k, NA, None) in printed for k in f.derived[1]):
+                metric, inputs, when = f.derived
+                if not when or evaluate_rule(parse_rule(when), available)[0]:
+                    cond = f" ({when})" if when else ""
+                    out.marks.append(Mark(f.key, NA, None, Availability.NOT_AVAILABLE_NON_CRITICAL,
+                                          f"{DERIVED_NOTE}; derived by {metric} from {', '.join(inputs)}{cond}",
+                                          False, exception=False))
                     continue
             out.marks.append(_missing(f, NA, None, f.critical, "not found in the documents of the case"))
             continue

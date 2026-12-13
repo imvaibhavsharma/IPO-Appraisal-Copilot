@@ -1,0 +1,48 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 3710,
+  "tokens_out": 1222,
+  "recorded_at": "2026-12-13T08:39:28.897154+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The business is cyclical, driven by geopolitical factors and government budget cycles.",
+        "pages": [
+          26
+        ]
+      },
+      {
+        "text": "Revenue is concentrated among a few customers with short‑term, non‑recurring tender contracts, and some customers contributed significantly in recent periods.",
+        "pages": [
+          27
+        ]
+      },
+      {
+        "text": "The company relies on a limited set of global suppliers for critical components and on exports to specific geographies, exposing it to supply and geopolitical risks.",
+        "pages": [
+          29,
+          31
+        ]
+      },
+      {
+        "text": "Operations are subject to stringent government regulations, high quality standards, and may require performance bank guarantees, which could affect reputation, results, and cash flows.",
+        "pages": [
+          32,
+          33,
+          35
+        ]
+      },
+      {
+        "text": "The firm faces risks from related‑party transactions, a history of negative operating cash flows, dependence on R&D for new products, potential shutdowns of research facilities, and unresolved allegations concerning import of components.",
+        "pages": [
+          39,
+          41,
+          42,
+          43
+        ]
+      }
+    ]
+  }
+}

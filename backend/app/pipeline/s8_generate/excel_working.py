@@ -18,6 +18,10 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   allocation rows with SUM totals beside the printed totals, and each row's mix group (anchor_metrics'
   normalise_anchor_category: MF, Insurer, FPI, Other) so the anchor metrics' formulas ({allocations.amount},
   {allocations.category}) are live on these ranges; a catalogue constant ({category}) is written as its text.
+  Peers: the listed peers as printed (each with its basis), the P/E column holding a number only where the engine
+  uses it (a missing or non-positive P/E is the text NM, which MEDIAN and AVERAGE skip, as the engine excludes it),
+  so peer_median_pe and pe_premium_to_peer_median ({peers.pe}) are live on that range; the rows' AVERAGE sits
+  beside the RHP's printed average (valuation.peer_pe_average), both reconciled.
   Exceptions: every frozen exception. Sources: every document behind the version.
 - Money displays in Indian grouping; sheets are protected (the system, not the spreadsheet, is the source of truth).
 
@@ -31,6 +35,7 @@ Status:   done (see docs/file-ownership.md)
 import io
 import re
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -52,11 +57,19 @@ HEAD_FILL = PatternFill("solid", fgColor="DDE4EE")
 RED = Font(bold=True, color="C00000", size=14)
 _PLACEHOLDER = re.compile(r"\{(\w+)(?:\.(\w+))?\}")     # {arg} or {arg.column} of a list input (anchor rows)
 ANCHOR_COLUMNS = {"shares": "C", "amount": "E", "category": "G"}
+PEER_COLUMNS = {"pe": "G"}
+
+
+# where the key does not read well
+LABELS = {"issuer.ip_ownership": "Share of intellectual property owned",
+          "promoter_pre_pct_computed": "Promoter and promoter group pre-offer % (computed from shares)",
+          "valuation.peer_pe_average": "Peer average P/E (as printed)", "peer_median_pe": "Peer median P/E",
+          "pe_premium_to_peer_median": "P/E premium to peer median"}
 
 
 def label(key: str) -> str:
     """'financial.revenue_from_operations' -> 'Revenue from operations'."""
-    return key.split(".", 1)[-1].replace("_", " ").capitalize()
+    return LABELS.get(key) or key.split(".", 1)[-1].replace("_", " ").capitalize()
 
 
 def _cell_value(v: Any) -> Any:
@@ -167,15 +180,27 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         for column, letter in ANCHOR_COLUMNS.items():
             cell_of[f"anchor.allocations.{column}"] = f"'Anchor analysis'!${letter}$3:${letter}${2 + len(anchor_rows)}"
 
+    # peer rows likewise, before the Peers sheet is written
+    peer_rec = next((f for f in frozen.fields if f.field_name == "valuation.peers" and isinstance(f.value, list)), None)
+    peer_rows = peer_rec.value if peer_rec else []
+    if peer_rows:
+        for column, letter in PEER_COLUMNS.items():
+            cell_of[f"valuation.peers.{column}"] = f"Peers!${letter}$3:${letter}${2 + len(peer_rows)}"
+
     # --- Calculations --------------------------------------------------------------------------------------
     ws = wb.create_sheet("Calculations")
     _title(ws, "Calculations: live formulas on the input cells; the engine's value beside each", stamp)
     _header(ws, 2, ["Metric", "Basis", "Price basis", "Period", "Excel", "Engine value", "Status", "Formula",
                     "Note", "Record", "Version"])
-    order = {m.record_id: i for i, m in enumerate(frozen.metrics)}
-    metrics = sorted(frozen.metrics, key=lambda m: order[m.record_id])
-    row = 3
-    for m in metrics:
+    # rows follow the catalogue, then basis, price and period: never the order the records were loaded in. Every
+    # row is placed before any formula is written, so a metric on another metric always finds its cell.
+    rank = {key: i for i, key in enumerate(specs)}
+    metrics = sorted(frozen.metrics, key=lambda m: (rank.get(m.metric, len(rank)), m.metric, m.reporting_basis.value,
+                                                    m.price_basis.value, m.period_end or date.min,
+                                                    m.period_label or "", str(m.record_id)))
+    for row, m in enumerate(metrics, start=3):
+        cell_of[str(m.record_id)] = f"Calculations!$E${row}"
+    for row, m in enumerate(metrics, start=3):
         ws.cell(row, 1, label(m.metric))
         ws.cell(row, 2, m.reporting_basis.value)
         ws.cell(row, 3, m.price_basis.value)
@@ -194,8 +219,6 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(row, 9, m.note)
         ws.cell(row, 10, str(m.record_id))
         ws.cell(row, 11, m.version)
-        cell_of[str(m.record_id)] = f"Calculations!$E${row}"
-        row += 1
     _finish(ws, stamp, {1: 34, 4: 22, 5: 18, 6: 18, 7: 24, 8: 50, 9: 50, 10: 38})
 
     # --- Policy --------------------------------------------------------------------------------------------
@@ -241,6 +264,37 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(3, 1, "Anchor allocation not available in this version")
     _finish(ws, stamp, {1: 70, 2: 34, 3: 14, 4: 12, 5: 20})
 
+    # --- Peers ---------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Peers")
+    _title(ws, "Listed industry peers as printed in the RHP; the P/E column feeds the peer median", stamp)
+    _header(ws, 2, ["Company", "Basis", "Revenue (₹ million)", "Face value (₹)", "Closing price (₹)", "Price as on",
+                    "P/E", "EPS basic (₹)", "EPS diluted (₹)", "RoNW (%)", "NAV (₹ per share)"])
+    usable = []
+    for p in peer_rows:
+        pe = _peer_pe(p.get("pe"))
+        usable += [pe] if pe is not None else []
+        ws.append([p.get("name"), p.get("basis"), *(_dec(p.get(k)) for k in ("revenue_inr_mn", "face_value", "price")),
+                   p.get("price_as_on"), pe if pe is not None else "NM",
+                   *(_dec(p.get(k)) for k in ("eps_basic", "eps_diluted", "ronw_pct", "nav"))])
+    if peer_rows:
+        end = 2 + len(peer_rows)
+        ws.cell(end + 1, 1, "Average P/E of the rows").font = BOLD
+        ws.cell(end + 1, 7, f"=AVERAGE(G3:G{end})").number_format = "0.00"
+        if usable:
+            expected[("Peers", f"G{end + 1}")] = sum(usable, Decimal(0)) / len(usable)
+        avg = next((f for f in frozen.fields if f.field_name == "valuation.peer_pe_average"), None)
+        ws.cell(end + 2, 1, "Printed average P/E").font = BOLD
+        if avg is not None and str(avg.record_id) in cell_of:
+            ws.cell(end + 2, 7, f"={cell_of[str(avg.record_id)]}").number_format = "0.00"
+            expected[("Peers", f"G{end + 2}")] = avg.value
+        basis = {p.get("basis") for p in peer_rows}
+        if len(basis) > 1:
+            ws.cell(end + 3, 1, "Peers are reported on different bases: " + "; ".join(
+                f"{p.get('name')} ({p.get('basis')})" for p in peer_rows if p.get("basis") != "Consolidated"))
+    else:
+        ws.cell(3, 1, "Listed peers not available in this version")
+    _finish(ws, stamp, {1: 46, 2: 14, 3: 18, 6: 14})
+
     # --- Exceptions ----------------------------------------------------------------------------------------
     ws = wb.create_sheet("Exceptions")
     _title(ws, "Exceptions in this version", stamp)
@@ -279,6 +333,16 @@ def _kv(d: Any) -> str:
             v = "; ".join(str(x) for x in v)
         parts.append(f"{k}: {v}")
     return " | ".join(parts)
+
+
+def _dec(v: Any) -> Decimal | None:
+    return None if v in (None, "") else Decimal(str(v))
+
+
+def _peer_pe(v: Any) -> Decimal | None:
+    """A peer's P/E as the engine uses it (issue_valuation._peer_median): a positive number, else excluded."""
+    pe = _dec(v)
+    return pe if pe is not None and pe > 0 else None
 
 
 def live_formula(metric: Any, spec: Any, cell_of: dict[str, str]) -> str | None:

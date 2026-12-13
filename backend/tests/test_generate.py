@@ -214,6 +214,58 @@ def test_real_recalculation_of_a_generated_workbook_matches_the_engine(session, 
     assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes
 
 
+def _add_peers(session, case):
+    from app.models.enums import Availability, Confidence, ReportingBasis, ValidationStatus
+    from app.models.extracted_field import ExtractedField
+
+    def peer(name, pe, basis="Consolidated"):
+        return {"name": name, "basis": basis, "revenue_inr_mn": "1000.00", "face_value": "2.00", "price": "100.00",
+                "pe": pe, "eps_basic": "1.00", "eps_diluted": "1.00", "ronw_pct": None, "nav": "10.00",
+                "price_as_on": "2026-10-07"}
+
+    for key, value, unit in (("valuation.peers", [peer("Paras", "117.74"), peer("Data Patterns", "87.29", "Standalone"),
+                                                  peer("Astra", "83.92"), peer("Zen", "73.44"), peer("BEL", "45.70"),
+                                                  peer("Loss Co", None)], None),
+                             ("valuation.peer_pe_average", D("81.62"), "x")):
+        f = ExtractedField(case_id=case.id, field_name=key, unit=unit, reporting_basis=ReportingBasis.NOT_APPLICABLE,
+                           availability=Availability.AVAILABLE, validation_status=ValidationStatus.EXTRACTED,
+                           confidence=Confidence.MEDIUM, created_by="test", page_index=145, page_label="141")
+        f.value = value
+        session.add(f)
+    session.flush()
+
+
+def test_peers_sheet_makes_the_peer_median_a_live_formula_beside_the_printed_average(session, case, tmp_path,
+                                                                                    monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+
+    _add_peers(session, case)
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
+    ws = wb["Peers"]
+    rows = [r for r in ws.iter_rows(min_row=3, values_only=True) if r[0]]
+    assert [r[0] for r in rows[:6]] == ["Paras", "Data Patterns", "Astra", "Zen", "BEL", "Loss Co"]
+    assert rows[5][6] == "NM" and rows[1][1] == "Standalone"                   # NM is text: MEDIAN skips it
+    calc = {r[0].value: r[4].value for r in wb["Calculations"].iter_rows(min_row=3)}
+    assert calc["Peer median P/E"] == "=IFERROR(IFERROR(MEDIAN(Peers!$G$3:$G$8),\"NM\"),\"NM\")"
+    labels = {r[0]: r for r in rows[6:]}
+    assert labels["Average P/E of the rows"][6] == "=AVERAGE(G3:G8)"
+    assert str(labels["Printed average P/E"][6]).startswith("=Inputs!")
+
+
+@pytest.mark.skipif(__import__("app.pipeline.s8_generate.excel_recalc", fromlist=["x"]).soffice_path() is None,
+                    reason="LibreOffice not installed")
+def test_real_recalculation_reconciles_the_peer_cells(session, case, tmp_path, monkeypatch):
+    from app.core.storage import LocalStorage
+
+    _add_peers(session, case)
+    g = _generate(session, LocalStorage(tmp_path), case, monkeypatch, recalc=True)
+    assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes
+
+
 def test_the_cases_stored_amount_tested_is_used_when_none_is_given(session, case, tmp_path, monkeypatch):
     from openpyxl import load_workbook
 
@@ -286,7 +338,8 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     root = tmp_path / "fixtures"
     for section, answer in (("Strengths", Scripted().answers[0]), ("Key risks", Scripted().answers[1])):
         req = narrative.build_request(section, "Example Ltd", narrative.placeholders(frozen, [doc]),
-                                      narrative.passages(session, store, [doc], section))
+                                      narrative.passages(session, store, [doc], section),
+                                      narrative.known_dates(frozen))
         from app.llm.adapter import LLMResult
         record_fixture(req, LLMResult(answer, "groq", "gpt", req.prompt_id, req.prompt_version, "k"), root)
     again = narrative.write_sections(session, store, frozen, [doc], "Example Ltd",           # cache key has the
@@ -294,3 +347,161 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     assert again["Strengths"].log["provider"] == "mock" and not again["Strengths"].log["cached"]
     assert [s.text for s in again["Strengths"].printed] == [s.text for s in strengths.printed]
     assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]) == 1
+
+
+def _cells(xlsx: bytes) -> dict:
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(xlsx))
+    return {(ws.title, c.coordinate): c.value for ws in wb.worksheets for row in ws.iter_rows() for c in row
+            if c.value is not None}
+
+
+def test_same_case_version_gives_the_same_workbook_whatever_order_the_records_load_in(session, case, tmp_path,
+                                                                                       monkeypatch):
+    """A metric on another metric (D/E on derived borrowings) gets its live formula only if every row is placed
+    before any formula is written; rows follow the catalogue, never the order the database returns."""
+    from dataclasses import replace
+
+    from app.core.storage import LocalStorage
+    from app.models.enums import (Availability, Confidence, PeriodType, ReportingBasis, ValidationStatus)
+    from app.models.extracted_field import ExtractedField
+    from app.pipeline.s8_generate import excel_working
+
+    for key, value in (("financial.current_borrowings", "40000000"), ("financial.non_current_borrowings",
+                                                                       "60000000"),
+                       ("financial.net_worth", "2000000000")):
+        f = ExtractedField(case_id=case.id, field_name=key, unit="INR", reporting_basis=ReportingBasis.CONSOLIDATED,
+                           availability=Availability.AVAILABLE, validation_status=ValidationStatus.EXTRACTED,
+                           confidence=Confidence.MEDIUM, created_by="test", page_index=5, page_label="1",
+                           period_type=PeriodType.FULL_YEAR, period_start=date(2025, 4, 1),
+                           period_end=date(2026, 3, 31), period_months=12, period_label="FY26")
+        f.value = D(value)
+        session.add(f)
+    session.flush()
+
+    built, original = [], excel_working.build_workbook
+    monkeypatch.setattr(excel_working, "build_workbook",
+                        lambda frozen, **kw: built.append((frozen, kw)) or original(frozen, **kw))
+    store = LocalStorage(tmp_path)
+    first = _generate(session, store, case, monkeypatch)
+    again = _generate(session, store, case, monkeypatch)
+    assert again.version_number == first.version_number
+    a, b = (_cells(original(f, **{**kw, "expected": {}, "metric_cells": {}})) for f, kw in built)
+    frozen, kw = built[0]
+    reversed_ = _cells(original(replace(frozen, metrics=list(reversed(frozen.metrics))),
+                                **{**kw, "expected": {}, "metric_cells": {}}))
+    assert len(a) == len(b) == len(reversed_) and a == b == reversed_
+
+    de = [v for (sheet, ref), v in a.items() if sheet == "Calculations" and ref.startswith("A") and
+          v == "Debt to equity"]
+    assert de
+    row = next(int(ref[1:]) for (sheet, ref), v in a.items() if sheet == "Calculations" and v == "Debt to equity")
+    assert str(a[("Calculations", f"E{row}")]).startswith("=") and "Calculations!" in a[("Calculations", f"E{row}")]
+
+
+def test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_exception(session, case, tmp_path,
+                                                                                    monkeypatch):
+    """A reviewer-edited section is kept as written: when a value it references changes, a Stale narrative exception
+    links the changed record; nothing is refreshed silently. Re-confirming the text on the current values clears it."""
+    import pymupdf
+
+    from app.core.storage import LocalStorage
+    from app.llm.adapter import ProviderReply
+    from app.models.enums import Confidentiality, DocumentType, ExceptionStatus, ExceptionType, ReportingBasis
+    from app.models.exception import ExceptionRecord
+    from app.models.extracted_field import ExtractedField
+    from app.models.ic_note_section import IcNoteSection
+    from app.pipeline import orchestrator
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s2_parse.text_layer import parse_document
+
+    store = LocalStorage(tmp_path)
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 72), "Internal Risk Factors\n1. Our business depends on government budget "
+                                         "cycles and tender timing.", fontname="helv")
+    pdf.new_page().insert_text((72, 72), "OUR STRENGTHS\nWe sell thermal cameras to defence customers.\n"
+                                         "OUR STRATEGIES\nGrow exports.", fontname="helv")
+    doc = ingest(session, store, pdf.tobytes(), DocumentMeta("rhp.pdf", DocumentType.RHP, Confidentiality.PUBLIC),
+                 uploaded_by="test", case_id=case.id).document
+    pages = parse_document(session, store, doc)
+    pages[0].section, pages[1].section = "Risk factors", "Our business"
+    def bump(rec, value):                                                # a new version from the Public RHP
+        new = ExtractedField(case_id=case.id, record_id=rec.record_id, version=rec.version + 1,
+                             field_name=rec.field_name, unit="INR", reporting_basis=ReportingBasis.CONSOLIDATED,
+                             availability=rec.availability, validation_status=rec.validation_status,
+                             confidence=rec.confidence, page_index=5, page_label="1", source_document_id=doc.id,
+                             period_type=rec.period_type, period_start=rec.period_start, period_end=rec.period_end,
+                             period_months=12, period_label="FY26", created_by="user:analyst")
+        new.value = value
+        session.add(new)
+        session.flush()
+        return new
+
+    revenue = bump(next(f for f in session.query(ExtractedField) if f.field_name ==
+                        "financial.revenue_from_operations" and f.period_label == "FY26"), D("3626480000"))
+
+    class Scripted:
+        name = "scripted"
+
+        def model_for(self, req):
+            return "scripted"
+
+        def complete_json(self, req, system):
+            pid = re.search(r"(P\d+) \| Revenue from operations \(Consolidated, FY26\)", req.data_blocks[0]).group(1)
+            return ProviderReply({"sentences": [{"text": f"Revenue from operations was {{{{{pid}}}}} in FY26.",
+                                                 "pages": [1]}]}, "scripted")
+
+    monkeypatch.setattr("app.llm.router.get_provider", lambda name=None: Scripted())
+    monkeypatch.setattr("app.pipeline.s8_generate.ic_note.to_pdf", lambda docx, timeout=180: None)
+    monkeypatch.setattr("app.pipeline.s8_generate.excel_recalc.recalculate", lambda xlsx, timeout=180: None)
+    orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                              llm_provider="scripted")
+    session.flush()
+    strengths = next(s for s in session.query(IcNoteSection) if s.section_name == "Strengths")
+    used = [r for r in strengths.verified_facts if r.get("placeholder")]
+    assert [(r["record_id"], r["version"]) for r in used] == [(str(revenue.record_id), revenue.version)]
+    assert "₹362.65 crore" in strengths.narrative
+
+    # the reviewer edits the section (the API stores a new version, locked, with the facts it was written on)
+    session.add(IcNoteSection(case_id=case.id, case_version_id=strengths.case_version_id, record_id=strengths.record_id,
+                              version=strengths.version + 1, section_name="Strengths", order=strengths.order,
+                              verified_facts=strengths.verified_facts, calculated_facts=strengths.calculated_facts,
+                              narrative="Revenue from operations was ₹362.65 crore in FY26, per the RHP.",
+                              paragraph_tags=strengths.paragraph_tags, sources=strengths.sources, locked=True,
+                              created_by="user:analyst"))
+    session.flush()
+    bump(revenue, D("3700000000"))                                       # ... and then the figure is corrected
+
+    def stale():
+        return [e for e in session.query(ExceptionRecord) if e.type == ExceptionType.STALE_NARRATIVE]
+
+    for _ in range(2):                                                    # raised once, not again while open
+        g = orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                                      llm_provider="scripted")
+        session.flush()
+    (exc,) = stale()
+    assert exc.status == ExceptionStatus.OPEN and exc.blocking and exc.clear_before_final
+    assert {"record_type": "field", "record_id": str(revenue.record_id), "version": revenue.version + 1} \
+        in exc.linked_records
+    assert "₹362.65 crore" in exc.description and "₹370.00 crore" in exc.description
+    assert any("Strengths: edited by a reviewer" in n and "stale" in n for n in g.notes)
+    latest = max((s for s in session.query(IcNoteSection) if s.section_name == "Strengths"),
+                 key=lambda s: (s.created_at, s.version))
+    assert latest.locked and latest.narrative.startswith("Revenue from operations was ₹362.65 crore")  # as written
+
+    # the reviewer re-confirms the text on the current values: the exception is resolved, with a rationale
+    session.add(IcNoteSection(case_id=case.id, case_version_id=latest.case_version_id, record_id=latest.record_id,
+                              version=latest.version + 1, section_name="Strengths", order=latest.order,
+                              verified_facts=[{**r, "version": revenue.version + 1} if r.get("placeholder") else r
+                                              for r in latest.verified_facts],
+                              calculated_facts=latest.calculated_facts,
+                              narrative="Revenue from operations was ₹370.00 crore in FY26, per the RHP.",
+                              paragraph_tags=latest.paragraph_tags, sources=latest.sources, locked=True,
+                              created_by="user:analyst"))
+    session.flush()
+    orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                              llm_provider="scripted")
+    session.flush()
+    closed = max((e for e in session.query(ExceptionRecord) if e.record_id == exc.record_id), key=lambda e: e.version)
+    assert closed.status == ExceptionStatus.RESOLVED and "current values" in closed.rationale

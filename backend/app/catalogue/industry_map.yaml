@@ -1,0 +1,27 @@
+# Issuer industry as the RHP words it -> the bank's industry category (the "industry" rows of the Capital Market
+# Exposure summary). SIMULATED: the bank's own industry classification was not provided (design §14.1). Every
+# category below is an industry row of data/simulated/exposure_summary.csv; a category the bank's file does not
+# have is never used.
+#
+# A phrase matches the issuer's industry as printed, as whole words, case-insensitive, singular or plural.
+#   one category matched   -> mapped: bank.industry_category, cited to the category's row in the exposure file,
+#                             with the RHP wording and the row of this table that matched
+#   several categories     -> ambiguous: nothing picked; a Policy uncertainty exception lists the candidates and
+#                             R6 stays Manual review until a reviewer sets bank.industry_category
+#   none                   -> unmapped: the same
+# Decision 13 Dec 2026: "defence electronics" (Tonbo) is ambiguous on purpose; there is no row for the phrase.
+version: SIM-0.1
+simulated: true
+rows:
+  - {phrase: defence, category: Defence and Aerospace}
+  - {phrase: defense, category: Defence and Aerospace}
+  - {phrase: aerospace, category: Defence and Aerospace}
+  - {phrase: electronics, category: Electronics and Electrical Equipment}
+  - {phrase: electrical equipment, category: Electronics and Electrical Equipment}
+  - {phrase: banking, category: Banking and Financial Services}
+  - {phrase: bank, category: Banking and Financial Services}
+  - {phrase: financial services, category: Banking and Financial Services}
+  - {phrase: information technology, category: Information Technology Services}
+  - {phrase: IT services, category: Information Technology Services}
+  - {phrase: software services, category: Information Technology Services}
+  - {phrase: pharmaceutical, category: Pharmaceuticals}

@@ -41,7 +41,7 @@ from app.models.enums import DocumentType
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, exposure, table_reader, text_fields
+from app.pipeline.s4_extract import anchor, exposure, industry_map, peers, table_reader, text_fields
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -93,6 +93,10 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         if doc.doc_type not in OFFER:
             continue
+        res = peers.extract_peers(text_pages)
+        out.text_candidates += len(text_fields.store_candidates(
+            session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
+        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         data = storage.get(doc.storage_path)
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
@@ -104,9 +108,12 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
     resolved = resolve_case(session, case_id)
+    again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
     if bank_docs:
         out.documents += len(bank_docs)
         out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
+        again = True
+    if again:
         resolved = resolve_case(session, case_id)
     marked = mark_availability(session, case_id, basis_statements=statements,
                                basis_document_id=basis_doc.id if basis_doc else None)
@@ -114,6 +121,28 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
     out.conflicts = resolved.conflicts
     out.exceptions = len(resolved.exceptions) + len(marked.exceptions)
     return out
+
+
+def _read_promoter_rows(session: Session, storage: Storage, case_id: Any, docs: list[Document],
+                        out: ExtractionSummary) -> int:
+    """Promoter and promoter group post-offer shares from the latest English price band ad, checked against the
+    RHP's resolved pre-offer total (text_fields.promoter_post_offer); 0 candidates when there is no ad."""
+    from app.models.enums import Availability
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    ads = [d for d in docs if d.doc_type == DocumentType.PRICE_BAND_AD_EN]
+    if not ads:
+        return 0
+    pre = next((f.value for f in latest_fields(session, case_id)
+                if f.field_name == "shareholding.promoter_pre_shares" and f.availability == Availability.AVAILABLE),
+               None)
+    doc = ads[-1]                                      # in ingestion order: the later ad wins
+    res = text_fields.promoter_post_offer(text_fields.load_pages(session, storage, doc),
+                                          rhp_pre_shares=pre if isinstance(pre, Decimal) else None)
+    out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+    added = text_fields.store_candidates(session, case_id, doc, res, action="document.promoter_rows_read")
+    out.text_candidates += len(added)
+    return len(added)
 
 
 def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: list[Document],
@@ -140,10 +169,15 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                 if f.reporting_basis == ReportingBasis.NOT_APPLICABLE and f.availability == Availability.AVAILABLE}
     doc, summary = read["summary"]
     ledger_doc, ledger = read.get("ledger", (None, None))
+    picked = resolved.get("bank.industry_category")          # a reviewer's pick or an earlier mapping
     found = exposure.bank_fields(summary, ledger, issuer=resolved.get("issuer.legal_name"),
                                  industry=resolved.get("issuer.industry"), group=resolved.get("issuer.group"),
-                                 as_of=case.appraisal_as_of)
+                                 as_of=case.appraisal_as_of, industry_map=industry_map.load_map(),
+                                 industry_category=picked if isinstance(picked, str) else None)
     issues += [f"{doc.file_name}: {i}" for i in found.issues]
+    industry_rec = next((f for f in latest_fields(session, case_id) if f.field_name == "issuer.industry"), None)
+    industry_map.record_outcome(session, case_id, found.industry_mapping, industry_record=industry_rec,
+                                category=picked if isinstance(picked, str) else None)
     return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
 
 
@@ -210,7 +244,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
 
     narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
                                           provider=get_provider(llm_provider) if llm_provider else None,
-                                          record=record_llm)
+                                          record=record_llm, as_of=case.appraisal_as_of)
     files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
                                              narratives=narratives)
     ic_note.store_sections(session, frozen, used, docs)
@@ -241,6 +275,11 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     except Exception as e:                          # LibreOffice failing never loses the Word file
         notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
     for name, n in narratives.items():
+        if n.locked is not None:
+            notes.append(f"{name}: edited by a reviewer (locked); kept as written" +
+                         (f"; stale: {len(n.stale)} value(s) it was written on changed (Stale narrative exception)"
+                          if n.stale else ""))
+            continue
         notes.append(f"{name}: {len(n.printed)} sentence(s) printed, {len(n.blocked)} blocked by the narrative guard"
                      if n.sentences else f"{name}: AI narrative not available ({n.note})")
     names = {"xlsx": "ipo_working.xlsx", "docx": "ic_note.docx", "pdf": "ic_note.pdf"}
