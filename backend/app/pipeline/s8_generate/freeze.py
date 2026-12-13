@@ -104,7 +104,8 @@ def load_frozen(session: Session, cv: CaseVersion) -> Frozen:
         found = list(session.scalars(select(model).where(tuple_(model.record_id, model.version).in_(pairs))))
         if len(found) != len(pairs):
             raise LookupError(f"case version {cv.version_number}: {len(pairs) - len(found)} {name} not found")
-        return found
+        at = {pair: i for i, pair in enumerate(pairs)}             # manifest order, not the database's
+        return sorted(found, key=lambda r: at[(r.record_id, r.version)])
 
     return Frozen(cv, rows("extracted_fields"), rows("calculated_metrics"), rows("compliance_tests"),
                   rows("exceptions"))

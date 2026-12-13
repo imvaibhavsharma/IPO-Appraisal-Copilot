@@ -31,6 +31,7 @@ Status:   done (see docs/file-ownership.md)
 import io
 import re
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -172,10 +173,15 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     _title(ws, "Calculations: live formulas on the input cells; the engine's value beside each", stamp)
     _header(ws, 2, ["Metric", "Basis", "Price basis", "Period", "Excel", "Engine value", "Status", "Formula",
                     "Note", "Record", "Version"])
-    order = {m.record_id: i for i, m in enumerate(frozen.metrics)}
-    metrics = sorted(frozen.metrics, key=lambda m: order[m.record_id])
-    row = 3
-    for m in metrics:
+    # rows follow the catalogue, then basis, price and period: never the order the records were loaded in. Every
+    # row is placed before any formula is written, so a metric on another metric always finds its cell.
+    rank = {key: i for i, key in enumerate(specs)}
+    metrics = sorted(frozen.metrics, key=lambda m: (rank.get(m.metric, len(rank)), m.metric, m.reporting_basis.value,
+                                                    m.price_basis.value, m.period_end or date.min,
+                                                    m.period_label or "", str(m.record_id)))
+    for row, m in enumerate(metrics, start=3):
+        cell_of[str(m.record_id)] = f"Calculations!$E${row}"
+    for row, m in enumerate(metrics, start=3):
         ws.cell(row, 1, label(m.metric))
         ws.cell(row, 2, m.reporting_basis.value)
         ws.cell(row, 3, m.price_basis.value)
@@ -194,8 +200,6 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(row, 9, m.note)
         ws.cell(row, 10, str(m.record_id))
         ws.cell(row, 11, m.version)
-        cell_of[str(m.record_id)] = f"Calculations!$E${row}"
-        row += 1
     _finish(ws, stamp, {1: 34, 4: 22, 5: 18, 6: 18, 7: 24, 8: 50, 9: 50, 10: 38})
 
     # --- Policy --------------------------------------------------------------------------------------------

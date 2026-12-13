@@ -294,3 +294,54 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     assert again["Strengths"].log["provider"] == "mock" and not again["Strengths"].log["cached"]
     assert [s.text for s in again["Strengths"].printed] == [s.text for s in strengths.printed]
     assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]) == 1
+
+
+def _cells(xlsx: bytes) -> dict:
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(xlsx))
+    return {(ws.title, c.coordinate): c.value for ws in wb.worksheets for row in ws.iter_rows() for c in row
+            if c.value is not None}
+
+
+def test_same_case_version_gives_the_same_workbook_whatever_order_the_records_load_in(session, case, tmp_path,
+                                                                                       monkeypatch):
+    """A metric on another metric (D/E on derived borrowings) gets its live formula only if every row is placed
+    before any formula is written; rows follow the catalogue, never the order the database returns."""
+    from dataclasses import replace
+
+    from app.core.storage import LocalStorage
+    from app.models.enums import (Availability, Confidence, PeriodType, ReportingBasis, ValidationStatus)
+    from app.models.extracted_field import ExtractedField
+    from app.pipeline.s8_generate import excel_working
+
+    for key, value in (("financial.current_borrowings", "40000000"), ("financial.non_current_borrowings",
+                                                                       "60000000"),
+                       ("financial.net_worth", "2000000000")):
+        f = ExtractedField(case_id=case.id, field_name=key, unit="INR", reporting_basis=ReportingBasis.CONSOLIDATED,
+                           availability=Availability.AVAILABLE, validation_status=ValidationStatus.EXTRACTED,
+                           confidence=Confidence.MEDIUM, created_by="test", page_index=5, page_label="1",
+                           period_type=PeriodType.FULL_YEAR, period_start=date(2025, 4, 1),
+                           period_end=date(2026, 3, 31), period_months=12, period_label="FY26")
+        f.value = D(value)
+        session.add(f)
+    session.flush()
+
+    built, original = [], excel_working.build_workbook
+    monkeypatch.setattr(excel_working, "build_workbook",
+                        lambda frozen, **kw: built.append((frozen, kw)) or original(frozen, **kw))
+    store = LocalStorage(tmp_path)
+    first = _generate(session, store, case, monkeypatch)
+    again = _generate(session, store, case, monkeypatch)
+    assert again.version_number == first.version_number
+    a, b = (_cells(original(f, **{**kw, "expected": {}, "metric_cells": {}})) for f, kw in built)
+    frozen, kw = built[0]
+    reversed_ = _cells(original(replace(frozen, metrics=list(reversed(frozen.metrics))),
+                                **{**kw, "expected": {}, "metric_cells": {}}))
+    assert len(a) == len(b) == len(reversed_) and a == b == reversed_
+
+    de = [v for (sheet, ref), v in a.items() if sheet == "Calculations" and ref.startswith("A") and
+          v == "Debt to equity"]
+    assert de
+    row = next(int(ref[1:]) for (sheet, ref), v in a.items() if sheet == "Calculations" and v == "Debt to equity")
+    assert str(a[("Calculations", f"E{row}")]).startswith("=") and "Calculations!" in a[("Calculations", f"E{row}")]
