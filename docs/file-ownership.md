@@ -125,7 +125,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
 | 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
-| 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
+| 116 | `backend/app/pipeline/s4_extract/exposure.py` + `backend/tests/test_exposure.py` | 4 Extract | Parses the Capital Market Exposure summary (CSV/XLSX) and the commitment ledger into holding, industry/group utilisation and pending commitments, cited to cells; Simulated data enforced | Vaibhav | done | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
 | 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
 | 119 | `backend/app/models/enums.py` | Data model | Every enumerated value, stored with the design's wording | Vaibhav | done | ✓ |

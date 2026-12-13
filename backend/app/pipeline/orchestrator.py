@@ -4,7 +4,9 @@ Runs stages in order and re-runs only downstream stages after a correction.
 Done so far, inline:
 - run_extraction, stages 2–5: parse (text layer), classify (rules), extract (text fields on every page of every
   document; the anchor letter's rows and totals; method A tables on the offer document's restated and other
-  financial information pages, with the basis statements read from the whole document), resolve, availability.
+  financial information pages, with the basis statements read from the whole document), resolve; then the bank's
+  exposure summary and commitment ledger (CSV/XLSX, read for the resolved issuer and industry), resolve again;
+  availability.
 - run_generate, stages 6–8: calculate and store metrics, evaluate and store the policy tests, freeze a Case
   Version, then build the IPO Working (.xlsx) and the IC Note (.docx, and .pdf when LibreOffice is installed) from
   that version only, stamped, DRAFT while open exceptions keep it in Draft; stored under outputs/<case>/v<n>/
@@ -37,7 +39,7 @@ from app.models.enums import DocumentType
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, table_reader, text_fields
+from app.pipeline.s4_extract import anchor, exposure, table_reader, text_fields
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -66,9 +68,13 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
     docs = list(session.scalars(select(Document).join(CaseDocument, CaseDocument.document_id == Document.id)
                                 .where(CaseDocument.case_id == case_id).order_by(Document.ingested_at)))
     statements, basis_doc = [], None
+    bank_docs = []
     for doc in docs:
         if doc.doc_type in (DocumentType.PREVIOUS_NOTE, DocumentType.TEMPLATE):
             continue                                   # format references only: never passed to extractors
+        if doc.doc_type == DocumentType.EXPOSURE_SUMMARY:
+            bank_docs.append(doc)                      # read once the issuer and its industry are resolved
+            continue
         pages = parse_document(session, storage, doc)
         if not pages:
             continue
@@ -96,12 +102,47 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
     resolved = resolve_case(session, case_id)
+    if bank_docs:
+        out.documents += len(bank_docs)
+        out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
+        resolved = resolve_case(session, case_id)
     marked = mark_availability(session, case_id, basis_statements=statements,
                                basis_document_id=basis_doc.id if basis_doc else None)
     out.fields_written = len(resolved.written) + len(marked.written)
     out.conflicts = resolved.conflicts
     out.exceptions = len(resolved.exceptions) + len(marked.exceptions)
     return out
+
+
+def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: list[Document],
+                     issues: list[str]) -> int:
+    """The latest exposure summary and commitment ledger of the case, for its resolved issuer and industry."""
+    from app.models.case import Case
+    from app.models.enums import Availability, ReportingBasis
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    case = session.get(Case, case_id)
+    read = {}
+    for doc in docs:                                   # in ingestion order: the later file of a kind wins
+        exp = exposure.read_exposure(storage.get(doc.storage_path), doc.file_name)
+        issues += [f"{doc.file_name}: {i}" for i in exp.issues]
+        if exp.kind != "unknown":
+            read[exp.kind] = (doc, exp)
+    if "summary" not in read:
+        issues.append("no exposure summary: bank fields not read")
+        return 0
+    if case is None or case.appraisal_as_of is None:
+        issues.append("the case has no appraisal as-of time: bank fields not read (point-in-time)")
+        return 0
+    resolved = {f.field_name: f.value for f in latest_fields(session, case_id)
+                if f.reporting_basis == ReportingBasis.NOT_APPLICABLE and f.availability == Availability.AVAILABLE}
+    doc, summary = read["summary"]
+    ledger_doc, ledger = read.get("ledger", (None, None))
+    found = exposure.bank_fields(summary, ledger, issuer=resolved.get("issuer.legal_name"),
+                                 industry=resolved.get("issuer.industry"), group=resolved.get("issuer.group"),
+                                 as_of=case.appraisal_as_of)
+    issues += [f"{doc.file_name}: {i}" for i in found.issues]
+    return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
 
 
 @dataclass

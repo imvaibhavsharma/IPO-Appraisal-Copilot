@@ -139,8 +139,11 @@ def markdown(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
-def run_raw(raw: Path, gold: dict, outputs: Path | None = None) -> list[Row]:
-    """Stages 2–5 on the documents in `raw`, in a throwaway database, then score; with `outputs`, stages 6–8 too."""
+def run_raw(raw: Path, gold: dict, outputs: Path | None = None, simulated: Path | None = None,
+            amount_tested: Decimal | None = None) -> list[Row]:
+    """Stages 2–5 on the documents in `raw`, in a throwaway database, then score; with `outputs`, stages 6–8 too.
+    With `simulated`, the bank's simulated exposure summary and commitment ledger are added (Confidential, marked
+    simulated, so every output says "Simulated data")."""
     import app.models  # noqa: F401
     from sqlalchemy.orm import Session
 
@@ -149,7 +152,7 @@ def run_raw(raw: Path, gold: dict, outputs: Path | None = None) -> list[Row]:
     from app.models.base import Base
     from app.models.case import Case
     from app.models.document import Document
-    from app.models.enums import Confidentiality, DocumentType, IpoType
+    from app.models.enums import Confidentiality, DocumentScope, DocumentType, IpoType
     from app.pipeline.orchestrator import run_extraction
     from app.pipeline.s1_ingest.service import DocumentMeta, ingest
     from app.pipeline.s5_validate.resolver import latest_fields
@@ -170,12 +173,17 @@ def run_raw(raw: Path, gold: dict, outputs: Path | None = None) -> list[Row]:
                     ingest(s, store, (raw / name).read_bytes(),
                            DocumentMeta(name, DocumentType(doc_type), Confidentiality.PUBLIC),
                            uploaded_by="system:eval_gold", case_id=case.id)
+            for name in ("exposure_summary.csv", "pending_commitments.csv") if simulated else ():
+                ingest(s, store, (simulated / name).read_bytes(),
+                       DocumentMeta(name, DocumentType.EXPOSURE_SUMMARY, Confidentiality.CONFIDENTIAL,
+                                    scope=DocumentScope.BANK, simulated=True),
+                       uploaded_by="system:eval_gold", case_id=case.id)
             run_extraction(s, store, case.id)
             s.commit()
             if outputs is not None:
                 from app.pipeline.orchestrator import run_generate
 
-                g = run_generate(s, store, case.id)
+                g = run_generate(s, store, case.id, amount_tested=amount_tested)
                 s.commit()
                 outputs.mkdir(parents=True, exist_ok=True)
                 for key in g.outputs.values():
@@ -197,6 +205,8 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--case-id")
     ap.add_argument("--table", action="store_true", help="print the per-value table")
     ap.add_argument("--outputs", type=Path, help="with --raw: also generate the IPO Working and IC Note here")
+    ap.add_argument("--simulated", type=Path, help="with --raw: add the simulated exposure summary and ledger here")
+    ap.add_argument("--amount-tested", type=Decimal, help="with --outputs: the analyst's amount tested, INR")
     args = ap.parse_args(argv)
     gold = yaml.safe_load(args.gold.read_text(encoding="utf-8"))
     if args.case_id:
@@ -210,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
             docs = {d.id: d.doc_type.value for d in s.query(Document)}
             rows = score(latest_fields(s, uuid.UUID(args.case_id)), docs, gold)
     else:
-        rows = run_raw(args.raw, gold, args.outputs)
+        rows = run_raw(args.raw, gold, args.outputs, args.simulated, args.amount_tested)
     if args.table:
         print(markdown(rows))
     print(summary(rows))

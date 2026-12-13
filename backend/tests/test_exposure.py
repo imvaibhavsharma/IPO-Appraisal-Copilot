@@ -1,0 +1,142 @@
+"""Exposure summary and commitment ledger (s4_extract/exposure.py): cited bank fields, point-in-time, Simulated data,
+XLSX edge cases (design §16.3), and the simulated Defence demo (₹18 cr used, ₹10 cr pending)."""
+
+import io
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from app.pipeline.s4_extract.exposure import bank_fields, read_exposure, store_candidates
+
+D = Decimal
+SIM = Path(__file__).resolve().parents[2] / "data" / "simulated"
+IST = timezone(timedelta(hours=5, minutes=30))
+AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
+TONBO = "Tonbo Imaging India Limited"
+
+
+@pytest.fixture
+def files():
+    return (read_exposure((SIM / "exposure_summary.csv").read_bytes(), "exposure_summary.csv"),
+            read_exposure((SIM / "pending_commitments.csv").read_bytes(), "pending_commitments.csv"))
+
+
+def by_field(found):
+    return {c.field_name: c for c in found.candidates}
+
+
+def test_simulated_files_are_read_as_a_dated_summary_and_a_ledger(files):
+    summary, ledger = files
+    assert (summary.kind, summary.as_on, summary.simulated, summary.issues) == ("summary", date(2026, 9, 30), True, [])
+    assert (ledger.kind, ledger.simulated, len(ledger.commitments)) == ("ledger", True, 3)
+    assert all(isinstance(r.utilisation, Decimal | None) for r in summary.rows)
+
+
+def test_defence_demo_fields_are_cited_to_their_cells_and_released_never_counts(files):
+    found = bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
+    f = by_field(found)
+    holding = f["bank.existing_holding_shares"]
+    assert holding.value == 0 and holding.cells[0].ref == "E7" and "Simulated data" in holding.section
+    util = f["bank.industry_utilisation"]
+    assert util.value == D("180000000") and util.cells[0].ref == "E8"                       # ₹18 cr used
+    pending = f["bank.industry_pending_commitments"]
+    assert pending.value == D("100000000") and pending.raw_text == "SIM-PC-001 100000000 (approved)"   # ₹10 cr
+    assert D("500000000") - util.value - pending.value == D("220000000")                  # ₹22 cr headroom
+    assert "bank.group_utilisation" not in f and any("group is not resolved" in i for i in found.issues)
+    banking = by_field(bank_fields(*files, issuer=TONBO, industry="Banking and Financial Services", group=None,
+                                   as_of=AS_OF))
+    assert banking["bank.industry_pending_commitments"].value == 0                          # SIM-PC-003 released
+    assert banking["bank.industry_pending_commitments"].raw_text == "none counting"
+
+
+def test_group_commitments_and_later_commitments_are_point_in_time(files):
+    early = AS_OF.replace(day=12, hour=12)                                                  # before SIM-PC-002
+    f = by_field(bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group="Northbridge Group",
+                             as_of=early))
+    assert f["bank.group_utilisation"].value == D("220000000")
+    assert f["bank.group_pending_commitments"].value == 0
+    assert f["bank.industry_pending_commitments"].value == 0                                # SIM-PC-001 is later
+    later = by_field(bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group="Northbridge Group",
+                                 as_of=AS_OF))
+    assert later["bank.group_pending_commitments"].value == D("80000000")
+
+
+def test_missing_industry_or_rows_are_reported_never_zero(files):
+    found = bank_fields(*files, issuer=TONBO, industry=None, group=None, as_of=AS_OF)
+    assert set(by_field(found)) == {"bank.existing_holding_shares"}
+    assert any("industry is not resolved" in i and "R6" in i for i in found.issues)
+    other = bank_fields(*files, issuer="Another Issuer Limited", industry="Space", group=None, as_of=AS_OF)
+    assert by_field(other).keys() == {"bank.industry_pending_commitments"}
+    assert any("no holding_shares row" in i for i in other.issues)
+    assert any("no industry row named 'Space'" in i for i in other.issues)
+    no_ledger = bank_fields(files[0], None, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
+    assert "bank.industry_pending_commitments" not in by_field(no_ledger)
+
+
+def test_a_summary_dated_after_the_appraisal_as_of_is_excluded(files):
+    found = bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None,
+                        as_of=datetime(2026, 9, 1, tzinfo=UTC))
+    assert found.candidates == [] and "point-in-time" in found.issues[0]
+
+
+def test_unknown_columns_and_bad_rows_are_refused():
+    assert read_exposure(b"a,b\n1,2\n", "x.csv").kind == "unknown"
+    bad = read_exposure(b"as_on_date,category,name,limit_inr,utilisation_inr,clause,notes\n"
+                        b"2026-09-30,industry,Steel,,12x,C,\n2026-09-30,industry,Cement,,5,C,\n", "x.csv")
+    assert [r.name for r in bad.rows] == ["Cement"] and "row 2" in bad.issues[0]
+    mixed = read_exposure(b"as_on_date,category,name,limit_inr,utilisation_inr,clause,notes\n"
+                          b"2026-09-30,industry,Steel,,1,C,\n2026-08-31,industry,Cement,,5,C,\n", "x.csv")
+    assert mixed.rows == [] and mixed.as_on is None and "more than one as-on date" in mixed.issues[0]
+
+
+def test_xlsx_hidden_sheet_merged_cells_formula_without_cache_and_date_serials():
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    old = wb.active
+    old.title, old.sheet_state = "Old", "hidden"
+    old.append(["as_on_date", "category", "name", "limit_inr", "utilisation_inr", "clause", "notes"])
+    ws = wb.create_sheet("CME")
+    ws.append(["as_on_date", "category", "name", "limit_inr", "utilisation_inr", "clause", "notes"])
+    serial = (date(2026, 9, 30) - date(1899, 12, 30)).days
+    ws.append([serial, "industry", "Defence and Aerospace", None, 180000000, "SIM-3.6", None])
+    ws.append([serial, None, "Pharmaceuticals", None, "=1+1", "SIM-3.6", None])
+    ws.merge_cells("B2:B3")                                                    # category merged over two rows
+    buf = io.BytesIO()
+    wb.save(buf)
+    exp = read_exposure(buf.getvalue(), "cme.xlsx")
+    assert exp.as_on == date(2026, 9, 30) and [r.category for r in exp.rows] == ["industry", "industry"]
+    assert exp.rows[0].utilisation == D("180000000") and exp.rows[0].utilisation_cell.ref == "E2"
+    assert exp.rows[0].utilisation_cell.sheet == "CME" and exp.rows[0].utilisation_cell.sheet_index == 1
+    assert exp.rows[1].utilisation is None                                     # formula with no cached value
+    assert any("hidden" in i for i in exp.issues) and any("CME!E3" in i and "no cached value" in i
+                                                        for i in exp.issues)
+
+
+def test_store_cites_cells_once_and_refuses_simulated_data_not_marked_simulated(session, tmp_path, files):
+    from app.core.storage import LocalStorage
+    from app.models.case import Case
+    from app.models.enums import Confidentiality, DocumentType, ExtractionMethod, IpoType
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+
+    store = LocalStorage(tmp_path)
+    case = Case(issuer_name=TONBO, ipo_type=IpoType.MAINBOARD, created_by="test", appraisal_as_of=AS_OF)
+    session.add(case)
+    session.flush()
+
+    def doc(name, simulated):
+        meta = DocumentMeta(name, DocumentType.EXPOSURE_SUMMARY, Confidentiality.CONFIDENTIAL, simulated=simulated)
+        return ingest(session, store, (SIM / name).read_bytes(), meta, uploaded_by="test").document
+
+    found = bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
+    summary, ledger = doc("exposure_summary.csv", True), doc("pending_commitments.csv", False)
+    added = store_candidates(session, case.id, summary, found, ledger_document=ledger)
+    assert {c.field_name for c in added} == {"bank.existing_holding_shares", "bank.industry_utilisation"}
+    util = next(c for c in added if c.field_name == "bank.industry_utilisation")
+    assert (util.method, util.page_index, util.page_label, util.value) == (ExtractionMethod.PARSER, 0, "E8",
+                                                                          D("180000000"))
+    assert util.section.startswith("Exposure summary as on 30-Sep-2026 (Simulated data)")
+    assert util.source_document_id == summary.id and util.bbox is None
+    assert store_candidates(session, case.id, summary, found, ledger_document=ledger) == []   # stored once
