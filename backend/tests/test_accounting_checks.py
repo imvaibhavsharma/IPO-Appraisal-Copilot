@@ -32,7 +32,7 @@ def v(key: str, value, period=FY26, basis=CONS, **kw) -> Value:
 
 def statement(basis=CONS, **overrides) -> list[Value]:
     flow = {
-        "total_income": mn("3700.00"), "total_expenses": mn("3020.40"), "exceptional_items": mn("-10.00"),
+        "total_income": mn("3700.00"), "total_expenses": mn("3020.40"), "exceptional_items": mn("10.00"),
         "pbt": mn("669.60"), "total_tax_expense": mn("160.80"), "pat": mn("508.80"),
         "pat_attributable_to_owners": mn("508.80"), "weighted_average_shares_basic": Decimal("57282100"),
         "basic_eps": Decimal("8.88"),
@@ -100,10 +100,16 @@ def test_tolerance_scales_with_the_number_of_items():
     assert bs.observed["tolerance"] == "15000"
 
 
-def test_exceptional_items_keep_the_statement_sign():
-    # 3700.00 - 3020.40 + (-10.00) = 669.60; dropping the sign would give 689.60
-    results = run_accounting_checks(statement(exceptional_items=mn("10.00")), rounding_unit=UNIT)
-    assert status(results, "income_to_pbt") == CheckStatus.FAIL
+def test_exceptional_items_are_deducted_as_schedule_iii_prints_them():
+    # Schedule III: PBT (VII) = profit before exceptional items (V) - exceptional items (VI). Tonbo FY25 prints
+    # 1,000.41 - 7.76 = 992.65; adding the line instead is off by twice its amount.
+    assert status(run_accounting_checks(statement(), rounding_unit=UNIT), "income_to_pbt") == CheckStatus.PASS
+    added = run_accounting_checks(statement(pbt=mn("689.60")), rounding_unit=UNIT)          # 3700 - 3020.40 + 10
+    assert status(added, "income_to_pbt") == CheckStatus.FAIL
+    gain = run_accounting_checks(statement(exceptional_items=mn("-10.00"), pbt=mn("689.60"), pat=mn("528.80"),
+                                           pat_attributable_to_owners=mn("528.80"), basic_eps=Decimal("9.23")),
+                                 rounding_unit=UNIT)                                       # a gain printed (10.00)
+    assert status(gain, "income_to_pbt") == CheckStatus.PASS
 
 
 def test_absent_optional_lines_are_taken_as_nil_and_said_so():

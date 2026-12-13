@@ -28,7 +28,8 @@ Resolves each field from its candidates by the source hierarchy; raises a Confli
 - Validation basis (§9.3, before accounting checks): two_methods (confidence High, Auto-validated), else
   two_documents (Medium-High, Auto-validated), else two_pages: the same document printing the figure twice, a
   consistency check only (Medium, Extracted); one reading: no basis (Medium, Extracted). Low in conflict.
-  s5_validate/confidence.py lowers the band when a covering check fails.
+  s5_validate/confidence.py lowers the band when a covering check fails; that lowering (LOWERED in the note) is
+  not a change of the resolver's outcome, so a re-run neither undoes it nor writes a new version.
 - Append-only and idempotent: a changed outcome is a new version of the same record_id; the same outcome writes
   nothing. A record a reviewer confirmed, overrode or entered is never replaced by the system.
 
@@ -81,6 +82,9 @@ CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
 HIERARCHY_PATH = CATALOGUE / "source_hierarchy.yaml"
 HUMAN = {ValidationStatus.REVIEWER_CONFIRMED, ValidationStatus.OVERRIDDEN, ValidationStatus.REVIEWER_ENTERED}
 CONFLICT_NOTE = "Sources disagree beyond tolerance; a reviewer must pick a value"
+# Among agreeing readings of one page, the record cites the text layer's reading first (its box is the printed
+# word itself); a vision reading backs it as the second method.
+METHOD_ORDER = {ExtractionMethod.TEXT: 0, ExtractionMethod.PARSER: 1, ExtractionMethod.OCR: 2, ExtractionMethod.VISION: 3}
 BASIS_BANDS = {ValidationBasis.TWO_METHODS: (Confidence.HIGH, ValidationStatus.AUTO_VALIDATED),
                ValidationBasis.TWO_DOCUMENTS: (Confidence.MEDIUM_HIGH, ValidationStatus.AUTO_VALIDATED),
                ValidationBasis.TWO_PAGES: (Confidence.MEDIUM, ValidationStatus.EXTRACTED),
@@ -285,7 +289,8 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
         else:
             live.append(c)
     ranks = {c.id: hierarchy.rank(c.field_name, c.doc_type) for c in cands}
-    live.sort(key=lambda c: (ranks[c.id], -(c.document_date or date.min).toordinal(), c.page_index or 0, str(c.id)))
+    live.sort(key=lambda c: (ranks[c.id], -(c.document_date or date.min).toordinal(), c.page_index or 0,
+                             METHOD_ORDER.get(c.method, 9), str(c.id)))
     res = Resolution(first.field_name, first.basis, first.period, False, None, live, ranks, left_out)
     if not live:
         res.note = "no usable candidate: " + "; ".join(f"{_show(c)}: {why}" for c, _, why in left_out)
@@ -369,9 +374,22 @@ def _left_out_json(r: Resolution) -> list[dict] | None:
     return [{"candidate_id": str(c.id), "kind": kind, "reason": why} for c, kind, why in r.left_out] or None
 
 
+LOWERED = "Low: accounting check failed"           # confidence.py's mark on a band it lowered
+
+
+def split_lowered(note: str | None) -> tuple[bool, str | None]:
+    """(lowered by an accounting check, the rest of the note)."""
+    if not note or not note.startswith(LOWERED):
+        return False, note or None
+    _, _, rest = note.partition(" | ")
+    return True, rest or None
+
+
 def _same(rec: ExtractedField, r: Resolution) -> bool:
+    lowered, note = split_lowered(rec.note)                # the confidence stage's lowering is not a change here
+    confidence = r.confidence if lowered and rec.confidence == Confidence.LOW else rec.confidence
     return (rec.validation_status == r.status and rec.chosen_candidate_id == (r.chosen.id if r.chosen else None)
-            and rec.confidence == r.confidence and (rec.note or None) == r.note
+            and confidence == r.confidence and note == r.note
             and rec.validation_basis == r.basis_of_validation
             and rec.suggested_candidate_id == (r.suggested.id if r.suggested else None)
             and (rec.left_out or None) == _left_out_json(r))

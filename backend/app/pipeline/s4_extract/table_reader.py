@@ -312,17 +312,20 @@ def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *
     return out
 
 
-def dedupe_key(checksum: str, c: TableCandidate) -> str:
-    """One candidate per document, field, basis, period, page and cell box, per code version."""
-    parts = [checksum, c.field_name, c.basis.value, c.period.label, str(c.page_index), repr(c.bbox), CODE_VERSION]
+def dedupe_key(checksum: str, c: TableCandidate, code_version: str = CODE_VERSION) -> str:
+    """One candidate per document, field, basis, period, page and cell box, per code version (and so per method)."""
+    parts = [checksum, c.field_name, c.basis.value, c.period.label, str(c.page_index), repr(c.bbox), code_version]
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
-def store_candidates(session: Session, case_id: Any, document: Document, result: ReadResult) -> list[FieldCandidate]:
+def store_candidates(session: Session, case_id: Any, document: Document, result: ReadResult, *,
+                     method: ExtractionMethod = ExtractionMethod.PARSER, code_version: str = CODE_VERSION,
+                     action: str = "document.table_fields_read", extra: dict | None = None) -> list[FieldCandidate]:
     """Append the candidates not stored before; cite each with its page's printed label and section. Issues are
-    returned in the audit event's summary and raised as exceptions by s5_validate."""
+    returned in the audit event's summary and raised as exceptions by s5_validate. Method B (vision_reader) stores
+    through here with its own method, code version and audit action."""
     pages = {p.page_index: p for p in session.scalars(select(Page).where(Page.document_id == document.id))}
-    keys = [dedupe_key(document.checksum, c) for c in result.candidates]
+    keys = [dedupe_key(document.checksum, c, code_version) for c in result.candidates]
     stored = set(session.scalars(select(FieldCandidate.dedupe_key).where(FieldCandidate.dedupe_key.in_(keys))))
     added = []
     for c, key in zip(result.candidates, keys, strict=True):
@@ -333,7 +336,7 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         fc = FieldCandidate(
             case_id=case_id, field_name=c.field_name, reporting_basis=c.basis, raw_text=c.raw_text,
             unit_as_printed=c.unit_as_printed, base_unit=c.base_unit, table_header_path=list(c.header_path),
-            method=ExtractionMethod.PARSER, code_version=CODE_VERSION, dedupe_key=key, created_by=ACTOR,
+            method=method, code_version=code_version, dedupe_key=key, created_by=ACTOR,
             period_type=c.period.type, period_start=c.period.start, period_end=c.period.end,
             period_months=c.period.months, period_label=c.period.label, source_document_id=document.id,
             page_index=c.page_index, page_label=page.printed_label if page else None,
@@ -342,11 +345,11 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         session.add(fc)
         added.append(fc)
     session.flush()
-    if added or result.issues:
-        append_event(session, actor=ACTOR, action="document.table_fields_read", record_type="document",
+    if added or result.issues or extra:
+        append_event(session, actor=ACTOR, action=action, record_type="document",
                      record_id=document.id, source_document_id=document.id,
                      after_value={"candidates": len(added), "skipped_as_stored": len(keys) - len(added),
                                   "issues": [{"field": i.field_name, "page_index": i.page_index, "raw_text": i.raw_text,
                                               "reason": i.reason} for i in result.issues],
-                                  "code_version": CODE_VERSION})
+                                  "code_version": code_version, **(extra or {})})
     return added

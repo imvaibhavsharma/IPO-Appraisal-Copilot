@@ -34,7 +34,8 @@ sys.path.insert(0, str(REPO / "backend"))
 from app.models.enums import Availability, ReportingBasis, ValidationStatus  # noqa: E402
 
 FILES = {"rhp.pdf": "rhp", "drhp.pdf": "drhp", "price_band_ad_en.pdf": "price_band_ad_en",
-         "anchor_letter.pdf": "anchor_filing"}
+         "anchor_letter.pdf": "anchor_filing",
+         "price_band_ad_jansatta.pdf": "price_band_ad_hi"}       # a scan: read only where Tesseract is installed
 PERIOD_LABELS = {"3M Jun-2026": "3M ended 30-Jun-2026"}
 
 

@@ -16,9 +16,13 @@ mutual fund and insurer subtotals, from the text layer, and cross-checks them (d
   (same name and shares).
 - Candidates: anchor.total_shares and anchor.total_amount from the main TOTAL row (always: they are printed),
   and anchor.allocations ({name, category, shares, price, amount}) only when the rows sum to the TOTAL. A row's
-  category is "Mutual fund" or "Life insurance" only when the letter's own schedule lists it; otherwise None,
-  which anchor_metrics counts as Other. The category is never guessed from the name.
-- The LLM is not involved. A scanned letter (no text layer) gives nothing here; OCR comes first.
+  category is "Mutual fund" or "Life insurance" only when the letter's own schedule lists it (same shares and the
+  same name, or a name NAME_SIMILARITY alike for OCR misreads) and that schedule's rows sum to its TOTAL; otherwise
+  None, which anchor_metrics counts as Other. The category is never guessed from the name.
+- OCR'd letters (s2_parse/ocr.py) read the same way: a serial's full stop may read as a comma, the "S. No." header
+  may share the table header's line, digit-less marks in the value columns are ignored, and a wrapped name's words
+  are put in reading order line by line, and a name line goes whole to its nearest serial (_line_groups).
+- The LLM is not involved. A scanned letter is read from its OCR words (s2_parse/ocr.py).
 
 Inputs:   the anchor filing's pages with word boxes (text_fields.load_pages)
 Outputs:  TextResult of Field Candidates for the anchor group; stored with text_fields.store_candidates
@@ -32,6 +36,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
+from difflib import SequenceMatcher
 
 from app.core.errors import NormalisationError
 from app.pipeline.s4_extract.text_fields import Box, TextCandidate, TextIssue, TextPage, TextResult
@@ -39,12 +44,15 @@ from app.pipeline.s5_validate.normalise import parse_number
 
 CODE_VERSION = "anchor.1"
 RULE = "anchor.letter"
-_SERIAL = re.compile(r"^(\d{1,3})\.$")
+_SERIAL = re.compile(r"^(\d{1,3})[.,]$")            # OCR may read the serial's full stop as a comma
 _COUNT = re.compile(r"^\d{1,3}(?:,\d{2})*(?:,\d{3})?$|^\d{1,3}(?:,\d{3})*$")
 _PCT = re.compile(r"^\d{1,3}\.\d{1,2}%$")
 _AMOUNT = re.compile(r"^[\d,]+\.\d{2}$")
 _KINDS = [("main", "name of the anchor investor"), ("mf", "name of the mutual fund scheme"),
           ("insurer", "name of the life insurance company")]
+_HEADER_LEAD = re.compile(r"^(?:s\.?\s+)?(?:no\.?\s+)?")   # OCR may read the "S. No." column onto the line
+_HEADER_END = re.compile(r"\(.\)$")   # the header's last "(₹)"; OCR may read the ₹ as "%", "®" or "¥"
+NAME_SIMILARITY = 0.9            # OCR'd names: "05" read "0S", "AIA" read "AJA"; shares must also be equal
 CATEGORY = {"mf": "Mutual fund", "insurer": "Life insurance"}
 _NAME_X = (88.0, 255.0)          # name column: word starts between the serial column and the shares column
 _VALUE_X = 255.0                 # shares, %, price and amount start right of this
@@ -104,6 +112,35 @@ def _lines(words: list[tuple]) -> list[list[tuple]]:
     return [sorted(ws, key=lambda w: w[0]) for ws in out.values()]
 
 
+def _line_groups(words: list[tuple]) -> list[list[tuple]]:
+    """Lines top to bottom, each left to right: a word within _SAME_LINE of a line's first centre is on it (OCR
+    boxes of one line differ in height)."""
+    lines: list[list[tuple]] = []
+    for w in sorted(words, key=_yc):
+        if lines and abs(_yc(w) - _yc(lines[-1][0])) < _SAME_LINE:
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    return [sorted(line, key=lambda w: w[0]) for line in lines]
+
+
+def _reading_order(words: list[tuple]) -> list[tuple]:
+    return [w for line in _line_groups(words) for w in line]
+
+
+def _matches(name: str, shares: Decimal, rows: Iterable["AnchorRow"]) -> list["AnchorRow"]:
+    """Rows with these shares and this name: identical letters and digits if any; otherwise (OCR misreads) the most
+    alike names, at least NAME_SIMILARITY alike."""
+    same = [r for r in rows if r.shares == shares]
+    n = _norm_name(name)
+    exact = [r for r in same if _norm_name(r.name) == n]
+    if exact:
+        return exact
+    scored = [(SequenceMatcher(None, n, _norm_name(r.name)).ratio(), r) for r in same]
+    best = max((s for s, _ in scored), default=0.0)
+    return [r for s, r in scored if s == best] if best >= NAME_SIMILARITY else []
+
+
 def _norm_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
@@ -122,7 +159,7 @@ def read_rows(pages: list[TextPage]) -> tuple[list[AnchorRow], list[Total], list
             text = " ".join(w[4] for w in ws).lower()
             first = ws[0]
             for k, phrase in _KINDS:
-                if text.startswith(phrase):
+                if re.sub(_HEADER_LEAD, "", text).startswith(phrase):
                     page_kinds.append((first[1], k))
             if any(w[4] == "TOTAL" and w[0] < _VALUE_X for w in ws):     # printed in capitals; "total" is prose
                 barriers.append(_yc(first))
@@ -133,7 +170,7 @@ def read_rows(pages: list[TextPage]) -> tuple[list[AnchorRow], list[Total], list
         page_kinds.sort()
         headers = []                                     # (top, bottom) of each header block: to its "(₹)" line
         for y, _ in page_kinds:
-            ends = [w[3] for w in page.words if w[4].endswith("(₹)") and y - 40 <= w[1] <= y + 60]
+            ends = [w[3] for w in page.words if _HEADER_END.search(w[4]) and y - 40 <= w[1] <= y + 60]
             headers.append((y - 2, max(ends, default=y + 12)))
             barriers.append(headers[-1][1])
         barriers.sort()
@@ -142,7 +179,7 @@ def read_rows(pages: list[TextPage]) -> tuple[list[AnchorRow], list[Total], list
             found = [k for ky, k in _kinds if ky < y]
             return found[-1] if found else _carried       # the table carried over from the page before
 
-        values = [w for w in page.words if w[0] >= _VALUE_X]
+        values = [w for w in page.words if w[0] >= _VALUE_X and any(c.isdigit() for c in w[4])]   # not OCR's stray "-"
         names = [w for w in page.words if _NAME_X[0] <= w[0] < _NAME_X[1]
                  and not _SERIAL.match(w[4]) and w[4] != "TOTAL"]
 
@@ -153,17 +190,17 @@ def read_rows(pages: list[TextPage]) -> tuple[list[AnchorRow], list[Total], list
 
         serial_words = [s for s, _ in serials]
         owner: dict[int, list[tuple]] = {i: [] for i in range(len(serial_words))}
-        for w in names:
-            if any(top <= _yc(w) <= bottom for top, bottom in headers):
-                continue                                  # the header's own "Name of the ..." words
-            lo, hi = region(_yc(w))
-            near = [(abs(_yc(s) - _yc(w)), i) for i, s in enumerate(serial_words) if lo < _yc(s) < hi]
+        body = [w for w in names if not any(top <= _yc(w) <= bottom for top, bottom in headers)]   # not the
+        for line in _line_groups(body):                   # header's own "Name of the ..." words; whole lines
+            y = sum(_yc(w) for w in line) / len(line)
+            lo, hi = region(y)
+            near = [(abs(_yc(s) - y), i) for i, s in enumerate(serial_words) if lo < _yc(s) < hi]
             if near:
-                owner[min(near)[1]].append(w)
+                owner[min(near)[1]].extend(line)
         for i, s in enumerate(serial_words):
             line_vals = sorted((w for w in values if abs(_yc(w) - _yc(s)) < _SAME_LINE), key=lambda w: w[0])
             texts = [w[4] for w in line_vals]
-            name_words = sorted(owner[i], key=lambda w: (round(_yc(w)), w[0]))
+            name_words = _reading_order(owner[i])
             name = " ".join(w[4] for w in name_words)
             table = kind_at(_yc(s))
             if (len(texts) != 4 or not _COUNT.match(texts[0]) or not _PCT.match(texts[1])
@@ -226,7 +263,7 @@ def check(rows: list[AnchorRow], totals: list[Total], text: str) -> list[str]:
     for r in rows:
         if r.table == "main":
             continue
-        hits = [m for m in main if _norm_name(m.name) == _norm_name(r.name) and m.shares == r.shares]
+        hits = _matches(r.name, r.shares, main)
         if len(hits) != 1:
             out.append(f"{r.table} schedule row {r.serial} {r.name!r} ({r.shares} shares) is "
                        f"{'not' if not hits else 'more than once'} in the main table")
@@ -257,11 +294,12 @@ def extract_anchor(pages: list[TextPage]) -> TextResult:
         return out                                   # rows that do not sum to the TOTAL are not a list to rely on
     if not main:
         return out
-    listed = {("mf", _norm_name(r.name), r.shares) for r in rows if r.table == "mf"}
-    listed |= {("insurer", _norm_name(r.name), r.shares) for r in rows if r.table == "insurer"}
+    # a schedule names categories only when its rows sum to its TOTAL (else a misread header may have mixed them)
+    trusted = [k for k in ("mf", "insurer") if not any(p.startswith(f"{k} table") for p in problems)]
+    listed = [r for r in rows if r.table in trusted]
     allocations = []
     for r in main:
-        cats = [CATEGORY[k] for k in ("mf", "insurer") if (k, _norm_name(r.name), r.shares) in listed]
+        cats = sorted({CATEGORY[x.table] for x in _matches(r.name, r.shares, listed)})
         allocations.append({"name": r.name, "category": cats[0] if len(cats) == 1 else None, "shares": str(r.shares),
                             "price": str(r.price), "amount": str(r.amount), "page_index": r.page_index,
                             "bbox": list(r.bbox)})

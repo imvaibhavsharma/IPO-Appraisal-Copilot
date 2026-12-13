@@ -1,0 +1,284 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 1307,
+  "recorded_at": "2026-12-13T14:24:05.721372+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "Reconciliation of Restated Profit for the Year to EBITDA and EBITDA Margin",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Profit before exceptional items (I)",
+            "cells": [
+              "(237.48)",
+              "699.59",
+              "1,000.41",
+              "949.55"
+            ]
+          },
+          {
+            "label": "Other income (II)",
+            "cells": [
+              "13.16",
+              "72.91",
+              "53.10",
+              "37.07"
+            ]
+          },
+          {
+            "label": "Finance costs (III)",
+            "cells": [
+              "36.36",
+              "106.16",
+              "177.42",
+              "76.81"
+            ]
+          },
+          {
+            "label": "Depreciation and amortization expense (IV)",
+            "cells": [
+              "83.91",
+              "313.35",
+              "265.91",
+              "133.95"
+            ]
+          },
+          {
+            "label": "EBITDA (V = I-II+III+IV)",
+            "cells": [
+              "(130.37)",
+              "1,046.18",
+              "1,390.64",
+              "1,123.24"
+            ]
+          },
+          {
+            "label": "Revenue from operations (VI)",
+            "cells": [
+              "360.08",
+              "3,626.48",
+              "4,690.80",
+              "4,281.89"
+            ]
+          },
+          {
+            "label": "EBITDA Margin (%) (VII) = (V/VI)",
+            "cells": [
+              "(36.21)",
+              "28.85",
+              "29.65",
+              "26.23"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Reconciliation for Restated Profit for the Year to Profit After Tax Margin (PAT Margin)",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Restated Profit for the year (I)",
+            "cells": [
+              "(177.37)",
+              "508.80",
+              "727.57",
+              "685.43"
+            ]
+          },
+          {
+            "label": "Total Income (II)",
+            "cells": [
+              "373.24",
+              "3,699.39",
+              "4,743.90",
+              "4,318.96"
+            ]
+          },
+          {
+            "label": "PAT Margin (%) (III = I/II)",
+            "cells": [
+              "(47.52)",
+              "13.75",
+              "15.34",
+              "15.87"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Reconciliation for Total Borrowings to Net Debt and Net Debt to EBITDA",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Non-current borrowings (I)",
+            "cells": [
+              "-",
+              "-",
+              "-",
+              "152.72"
+            ]
+          },
+          {
+            "label": "Current borrowings (II)",
+            "cells": [
+              "1,297.16",
+              "1,160.64",
+              "781.35",
+              "810.86"
+            ]
+          },
+          {
+            "label": "Cash and cash equivalents (III)",
+            "cells": [
+              "71.40",
+              "161.79",
+              "1,009.72",
+              "856.74"
+            ]
+          },
+          {
+            "label": "Bank Balances (IV)",
+            "cells": [
+              "216.34",
+              "224.53",
+              "9.52",
+              "299.99"
+            ]
+          },
+          {
+            "label": "Net Debt (V = (I + II) - (III + IV))",
+            "cells": [
+              "(100.97)",
+              "774.31",
+              "(237.89)",
+              "(193.15)"
+            ]
+          },
+          {
+            "label": "EBITDA (VI)",
+            "cells": [
+              "(130.37)",
+              "1,046.18",
+              "1,390.64",
+              "1,123.24"
+            ]
+          },
+          {
+            "label": "Net Debt to EBITDA (in times) (VII) = (V/VI)",
+            "cells": [
+              "NA",
+              "0.74",
+              "(0.17)",
+              "(0.17)"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Reconciliation of Total Equity to Return on Equity",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Average Shareholders' Fund (I)",
+            "cells": [
+              "5,458.48",
+              "5,216.49",
+              "3,601.34",
+              "1,300.24"
+            ]
+          },
+          {
+            "label": "Restated profit for the year (II)",
+            "cells": [
+              "(177.37)",
+              "508.80",
+              "727.57",
+              "685.43"
+            ]
+          },
+          {
+            "label": "Return on Equity (%) (III) = (II/I)",
+            "cells": [
+              "(3.25)*",
+              "9.75",
+              "20.20",
+              "52.72"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

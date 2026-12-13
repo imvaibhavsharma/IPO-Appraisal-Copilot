@@ -1,0 +1,405 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 1533,
+  "recorded_at": "2026-12-13T14:11:43.719637+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF ASSETS AND LIABILITIES",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes No."
+          ],
+          [
+            "Consolidated",
+            "As at",
+            "June 30",
+            "2026"
+          ],
+          [
+            "As at",
+            "March 31",
+            "2026"
+          ],
+          [
+            "As at",
+            "March 31",
+            "2025"
+          ],
+          [
+            "Standalone",
+            "As at",
+            "March 31",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "ASSETS",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Non-Current Assets",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Property, Plant and Equipment",
+            "cells": [
+              "3",
+              "243.68",
+              "248.03",
+              "244.84",
+              "47.87"
+            ]
+          },
+          {
+            "label": "Right of Use Assets",
+            "cells": [
+              "4",
+              "71.05",
+              "75.74",
+              "90.68",
+              "85.76"
+            ]
+          },
+          {
+            "label": "Intangible Assets",
+            "cells": [
+              "4",
+              "1,669.75",
+              "1,627.01",
+              "1,651.92",
+              "1,838.81"
+            ]
+          },
+          {
+            "label": "Capital Work-In-Progress",
+            "cells": [
+              "4",
+              "78.92",
+              "123.96",
+              "7.21",
+              "-"
+            ]
+          },
+          {
+            "label": "Financial Assets",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Investments",
+            "cells": [
+              "5",
+              "-",
+              "-",
+              "0.03",
+              "0.03"
+            ]
+          },
+          {
+            "label": "Other Financial Assets",
+            "cells": [
+              "6",
+              "671.55",
+              "605.92",
+              "792.97",
+              "142.08"
+            ]
+          },
+          {
+            "label": "Other Non-Current Assets",
+            "cells": [
+              "7",
+              "34.19",
+              "28.80",
+              "17.98",
+              "1.05"
+            ]
+          },
+          {
+            "label": "Total Non-Current Assets",
+            "cells": [
+              "",
+              "2,709.14",
+              "2,709.46",
+              "2,805.83",
+              "2,115.60"
+            ]
+          },
+          {
+            "label": "Current assets",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Inventories",
+            "cells": [
+              "8",
+              "3,196.33",
+              "2,194.85",
+              "1,111.44",
+              "1,116.86"
+            ]
+          },
+          {
+            "label": "Financial Assets",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Trade Receivables",
+            "cells": [
+              "9",
+              "968.53",
+              "2,116.63",
+              "2,103.12",
+              "936.43"
+            ]
+          },
+          {
+            "label": "Cash and Bank Balances",
+            "cells": [
+              "10",
+              "71.40",
+              "161.79",
+              "1,009.72",
+              "856.74"
+            ]
+          },
+          {
+            "label": "Other Bank Balances",
+            "cells": [
+              "11",
+              "216.34",
+              "224.53",
+              "9.52",
+              "299.99"
+            ]
+          },
+          {
+            "label": "Loans",
+            "cells": [
+              "12",
+              "5.82",
+              "7.26",
+              "4.34",
+              "5.45"
+            ]
+          },
+          {
+            "label": "Other Financial Assets",
+            "cells": [
+              "13",
+              "89.81",
+              "79.21",
+              "5.50",
+              "6.40"
+            ]
+          },
+          {
+            "label": "Other Current Assets",
+            "cells": [
+              "14",
+              "511.28",
+              "331.25",
+              "214.31",
+              "409.34"
+            ]
+          },
+          {
+            "label": "Total Current Assets",
+            "cells": [
+              "",
+              "5,059.51",
+              "5,115.52",
+              "4,457.95",
+              "3,631.21"
+            ]
+          },
+          {
+            "label": "Total Assets",
+            "cells": [
+              "",
+              "7,828.65",
+              "7,824.98",
+              "7,263.58",
+              "5,746.81"
+            ]
+          },
+          {
+            "label": "EQUITY AND LIABILITIES",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Equity",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Equity Share Capital",
+            "cells": [
+              "15",
+              "114.56",
+              "114.56",
+              "7.33",
+              "2.99"
+            ]
+          },
+          {
+            "label": "Other Equity - attributable to owners of the Company",
+            "cells": [
+              "17",
+              "5,270.81",
+              "5,417.03",
+              "4,894.05",
+              "1,689.87"
+            ]
+          },
+          {
+            "label": "Instruments entirely equity in nature",
+            "cells": [
+              "16",
+              "-",
+              "-",
+              "-",
+              "608.44"
+            ]
+          },
+          {
+            "label": "Total Equity",
+            "cells": [
+              "",
+              "5,385.37",
+              "5,531.59",
+              "4,901.38",
+              "2,301.30"
+            ]
+          },
+          {
+            "label": "Liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Non-Current liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Financial Liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Long Term Borrowings",
+            "cells": [
+              "18",
+              "-",
+              "-",
+              "-",
+              "152.72"
+            ]
+          },
+          {
+            "label": "Long Term Lease Liabilities",
+            "cells": [
+              "19",
+              "63.54",
+              "68.54",
+              "87.83",
+              "83.75"
+            ]
+          },
+          {
+            "label": "Deferred Tax Liabilities (net)",
+            "cells": [
+              "20",
+              "40.01",
+              "99.97",
+              "80.47",
+              "33.89"
+            ]
+          },
+          {
+            "label": "Provisions",
+            "cells": [
+              "21",
+              "173.76",
+              "187.70",
+              "338.79",
+              "301.08"
+            ]
+          },
+          {
+            "label": "Total Non-Current Liabilities",
+            "cells": [
+              "",
+              "277.31",
+              "356.21",
+              "507.09",
+              "571.44"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

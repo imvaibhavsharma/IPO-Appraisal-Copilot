@@ -61,11 +61,11 @@ ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
 _OFFER_DOCS = frozenset({DocumentType.RHP, DocumentType.DRHP, DocumentType.RHP_ADDENDUM})
-_AD = frozenset({DocumentType.PRICE_BAND_AD_EN})
+_AD = frozenset({DocumentType.PRICE_BAND_AD_EN, DocumentType.PRICE_BAND_AD_HI})   # the Hindi paper's ad prints the same terms
 _COVER = frozenset({"Cover page"})
 
 _MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
-DATE = rf"(?i:(?:{_MONTHS})\s+\d{{1,2}},?\s+\d{{4}}|\d{{1,2}}\s+(?:{_MONTHS}),?\s+\d{{4}})"
+DATE = rf"(?i:(?:{_MONTHS})\s+\d{{1,2}}(?:,\s*|\s+)\d{{4}}|\d{{1,2}}\s+(?:{_MONTHS}),?\s+\d{{4}})"
 _WEEKDAY = r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?"
 _RUPEE = r"(?:₹|`|Rs\.?|INR)"
 _NAME = r"(?:[A-Z][\w&.'’-]*\s+)+?(?:Private\s+)?Limited"       # a company name as printed: "KFin Technologies Limited"
@@ -154,7 +154,7 @@ def _number(raw: str) -> Decimal:
 
 def _date(raw: str) -> date:
     try:
-        return parse_date(re.sub(r"\s+", " ", raw).strip().rstrip(",."))
+        return parse_date(re.sub(r",(?=\d)", ", ", re.sub(r"\s+", " ", raw)).strip().rstrip(",."))
     except NormalisationError as e:
         raise Refused(str(e)) from e
 
@@ -527,11 +527,11 @@ def extract_document(doc_type: DocumentType | str, pages: Iterable[TextPage], *,
 
 
 def load_pages(session: Session, storage: Storage, document: Document) -> list[TextPage]:
-    """Classified pages with their stored word boxes; pages without a text layer are OCR's."""
+    """Classified pages with their stored word boxes: text-layer pages and OCR'd pages (s2_parse/ocr.py)."""
     pages = session.scalars(select(Page).where(Page.document_id == document.id).order_by(Page.page_index)).all()
     out = []
     for p in pages:
-        if not p.has_text_layer or not p.words_storage_key:
+        if not p.words_storage_key or not (p.has_text_layer or p.ocr_engine):
             continue
         body = json.loads(storage.get(p.words_storage_key))
         out.append(TextPage(p.page_index, p.section, [tuple(w) for w in body["words"]]))
@@ -567,10 +567,11 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         fc = FieldCandidate(
             case_id=case_id, field_name=c.field_name, reporting_basis=ReportingBasis.NOT_APPLICABLE,
             raw_text=c.raw_text, unit_as_printed=c.unit_as_printed, base_unit=c.base_unit,
-            table_header_path=[c.rule], method=ExtractionMethod.TEXT, code_version=code_version, dedupe_key=key,
+            table_header_path=[c.rule], code_version=code_version, dedupe_key=key,
             created_by=ACTOR, source_document_id=document.id, page_index=c.page_index,
             page_label=page.printed_label if page else None, section=page.section if page else None,
-            bbox=list(c.bbox))
+            bbox=list(c.bbox),
+            method=ExtractionMethod.OCR if page is not None and page.ocr_engine else ExtractionMethod.TEXT)
         fc.value = _stored_value(c.value)
         session.add(fc)
         added.append(fc)

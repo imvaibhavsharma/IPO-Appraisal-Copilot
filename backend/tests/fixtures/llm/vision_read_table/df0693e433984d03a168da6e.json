@@ -1,0 +1,381 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 1663,
+  "recorded_at": "2026-12-13T14:20:59.318107+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF CASH FLOWS",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Consolidated",
+            "",
+            "",
+            ""
+          ],
+          [
+            "For the three",
+            "months ended",
+            "June 30, 2026",
+            ""
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31",
+            "2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2025",
+            ""
+          ],
+          [
+            "Standalone",
+            "",
+            "",
+            ""
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31",
+            "2024",
+            ""
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Particulars",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Cash flow from Operating Activities",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Net Profit Before Tax",
+            "cells": [
+              "(237.48)",
+              "699.59",
+              "992.65",
+              "945.50"
+            ]
+          },
+          {
+            "label": "Adjustments for:",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Depreciation and amortisation expense",
+            "cells": [
+              "83.91",
+              "313.35",
+              "265.91",
+              "133.95"
+            ]
+          },
+          {
+            "label": "Finance costs",
+            "cells": [
+              "23.89",
+              "43.66",
+              "125.61",
+              "53.96"
+            ]
+          },
+          {
+            "label": "Interest income",
+            "cells": [
+              "(12.60)",
+              "(70.80)",
+              "(41.30)",
+              "(33.39)"
+            ]
+          },
+          {
+            "label": "Net loss on sale/discarding of Investment",
+            "cells": [
+              "-",
+              "0.03",
+              "-",
+              "0.05"
+            ]
+          },
+          {
+            "label": "Transfer to / (from) Share Options Outstanding account",
+            "cells": [
+              "29.67",
+              "122.80",
+              "102.40",
+              "(7.30)"
+            ]
+          },
+          {
+            "label": "Other comprehensive income for the year / period",
+            "cells": [
+              "0.63",
+              "(2.59)",
+              "(0.28)",
+              "1.01"
+            ]
+          },
+          {
+            "label": "Translation Reserve",
+            "cells": [
+              "1.01",
+              "2.16",
+              "0.37",
+              "-"
+            ]
+          },
+          {
+            "label": "Operating Profit before Working Capital changes",
+            "cells": [
+              "(110.97)",
+              "1,108.20",
+              "1,445.36",
+              "1,093.78"
+            ]
+          },
+          {
+            "label": "Adjustments for changes in working capital",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in other financial assets (non-current)",
+            "cells": [
+              "(65.63)",
+              "187.05",
+              "(650.89)",
+              "(32.47)"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in other non-current assets",
+            "cells": [
+              "(5.39)",
+              "(10.82)",
+              "(16.93)",
+              "0.24"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in inventories",
+            "cells": [
+              "(1,001.48)",
+              "(1,083.41)",
+              "5.42",
+              "(721.00)"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in trade receivables",
+            "cells": [
+              "1,148.11",
+              "(13.51)",
+              "(1,166.70)",
+              "(524.83)"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in other current assets",
+            "cells": [
+              "(180.04)",
+              "(116.94)",
+              "195.03",
+              "(215.10)"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in other financial assets (current)",
+            "cells": [
+              "(10.60)",
+              "(73.71)",
+              "0.90",
+              "(3.13)"
+            ]
+          },
+          {
+            "label": "- (Increase) / decrease in loans",
+            "cells": [
+              "1.44",
+              "(2.92)",
+              "1.12",
+              "(2.26)"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in trade payables",
+            "cells": [
+              "128.68",
+              "122.98",
+              "8.01",
+              "(82.63)"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in other financial liabilities",
+            "cells": [
+              "(0.75)",
+              "-",
+              "(0.60)",
+              "(1.29)"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in provisions (non current)",
+            "cells": [
+              "(13.93)",
+              "(151.09)",
+              "37.71",
+              "213.94"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in current provisions",
+            "cells": [
+              "(31.15)",
+              "27.14",
+              "90.80",
+              "11.77"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in Deferred Income",
+            "cells": [
+              "-",
+              "-",
+              "-",
+              "(0.18)"
+            ]
+          },
+          {
+            "label": "- Increase / (decrease) in other current liabilities",
+            "cells": [
+              "44.49",
+              "(473.13)",
+              "(978.26)",
+              "1,100.45"
+            ]
+          },
+          {
+            "label": "Cash generated from Operating Activities",
+            "cells": [
+              "(97.22)",
+              "(480.16)",
+              "(1,029.03)",
+              "837.28"
+            ]
+          },
+          {
+            "label": "- Income taxes paid (net)",
+            "cells": [
+              "(49.61)",
+              "(152.00)",
+              "(332.17)",
+              "(53.95)"
+            ]
+          },
+          {
+            "label": "Net Cash from Operating Activities (A)",
+            "cells": [
+              "(146.83)",
+              "(632.16)",
+              "(1,361.19)",
+              "783.33"
+            ]
+          },
+          {
+            "label": "Cash flow from Investing Activities:",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Payments for purchase of property, plant and equipment",
+            "cells": [
+              "(8.63)",
+              "(47.88)",
+              "(216.10)",
+              "(26.85)"
+            ]
+          },
+          {
+            "label": "Payments for purchase of intangible assets and capital work in progress",
+            "cells": [
+              "(63.96)",
+              "(341.70)",
+              "(50.63)",
+              "(1,845.86)"
+            ]
+          },
+          {
+            "label": "Payments for purchase of Right of use of assets",
+            "cells": [
+              "-",
+              "(3.87)",
+              "(21.44)",
+              "(62.34)"
+            ]
+          },
+          {
+            "label": "Proceeds from sale of Investment",
+            "cells": [
+              "-",
+              "0.00",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "Interest received",
+            "cells": [
+              "12.60",
+              "70.80",
+              "41.30",
+              "33.39"
+            ]
+          },
+          {
+            "label": "Net Cash from / (used in ) Investing Activities (B)",
+            "cells": [
+              "(59.99)",
+              "(322.65)",
+              "(246.86)",
+              "(1,901.66)"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -4,9 +4,10 @@ Runs stages in order and re-runs only downstream stages after a correction.
 Done so far, inline:
 - run_extraction, stages 2–5: parse (text layer), classify (rules), extract (text fields on every page of every
   document; the anchor letter's rows and totals; method A tables on the offer document's restated and other
-  financial information pages, with the basis statements read from the whole document), resolve; then the bank's
+  financial information pages, with the basis statements read from the whole document; method B, the vision
+  model, on the RHP pages method A read, through the LLM adapter), resolve; then the bank's
   exposure summary and commitment ledger (CSV/XLSX, read for the resolved issuer and industry), resolve again;
-  availability.
+  the accounting checks and the confidence bands they lower (s5_validate/confidence.py); availability.
 - run_generate, stages 6–8: calculate and store metrics, evaluate and store the policy tests, freeze a Case
   Version, then build the IPO Working (.xlsx) and the IC Note (.docx, and .pdf when LibreOffice is installed) from
   that version only, stamped, DRAFT while open exceptions keep it in Draft; the workbook is recalculated in
@@ -37,13 +38,14 @@ from sqlalchemy.orm import Session
 
 from app.core.storage import Storage
 from app.models.document import CaseDocument, Document
-from app.models.enums import DocumentType
+from app.models.enums import DocumentType, ExtractionMethod
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, exposure, industry_map, peers, table_reader, text_fields
+from app.pipeline.s4_extract import anchor, exposure, industry_map, peers, table_reader, text_fields, vision_reader
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
+from app.pipeline.s5_validate import confidence
 from app.pipeline.s5_validate.resolver import resolve_case
 
 OFFER = {DocumentType.RHP, DocumentType.DRHP, DocumentType.RHP_ADDENDUM}
@@ -58,14 +60,49 @@ class ExtractionSummary:
     documents: int = 0
     text_candidates: int = 0
     table_candidates: int = 0
+    vision_candidates: int = 0
+    vision_notes: list[str] = field(default_factory=list)
+    checks: dict[str, int] = field(default_factory=dict)       # accounting checks by status
     issues: list[str] = field(default_factory=list)
     fields_written: int = 0
     conflicts: int = 0
     exceptions: int = 0
 
 
-def run_extraction(session: Session, storage: Storage, case_id: Any) -> ExtractionSummary:
-    """Stages 2–5 for every document of the case, inline. The caller commits."""
+def _read_vision(session: Session, storage: Storage, case_id: Any, doc: Document, data: bytes, text_pages: list,
+                 statements: list, read_pages: dict[int, tuple[str, ...]], out: "ExtractionSummary", *,
+                 llm_provider: str | None, record_llm: bool) -> None:
+    """Method B on the RHP pages method A read: the vision model's transcription, mapped by method A's rules."""
+    from app.llm.cache import StorageCache
+    from app.llm.router import get_provider
+
+    provider = get_provider(llm_provider) if llm_provider else None
+    words = {p.page_index: p.words for p in text_pages}
+    read = vision_reader.read_document(data, read_pages, words, statements, confidentiality=doc.confidentiality.value,
+                                       only_by_page=read_pages, provider=provider, cache=StorageCache(storage))
+    result = table_reader.ReadResult()
+    for page in read:
+        result.extend(page.result)
+        if page.note:
+            out.vision_notes.append(f"{doc.file_name} p{page.page_index}: {page.note}")
+    if record_llm:
+        from app.llm.providers.mock import record_fixture
+        for page in read:
+            if page.log and not page.log.get("cached") and page.raw is not None:
+                record_fixture(page.request, page.raw)
+    pages_log = [{"page_index": p.page_index, "candidates": len(p.result.candidates), "note": p.note,
+                  **{k: p.log.get(k) for k in ("provider", "model", "cached", "tokens_in", "tokens_out")}}
+                 for p in read]
+    stored = table_reader.store_candidates(session, case_id, doc, result, method=ExtractionMethod.VISION,
+                                           code_version=vision_reader.CODE_VERSION, action="document.vision_read",
+                                           extra={"pages": pages_log})
+    out.vision_candidates += len(stored)
+
+
+def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_provider: str | None = None,
+                   record_llm: bool = False) -> ExtractionSummary:
+    """Stages 2–5 for every document of the case, inline. The caller commits. llm_provider: the vision reader's
+    provider (default: settings, mock unless configured); record_llm records real answers as mock fixtures."""
     out = ExtractionSummary()
     docs = list(session.scalars(select(Document).join(CaseDocument, CaseDocument.document_id == Document.id)
                                 .where(CaseDocument.case_id == case_id).order_by(Document.ingested_at)))
@@ -102,11 +139,16 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
             found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
         if doc.doc_type == DocumentType.RHP or basis_doc is None:
             statements, basis_doc = found, doc
+        read_pages: dict[int, tuple[str, ...]] = {}
         for section, only in TABLE_SECTIONS.items():
             table_pages = [p.page_index for p in pages if p.section == section]
             read = table_reader.read_tables(extract_tables(data, table_pages), found, only=only)
             out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
+            read_pages.update({c.page_index: only for c in read.candidates})
+        if doc.doc_type == DocumentType.RHP and read_pages:
+            _read_vision(session, storage, case_id, doc, data, text_pages, found, read_pages, out,
+                         llm_provider=llm_provider, record_llm=record_llm)
     resolved = resolve_case(session, case_id)
     again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
     if bank_docs:
@@ -115,11 +157,13 @@ def run_extraction(session: Session, storage: Storage, case_id: Any) -> Extracti
         again = True
     if again:
         resolved = resolve_case(session, case_id)
+    checked = confidence.apply_checks(session, case_id)       # High needs every covering accounting check to pass
+    out.checks = {s: sum(1 for r in checked.results if r.status.value == s) for s in ("Pass", "Fail", "Not checked")}
     marked = mark_availability(session, case_id, basis_statements=statements,
                                basis_document_id=basis_doc.id if basis_doc else None)
     out.fields_written = len(resolved.written) + len(marked.written)
     out.conflicts = resolved.conflicts
-    out.exceptions = len(resolved.exceptions) + len(marked.exceptions)
+    out.exceptions = len(resolved.exceptions) + len(marked.exceptions) + len(checked.raised)
     return out
 
 

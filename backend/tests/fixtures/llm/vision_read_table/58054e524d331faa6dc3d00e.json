@@ -1,0 +1,100 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 308,
+  "recorded_at": "2026-12-13T14:20:09.860057+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF PROFIT AND LOSS",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes",
+            "No."
+          ],
+          [
+            "Consolidated",
+            "",
+            ""
+          ],
+          [
+            "For the three",
+            "months ended",
+            "June 30, 2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2025"
+          ],
+          [
+            "Standalone",
+            "",
+            ""
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Particulars",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Earnings per equity share",
+            "cells": [
+              "37",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Basic Earnings per share of Face Value of Rs. 2 each",
+            "cells": [
+              "",
+              "(3.20)",
+              "9.19",
+              "13.38",
+              "",
+              "62.61"
+            ]
+          },
+          {
+            "label": "Diluted Earnings per share of Face Value of Rs. 2 each",
+            "cells": [
+              "",
+              "(3.20)",
+              "8.88",
+              "12.70",
+              "",
+              "13.63"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

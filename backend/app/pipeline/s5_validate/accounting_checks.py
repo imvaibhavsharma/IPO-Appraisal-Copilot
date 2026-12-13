@@ -3,8 +3,10 @@ Seven accounting consistency checks per reporting basis and period (design §7.3
 they never fix a value.
 
   1 balance_sheet         total assets = total equity + total liabilities
-  2 income_to_pbt         total income - total expenses + exceptional items + share of associates = PBT
-                          (exceptional items and associates carry the sign shown in the statement)
+  2 income_to_pbt         total income - total expenses - exceptional items + share of associates = PBT
+                          (Schedule III: PBT (VII) = profit before exceptional items (V) - exceptional items (VI),
+                          so a loss printed as 7.76 is deducted and a gain printed as (7.76) adds; share of
+                          associates carries its printed sign)
   3 pbt_to_pat            PBT - total tax expense = PAT
   4 eps                   PAT attributable to owners / weighted average basic shares ≈ reported basic EPS
   5 cash_roll_forward     opening cash + net cash flow + exchange differences = closing cash
@@ -94,7 +96,7 @@ class _Spec:
 _SPECS = (
     _Spec("balance_sheet", 1, "total assets = total equity + total liabilities",
           (F + "total_assets", F + "total_equity", F + "total_liabilities")),
-    _Spec("income_to_pbt", 2, "total income - total expenses + exceptional items + share of associates = PBT",
+    _Spec("income_to_pbt", 2, "total income - total expenses - exceptional items + share of associates = PBT",
           (F + "total_income", F + "total_expenses", F + "pbt"), (F + "exceptional_items", F + "share_of_associates")),
     _Spec("pbt_to_pat", 3, "PBT - total tax expense = PAT", (F + "pbt", F + "total_tax_expense", F + "pat")),
     _Spec("eps", 4, "PAT attributable to owners / weighted average shares ≈ basic EPS",
@@ -104,6 +106,7 @@ _SPECS = (
     _Spec("segment_revenue", 6, "segment revenues add up to revenue from operations", (F + "revenue_from_operations",)),
 )
 
+_DEDUCTED = {F + "exceptional_items"}            # Schedule III VII = V - VI: the printed line is deducted
 _OPTIONAL_NAMES = {F + "exceptional_items": "exceptional items", F + "share_of_associates": "share of associates",
                    F + "cash_fx_difference": "exchange differences"}
 
@@ -146,7 +149,7 @@ def _evaluate(spec: _Spec, g: _Group, half_unit: Decimal, eps_half_unit: Decimal
             return CheckStatus.NOT_CHECKED, f"input in conflict: {k}", (*req, ov), {}
         if _usable(ov):
             opt_used.append(ov)
-            opt_sum += ov.value
+            opt_sum += -ov.value if k in _DEDUCTED else ov.value
         else:
             opt_notes.append(f"{_OPTIONAL_NAMES[k]} not reported, taken as nil")
     used = (*req, *opt_used)
