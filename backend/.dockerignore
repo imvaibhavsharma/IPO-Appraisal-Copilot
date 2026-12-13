@@ -1,0 +1,9 @@
+# Build context is backend/: keep the local virtualenv, caches, run output and secrets out of the image.
+.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+var/
+*.db
+.env

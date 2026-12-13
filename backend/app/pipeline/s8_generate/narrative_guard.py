@@ -9,10 +9,11 @@ LLM writes with placeholders; code fills numbers; post-check rejects unverified 
   years (FY26, FY2026, Fiscal 2026, Fiscal Year 2026, a bare year the case has), "the last three fiscal years"
   when the case has three, a stub as "three months ended June 30, 2026" or "Q1 FY27" when that stub exists, and
   the full dates of its period ends, issue dates and appraisal as-of (June 30, 2026; 30 June 2026). Any other
-  date, year or period phrase stays blocked; with no KnownDates, none passes. "one" is allowed ("one of our customers") because
-  it is a pronoun far more often than a figure. After filling, a post-check confirms that every number in the
-  final text came from a placeholder's verified display value or the allow-list (format variants of the same
-  value pass because the display text is the only source).
+  date, year or period phrase stays blocked; with no KnownDates, none passes. "one" is allowed ("one of our
+  customers") because it is a pronoun far more often than a figure. A unit written right after a placeholder whose
+  display already ends with it ("{{P5}}%" for "100.00%") is dropped, never printed twice. After filling, a
+  post-check confirms that every number in the final text came from a placeholder's verified display value or
+  the case's own dates (format variants of the same value pass because the display text is the only source).
 - Citations: each sentence names the PDF page indexes of the passages it relies on; a page outside the passages
   given is blocked. A sentence with neither a placeholder nor a cited page is an uncited claim. A claim word
   (leader, leading, largest, only, first, best, dominant, unique, pioneer, sole, premier, top) needs a cited page
@@ -37,6 +38,12 @@ from datetime import date
 from app.core.errors import NarrativeGuardError
 
 PLACEHOLDER = re.compile(r"\{\{\s*(P\d+)\s*\}\}")
+_FILL = re.compile(r"\{\{\s*(P\d+)\s*\}\}(\s?(?:%|x\b))?")
+
+
+def _fill(m: re.Match, placeholders: Mapping[str, "Placeholder"]) -> str:
+    display, unit = placeholders[m.group(1)].display, m.group(2) or ""
+    return display if unit and display.endswith(unit.strip()) else display + unit
 _MONTHS = {m: i for i, names in enumerate(
     (("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"), ("may",), ("june", "jun"),
      ("july", "jul"), ("august", "aug"), ("september", "sep", "sept"), ("october", "oct"), ("november", "nov"),
@@ -183,7 +190,7 @@ def check_sentence(draft: str, pages: Iterable[int], placeholders: Mapping[str, 
             out.reasons.append(f"claim {claim!r} not found on a cited page")
     if out.reasons:
         return out
-    text = PLACEHOLDER.sub(lambda m: placeholders[m.group(1)].display, draft)
+    text = _FILL.sub(lambda m: _fill(m, placeholders), draft)
     allowed = {n for i in out.placeholders for n in _NUMBER.findall(placeholders[i].display)}
     if stray := [n for n in _numbers(text, known) if n not in allowed]:           # post-check on the final text
         out.reasons.append(f"post-check: number {', '.join(stray)} is not a verified value")

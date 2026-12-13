@@ -125,3 +125,13 @@ def test_known_dates_come_from_the_frozen_periods_issue_dates_and_the_as_of_in_i
     assert s.ok, s.reasons
     late = known_dates(frozen, datetime(2026, 10, 14, 20, 0, tzinfo=UTC))      # 01:30 IST next day
     assert "Appraisal as-of: October 15, 2026" in late.describe()
+
+
+def test_a_unit_written_after_a_placeholder_that_already_shows_it_is_not_printed_twice():
+    values = {"P5": Placeholder("P5", "Share of intellectual property owned", "100.00%", {}),
+              "P6": Placeholder("P6", "Peer median P/E", "83.92x", {})}
+    page = {3: "it owns 100% of its intellectual property"}
+    s = check_sentence("It owns {{P5}}% of its intellectual property, against a peer median of {{P6}}x.", [3],
+                       values, page)
+    assert s.ok and s.text == "It owns 100.00% of its intellectual property, against a peer median of 83.92x."
+    assert check_sentence("It owns {{P5}} % of it.", [3], values, page).text == "It owns 100.00% of it."
