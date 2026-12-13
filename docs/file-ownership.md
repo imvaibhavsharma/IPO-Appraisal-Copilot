@@ -9,13 +9,13 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 1 | `backend/app/main.py` | API | FastAPI application entry point | Vaibhav | done |  |
 | 2 | `backend/app/config.py` | Core | Typed settings read from environment variables (.env in local dev) | Vaibhav | done |  |
 | 3 | `backend/app/api/deps.py` + `errors.py` + `serializers.py` + `backend/tests/test_api_foundations.py` | API | Request dependencies: DB session, demo user (X-Demo-User), role checks, maker-checker, clearance + Confidential access log, optimistic lock, case guards; contract error envelope; rows to contract shapes | Kushagra | in progress |  |
-| 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions |  | stub | ✓ |
-| 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image |  | stub | ✓ |
-| 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value |  | stub | ✓ |
-| 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk |  | stub |  |
-| 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) |  | stub |  |
-| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports |  | stub |  |
-| 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV |  | stub |  |
+| 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions | Kushagra | in progress (reads done; writes in Step 4) | ✓ |
+| 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image | Kushagra | in progress (reads done; writes in Step 4) | ✓ |
+| 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value | Kushagra | in progress (reads done; writes in Step 4) | ✓ |
+| 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk | Kushagra | in progress (reads done; writes in Step 4) |  |
+| 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) | Kushagra | in progress (reads done; writes in Step 4) |  |
+| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports | Kushagra | in progress (Step 3) |  |
+| 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV | Kushagra | in progress (reads done; Step 4: audit on writes) |  |
 | 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
 | 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS | Vaibhav | done | ✓ |
 | 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |
