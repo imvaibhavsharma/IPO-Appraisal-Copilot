@@ -216,19 +216,9 @@ GOLD_DOC_KEYS = {"price_band_ad_en": "ad_en", "price_band_ad_hi": "ad_hi", "anch
 
 
 # --- fields --------------------------------------------------------------------------------------------------
-LABELS = {
-    "issuer.legal_name": "Legal name", "issuer.cin": "CIN", "issuer.industry": "Industry (bank classification)",
-    "issuer.credit_rating": "Credit rating", "issue.type": "Issue type", "issue.fresh_issue_amount": "Fresh issue amount",
-    "issue.ofs_shares": "Offer for sale shares", "issue.face_value": "Face value", "issue.price_band_lower":
-    "Price band (lower)", "issue.price_band_upper": "Price band (upper)", "issue.lot_size": "Lot size",
-    "issue.anchor_date": "Anchor bidding date", "issue.bid_open": "Bid/offer opens", "issue.bid_close":
-    "Bid/offer closes", "issue.brlms": "Book running lead managers", "issue.registrar": "Registrar",
-    "issue.listing_exchanges": "Listing exchanges", "shareholding.pre_issue_shares": "Pre-issue shares",
-    "shareholding.promoter_post_shares": "Promoter and promoter group shares (post-issue)",
-    "financial.revenue_from_operations": "Revenue from operations", "financial.pat": "Restated profit after tax",
-    "financial.diluted_eps": "Diluted EPS", "anchor.total_amount": "Anchor amount",
-    "financial.revenue_growth_issuer_reported": "Revenue growth (issuer-reported)",
-}
+# Display labels: one list, catalogue/fields.yaml `label:` (the API reads the same file).
+LABELS = {f["key"]: f["label"] for f in yaml.safe_load(
+    (BACKEND / "app/catalogue/fields.yaml").read_text(encoding="utf-8"))["fields"] if f.get("label")}
 GROUPS = {"issuer": "Issuer", "issue": "Issue", "shareholding": "Shareholding", "financial": "Financial",
           "anchor": "Anchor"}
 CRITICAL = {"issue.brlms": False, "issue.registrar": False, "issue.listing_exchanges": False,
