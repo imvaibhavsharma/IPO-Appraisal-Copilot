@@ -14,7 +14,13 @@ adapter and the narrative guard (design §4.9).
   placeholders and cited pages; narrative_guard checks each one. Blocked sentences are never printed: one
   Narrative guard exception per section lists them (High, blocking, clear before final), raised once while open.
 - No answer (no fixture, provider refused, error): the section says the narrative is not available and why; the
-  reviewer writes it. A section a reviewer has edited (IcNoteSection.locked) is not regenerated.
+  reviewer writes it.
+- A section a reviewer has edited (IcNoteSection.locked) is never regenerated or refreshed: it is printed as
+  written. Its facts name the record versions it was written on (ic_note.store_sections stores the placeholders
+  each printed sentence used). When any of those values has changed in the frozen version, or is no longer in
+  it, one Stale narrative exception (High, blocking, clear before final) links the changed records and the
+  section; it is raised once while open, and resolved when the reviewer re-confirms the text on the current
+  values (a locked version whose facts match).
 - Every call is audited (llm.called: provider, model, prompt, tokens, cost, cached).
 
 Inputs:   Frozen version, its documents and pages, storage (cache)
@@ -25,6 +31,7 @@ Status:   done (see docs/file-ownership.md)
 """
 
 import re
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -37,10 +44,13 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
 from app.core.storage import Storage
+from app.models.base import utcnow
 from app.llm.adapter import LLMError, LLMRequest, call_llm
 from app.llm.cache import StorageCache
 from app.models.enums import Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType, Severity
 from app.models.exception import ExceptionRecord
+from app.models.extracted_field import ExtractedField
+from app.models.calculated_metric import CalculatedMetric
 from app.models.ic_note_section import IcNoteSection
 from app.models.page import Page
 from app.pipeline.s4_extract.text_fields import load_pages, reading_text
@@ -61,6 +71,18 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sentenc
 _RISK = re.compile(r"(?:^|\s)(\d{1,2})\.\s+([A-Z][^.]{20,400}?\.)(?=\s|$)")
 
 
+@dataclass(frozen=True)
+class Changed:
+    """A value a locked section was written on that is different, or gone, in the frozen version."""
+    record_type: str                            # field | metric
+    record_id: str
+    old_version: int
+    new_version: int | None                     # None: no longer in this version
+    label: str
+    old: str
+    new: str
+
+
 @dataclass
 class SectionNarrative:
     section: str
@@ -69,6 +91,8 @@ class SectionNarrative:
     placeholders: dict[str, Placeholder] = field(default_factory=dict)
     page_labels: dict[int, str] = field(default_factory=dict)
     log: dict[str, Any] | None = None
+    locked: IcNoteSection | None = None         # the reviewer's version, printed as written
+    stale: list[Changed] = field(default_factory=list)
 
     @property
     def printed(self) -> list[GuardedSentence]:
@@ -243,8 +267,10 @@ def write_sections(session: Session, storage: Storage, frozen: Frozen, documents
     out = {}
     for section in SECTIONS:
         if (locked := _locked(session, frozen.version.case_id, section)) is not None:
-            out[section] = SectionNarrative(section, note=f"edited by a reviewer (locked); kept as written: "
-                                                          f"{locked.narrative}")
+            n = SectionNarrative(section, note="edited by a reviewer (locked); kept as written", locked=locked,
+                                 stale=stale_values(session, frozen, locked))
+            _raise_or_resolve_stale(session, frozen, n)
+            out[section] = n
             continue
         out[section] = write_section(session, storage, frozen, documents, section, issuer, provider=provider,
                                      record=record)
@@ -272,3 +298,99 @@ def _raise_blocked(session: Session, case_id: Any, n: SectionNarrative) -> None:
     append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
                  action="exception.raised", after_value={"type": exc.type.value, "severity": exc.severity.value,
                                                          "section": n.section, "blocked": len(n.blocked)})
+
+
+# --- locked sections ----------------------------------------------------------------------------------------
+def _value(rec: Any) -> tuple[Any, str]:
+    """Comparable value and display of a field or metric record."""
+    from app.pipeline.s8_generate.ic_note import display
+
+    if isinstance(rec, CalculatedMetric):
+        v = "NM" if rec.is_nm else rec.result
+        return v, display(v, rec.unit) if v != "NM" else "NM"
+    return rec.value, display(rec.value, rec.unit)
+
+
+def _label(rec: Any) -> str:
+    from app.pipeline.s8_generate.excel_working import label
+
+    name = label(rec.metric if isinstance(rec, CalculatedMetric) else rec.field_name)
+    parts = [b for b in (None if rec.reporting_basis.value == "Not applicable" else rec.reporting_basis.value,
+                         rec.period_label) if b]
+    return f"{name} ({', '.join(parts)})" if parts else name
+
+
+def stale_values(session: Session, frozen: Frozen, locked: IcNoteSection) -> list[Changed]:
+    """The values the locked text was written on that differ, or are gone, in this frozen version."""
+    current = {("field", str(f.record_id)): f for f in frozen.fields}
+    current |= {("metric", str(m.record_id)): m for m in frozen.metrics}
+    refs = [("field", r) for r in locked.verified_facts or []] + [("metric", r) for r in locked.calculated_facts or []]
+    out: list[Changed] = []
+    seen: set[tuple[str, str]] = set()
+    for kind, ref in refs:
+        rid, version = str(ref.get("record_id")), int(ref.get("version") or 0)
+        if (kind, rid) in seen:
+            continue
+        seen.add((kind, rid))
+        now = current.get((kind, rid))
+        if now is not None and now.version == version:
+            continue
+        model = ExtractedField if kind == "field" else CalculatedMetric
+        old = session.scalars(select(model).where(model.record_id == uuid.UUID(rid), model.version == version)).first()
+        if old is None:                                     # nothing to compare against: shown as changed
+            old_value, old_display, label = None, "not found", _label(now) if now is not None else rid
+        else:
+            (old_value, old_display), label = _value(old), _label(old)
+        if now is None:
+            out.append(Changed(kind, rid, version, None, label, old_display, "no longer in this version"))
+            continue
+        new_value, new_display = _value(now)
+        if old is None or new_value != old_value:
+            out.append(Changed(kind, rid, version, now.version, label, old_display, new_display))
+    return sorted(out, key=lambda c: (c.label, c.record_id))
+
+
+def _open_stale(session: Session, case_id: Any, section: str) -> list[ExceptionRecord]:
+    latest = (select(ExceptionRecord.record_id, func.max(ExceptionRecord.version).label("v"))
+              .where(ExceptionRecord.case_id == case_id, ExceptionRecord.type == ExceptionType.STALE_NARRATIVE)
+              .group_by(ExceptionRecord.record_id).subquery())
+    return [e for e in session.scalars(select(ExceptionRecord).join(
+        latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))
+        if e.status == ExceptionStatus.OPEN and e.description.startswith(f"Stale narrative, {section}:")]
+
+
+def _raise_or_resolve_stale(session: Session, frozen: Frozen, n: SectionNarrative) -> None:
+    case_id, locked = frozen.version.case_id, n.locked
+    desc = (f"Stale narrative, {n.section}: edited by a reviewer and kept as written, but {len(n.stale)} value(s) "
+            f"it was written on changed: " + "; ".join(f"{c.label}: {c.old} -> {c.new}" for c in n.stale))[:4000]
+    for e in _open_stale(session, case_id, n.section):
+        if n.stale and e.description == desc:
+            return                                          # raised once while open
+        why = ("superseded: the values the text was written on changed again" if n.stale else
+               "the reviewer re-confirmed the text on the current values")
+        closed = ExceptionRecord(
+            record_id=e.record_id, version=e.version + 1, case_id=case_id, type=e.type, severity=e.severity,
+            blocking=e.blocking, clear_before_final=e.clear_before_final, linked_records=e.linked_records,
+            description=e.description, status=ExceptionStatus.RESOLVED,
+            resolution={"action": "superseded" if n.stale else "reconfirmed",
+                        "section_version": locked.version if locked else None,
+                        "version_number": frozen.version.version_number},
+            rationale=f"Version {frozen.version.version_number}: {why}", resolved_by=ACTOR, resolved_at=utcnow(),
+            created_by=ACTOR)
+        session.add(closed)
+        session.flush()
+        append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=closed.record_id,
+                     action="exception.resolved", before_value={"status": e.status.value},
+                     after_value={"status": closed.status.value, "rationale": closed.rationale})
+    if not n.stale or locked is None:
+        return
+    links = [{"record_type": c.record_type, "record_id": c.record_id, "version": c.new_version}
+             for c in n.stale if c.new_version is not None]
+    links.append({"record_type": "ic_note_section", "record_id": str(locked.record_id), "version": locked.version})
+    exc = ExceptionRecord(case_id=case_id, type=ExceptionType.STALE_NARRATIVE, severity=Severity.HIGH, blocking=True,
+                          clear_before_final=True, description=desc, linked_records=links, created_by=ACTOR)
+    session.add(exc)
+    session.flush()
+    append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=exc.record_id,
+                 action="exception.raised", after_value={"type": exc.type.value, "severity": exc.severity.value,
+                                                         "section": n.section, "changed": len(n.stale)})

@@ -78,7 +78,7 @@ navigate.
 | MetricExceptionStatus | `None`, `Division by zero`, `Negative denominator`, `Non-comparable period`, `Unsupported (missing input)`, `Conflict in input` |
 | RuleStatus | `Pass`, `Fail`, `Conditional`, `Manual review` |
 | SectionReviewStatus | `Draft`, `In review`, `Approved`, `Changes requested`, `Changes since approval` |
-| ExceptionType | `Missing field`, `Conflicting value`, `Stale market data`, `Post-decision data`, `Unsupported calculation`, `Calculation guard`, `Low confidence`, `Accounting check failed`, `Excel mismatch`, `Policy breach`, `Policy uncertainty`, `Narrative guard`, `Pipeline failure` |
+| ExceptionType | `Missing field`, `Conflicting value`, `Stale market data`, `Post-decision data`, `Unsupported calculation`, `Calculation guard`, `Low confidence`, `Accounting check failed`, `Excel mismatch`, `Policy breach`, `Policy uncertainty`, `Narrative guard`, `Stale narrative`, `Pipeline failure` |
 | Severity | `Critical`, `High`, `Medium`, `Low` |
 | ExceptionStatus | `Open`, `Resolved`, `Accepted as risk` |
 | CaseState | `Draft`, `Ingesting`, `Extracting`, `Analysing`, `In review`, `Approved`, `Archived`, `Failed: <stage>` |

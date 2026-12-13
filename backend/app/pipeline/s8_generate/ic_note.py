@@ -269,6 +269,15 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         elif name in NARRATIVE_SECTIONS:
             n = (narratives or {}).get(name)
             printed = n.printed if n is not None else []
+            if n is not None and n.locked is not None:              # the reviewer's text, never refreshed
+                for line in [x for x in n.locked.narrative.splitlines() if x.strip()]:
+                    _tag(doc.add_paragraph(line, style="List Bullet"), "AI narrative")
+                doc.add_paragraph("Edited by a reviewer; kept as written.").runs[0].italic = True
+                if n.stale:
+                    doc.add_paragraph(f"Stale: {len(n.stale)} value(s) this text was written on have changed "
+                                      f"since; see the Stale narrative exception.").runs[0].bold = True
+                tags.append("AI narrative")
+                continue
             for s in printed:
                 par = doc.add_paragraph(s.text, style="List Bullet")
                 cite = ", ".join(f"p. {n.page_labels.get(p, p)}" for p in s.pages)
@@ -340,12 +349,23 @@ def store_sections(session: Session, frozen: Frozen, used: list[dict[str, Any]],
     for s in used:
         sources = sorted({(str(f.source_document_id), f.page_label or "") for f in s["fields"]
                           if f.source_document_id and f.source_document_id in docs})
+        verified = [{"record_id": str(f.record_id), "version": f.version} for f in s["fields"]]
+        calculated = [{"record_id": str(m.record_id), "version": m.version} for m in s["metrics"]]
+        n = s.get("narrative")
+        if n is not None and n.locked is None:          # the values each printed sentence was written on
+            for pid in dict.fromkeys(p for x in n.printed for p in x.placeholders):
+                ref = n.placeholders[pid].ref
+                (verified if ref["record_type"] == "field" else calculated).append(
+                    {"record_id": ref["record_id"], "version": ref["version"], "placeholder": pid})
+        if n is not None and n.locked is not None:      # kept as the reviewer wrote it, on the same facts
+            verified, calculated = list(n.locked.verified_facts or []), list(n.locked.calculated_facts or [])
         rec = IcNoteSection(
             case_id=cv.case_id, case_version_id=cv.id, section_name=s["name"], order=s["order"],
-            verified_facts=[{"record_id": str(f.record_id), "version": f.version} for f in s["fields"]],
-            calculated_facts=[{"record_id": str(m.record_id), "version": m.version} for m in s["metrics"]],
+            verified_facts=verified, calculated_facts=calculated,
             narrative=_narrative_text(s) if "AI narrative" in s["tags"] else "",
-            narrative_template="\n".join(x.draft for x in s["narrative"].printed) if s.get("narrative") else None,
+            narrative_template=(n.locked.narrative_template if n.locked is not None else
+                                "\n".join(x.draft for x in n.printed)) if n is not None else None,
+            locked=n is not None and n.locked is not None,
             paragraph_tags=s["tags"],
             sources=[{"document_id": d, "page_label": p} for d, p in sources], created_by=created_by)
         session.add(rec)
@@ -358,6 +378,8 @@ def _narrative_text(s: dict[str, Any]) -> str:
     n = s.get("narrative")
     if n is None:
         return NARRATIVE_PENDING
+    if n.locked is not None:
+        return n.locked.narrative
     if not n.printed:
         return f"AI narrative not available: {n.note}"
     return "\n".join(x.text for x in n.printed)

@@ -345,3 +345,110 @@ def test_same_case_version_gives_the_same_workbook_whatever_order_the_records_lo
     assert de
     row = next(int(ref[1:]) for (sheet, ref), v in a.items() if sheet == "Calculations" and v == "Debt to equity")
     assert str(a[("Calculations", f"E{row}")]).startswith("=") and "Calculations!" in a[("Calculations", f"E{row}")]
+
+
+def test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_exception(session, case, tmp_path,
+                                                                                    monkeypatch):
+    """A reviewer-edited section is kept as written: when a value it references changes, a Stale narrative exception
+    links the changed record; nothing is refreshed silently. Re-confirming the text on the current values clears it."""
+    import pymupdf
+
+    from app.core.storage import LocalStorage
+    from app.llm.adapter import ProviderReply
+    from app.models.enums import Confidentiality, DocumentType, ExceptionStatus, ExceptionType, ReportingBasis
+    from app.models.exception import ExceptionRecord
+    from app.models.extracted_field import ExtractedField
+    from app.models.ic_note_section import IcNoteSection
+    from app.pipeline import orchestrator
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s2_parse.text_layer import parse_document
+
+    store = LocalStorage(tmp_path)
+    pdf = pymupdf.open()
+    pdf.new_page().insert_text((72, 72), "Internal Risk Factors\n1. Our business depends on government budget "
+                                         "cycles and tender timing.", fontname="helv")
+    pdf.new_page().insert_text((72, 72), "OUR STRENGTHS\nWe sell thermal cameras to defence customers.\n"
+                                         "OUR STRATEGIES\nGrow exports.", fontname="helv")
+    doc = ingest(session, store, pdf.tobytes(), DocumentMeta("rhp.pdf", DocumentType.RHP, Confidentiality.PUBLIC),
+                 uploaded_by="test", case_id=case.id).document
+    pages = parse_document(session, store, doc)
+    pages[0].section, pages[1].section = "Risk factors", "Our business"
+    def bump(rec, value):                                                # a new version from the Public RHP
+        new = ExtractedField(case_id=case.id, record_id=rec.record_id, version=rec.version + 1,
+                             field_name=rec.field_name, unit="INR", reporting_basis=ReportingBasis.CONSOLIDATED,
+                             availability=rec.availability, validation_status=rec.validation_status,
+                             confidence=rec.confidence, page_index=5, page_label="1", source_document_id=doc.id,
+                             period_type=rec.period_type, period_start=rec.period_start, period_end=rec.period_end,
+                             period_months=12, period_label="FY26", created_by="user:analyst")
+        new.value = value
+        session.add(new)
+        session.flush()
+        return new
+
+    revenue = bump(next(f for f in session.query(ExtractedField) if f.field_name ==
+                        "financial.revenue_from_operations" and f.period_label == "FY26"), D("3626480000"))
+
+    class Scripted:
+        name = "scripted"
+
+        def model_for(self, req):
+            return "scripted"
+
+        def complete_json(self, req, system):
+            pid = re.search(r"(P\d+) \| Revenue from operations \(Consolidated, FY26\)", req.data_blocks[0]).group(1)
+            return ProviderReply({"sentences": [{"text": f"Revenue from operations was {{{{{pid}}}}} in FY26.",
+                                                 "pages": [1]}]}, "scripted")
+
+    monkeypatch.setattr("app.llm.router.get_provider", lambda name=None: Scripted())
+    monkeypatch.setattr("app.pipeline.s8_generate.ic_note.to_pdf", lambda docx, timeout=180: None)
+    monkeypatch.setattr("app.pipeline.s8_generate.excel_recalc.recalculate", lambda xlsx, timeout=180: None)
+    orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                              llm_provider="scripted")
+    session.flush()
+    strengths = next(s for s in session.query(IcNoteSection) if s.section_name == "Strengths")
+    used = [r for r in strengths.verified_facts if r.get("placeholder")]
+    assert [(r["record_id"], r["version"]) for r in used] == [(str(revenue.record_id), revenue.version)]
+    assert "₹362.65 crore" in strengths.narrative
+
+    # the reviewer edits the section (the API stores a new version, locked, with the facts it was written on)
+    session.add(IcNoteSection(case_id=case.id, case_version_id=strengths.case_version_id, record_id=strengths.record_id,
+                              version=strengths.version + 1, section_name="Strengths", order=strengths.order,
+                              verified_facts=strengths.verified_facts, calculated_facts=strengths.calculated_facts,
+                              narrative="Revenue from operations was ₹362.65 crore in FY26, per the RHP.",
+                              paragraph_tags=strengths.paragraph_tags, sources=strengths.sources, locked=True,
+                              created_by="user:analyst"))
+    session.flush()
+    bump(revenue, D("3700000000"))                                       # ... and then the figure is corrected
+
+    def stale():
+        return [e for e in session.query(ExceptionRecord) if e.type == ExceptionType.STALE_NARRATIVE]
+
+    for _ in range(2):                                                    # raised once, not again while open
+        g = orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                                      llm_provider="scripted")
+        session.flush()
+    (exc,) = stale()
+    assert exc.status == ExceptionStatus.OPEN and exc.blocking and exc.clear_before_final
+    assert {"record_type": "field", "record_id": str(revenue.record_id), "version": revenue.version + 1} \
+        in exc.linked_records
+    assert "₹362.65 crore" in exc.description and "₹370.00 crore" in exc.description
+    assert any("Strengths: edited by a reviewer" in n and "stale" in n for n in g.notes)
+    latest = max((s for s in session.query(IcNoteSection) if s.section_name == "Strengths"),
+                 key=lambda s: (s.created_at, s.version))
+    assert latest.locked and latest.narrative.startswith("Revenue from operations was ₹362.65 crore")  # as written
+
+    # the reviewer re-confirms the text on the current values: the exception is resolved, with a rationale
+    session.add(IcNoteSection(case_id=case.id, case_version_id=latest.case_version_id, record_id=latest.record_id,
+                              version=latest.version + 1, section_name="Strengths", order=latest.order,
+                              verified_facts=[{**r, "version": revenue.version + 1} if r.get("placeholder") else r
+                                              for r in latest.verified_facts],
+                              calculated_facts=latest.calculated_facts,
+                              narrative="Revenue from operations was ₹370.00 crore in FY26, per the RHP.",
+                              paragraph_tags=latest.paragraph_tags, sources=latest.sources, locked=True,
+                              created_by="user:analyst"))
+    session.flush()
+    orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
+                              llm_provider="scripted")
+    session.flush()
+    closed = max((e for e in session.query(ExceptionRecord) if e.record_id == exc.record_id), key=lambda e: e.version)
+    assert closed.status == ExceptionStatus.RESOLVED and "current values" in closed.rationale

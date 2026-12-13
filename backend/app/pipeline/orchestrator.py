@@ -241,6 +241,11 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     except Exception as e:                          # LibreOffice failing never loses the Word file
         notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
     for name, n in narratives.items():
+        if n.locked is not None:
+            notes.append(f"{name}: edited by a reviewer (locked); kept as written" +
+                         (f"; stale: {len(n.stale)} value(s) it was written on changed (Stale narrative exception)"
+                          if n.stale else ""))
+            continue
         notes.append(f"{name}: {len(n.printed)} sentence(s) printed, {len(n.blocked)} blocked by the narrative guard"
                      if n.sentences else f"{name}: AI narrative not available ({n.note})")
     names = {"xlsx": "ipo_working.xlsx", "docx": "ic_note.docx", "pdf": "ic_note.pdf"}
