@@ -367,6 +367,15 @@ def test_document_page_and_audit_event_shapes(session, resolved):
     assert {e["actor_type"] for e in events} >= {"system"}
 
 
+def test_labels_come_from_the_catalogue_and_match_the_mocks():
+    assert serializers.label("issuer.industry") == "Industry (bank classification)"
+    assert serializers.label("financial.segment_revenue.night_vision") == "Segment revenue (night vision)"
+    assert serializers.label("issue.not_in_catalogue") == "Not in catalogue"
+    for name in ("fields.consolidated.json", "fields.standalone.json"):
+        for item in json.loads((MOCKS / name).read_text(encoding="utf-8"))["items"]:
+            assert serializers.label(item["field_name"]) == item["label"], item["field_name"]
+
+
 def test_jsonable_never_emits_floats_or_exponents():
     out = serializers.jsonable({"a": D("1E+7"), "b": [D("0.250")], "c": uuid.UUID(int=1)})
     assert out == {"a": "10000000", "b": ["0.250"], "c": "00000000-0000-0000-0000-000000000001"}

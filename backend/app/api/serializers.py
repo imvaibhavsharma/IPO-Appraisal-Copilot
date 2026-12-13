@@ -46,22 +46,6 @@ from app.pipeline.s8_generate.ic_note import display
 
 CATALOGUE = Path(__file__).resolve().parents[1] / "catalogue"
 
-# Labels shown to users. Same wording as backend/scripts/make_frontend_mocks.py, so the screens do not change when
-# they switch from mocks to the API. A field not listed gets its key turned into words.
-# TODO: move into catalogue/fields.yaml (`label:`) so the mocks script and the API read one list (ask Vaibhav).
-LABELS = {
-    "issuer.legal_name": "Legal name", "issuer.cin": "CIN", "issuer.industry": "Industry (bank classification)",
-    "issuer.credit_rating": "Credit rating", "issue.type": "Issue type", "issue.fresh_issue_amount": "Fresh issue amount",
-    "issue.ofs_shares": "Offer for sale shares", "issue.face_value": "Face value",
-    "issue.price_band_lower": "Price band (lower)", "issue.price_band_upper": "Price band (upper)",
-    "issue.lot_size": "Lot size", "issue.anchor_date": "Anchor bidding date", "issue.bid_open": "Bid/offer opens",
-    "issue.bid_close": "Bid/offer closes", "issue.brlms": "Book running lead managers", "issue.registrar": "Registrar",
-    "issue.listing_exchanges": "Listing exchanges", "shareholding.pre_issue_shares": "Pre-issue shares",
-    "shareholding.promoter_post_shares": "Promoter and promoter group shares (post-issue)",
-    "financial.revenue_from_operations": "Revenue from operations", "financial.pat": "Restated profit after tax",
-    "financial.diluted_eps": "Diluted EPS", "anchor.total_amount": "Anchor amount",
-    "financial.revenue_growth_issuer_reported": "Revenue growth (issuer-reported)",
-}
 # Catalogue group -> the group names of design §6.
 GROUPS = {"issuer": "Issuer", "issue": "Issue", "shareholding": "Shareholding", "financial": "Financial",
           "valuation": "Valuation", "market": "Market", "risk": "Risk", "objects": "Objects", "anchor": "Anchor",
@@ -115,8 +99,14 @@ def display_value(value: Any, unit: str | None) -> str | None:
     return None if value is None else display(value, unit)
 
 
+def key_label(field_name: str) -> str:
+    """'financial.revenue_from_operations' -> 'Revenue from operations' (when the catalogue has no label)."""
+    return field_name.split(".", 1)[-1].replace("_", " ").capitalize()
+
+
 def label(field_name: str) -> str:
-    return LABELS.get(field_name) or field_name.split(".", 1)[-1].replace("_", " ").capitalize()
+    """Display text from catalogue/fields.yaml `label:` (one list for the API, the mocks and the outputs)."""
+    return Catalogue.get().label(field_name)
 
 
 def period(rec: Any) -> dict | None:
@@ -175,6 +165,15 @@ class Catalogue:
             return self.fields[field_name]
         parent = next((k for k in self.fields if field_name.startswith(k + ".")), None)
         return self.fields[parent] if parent else {}
+
+    def label(self, field_name: str) -> str:
+        """The catalogue label; a per-segment key adds its segment ('Segment revenue (defence)'); else from the key."""
+        if lbl := self.fields.get(field_name, {}).get("label"):
+            return lbl
+        parent = self.entry(field_name)
+        if parent.get("label") and parent.get("key") != field_name:
+            return f"{parent['label']} ({field_name.removeprefix(parent['key'] + '.').replace('_', ' ')})"
+        return key_label(field_name)
 
     def group(self, field_name: str) -> str:
         g = self.entry(field_name).get("group") or field_name.split(".", 1)[0]
