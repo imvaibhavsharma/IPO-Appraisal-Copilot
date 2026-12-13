@@ -214,6 +214,29 @@ def test_real_rhp_employee_reservation_14_000_on_printed_page_106():
     assert [(c.value, c.page_index) for c in found] == [(D("14000"), 110)]
 
 
+def test_issuer_industry_is_the_rhps_own_wording_in_risk_factors_or_our_business():
+    text = ("10. Our Company operates in the defence electronics sector, which is exposed to the complexities of "
+            "government procurement processes.")
+    res = extract_document("rhp", [page(text, index=26, section="Risk factors")])
+    (c,) = [c for c in res.candidates if c.field_name == "issuer.industry"]
+    assert (c.value, c.page_index, c.raw_text) == ("defence electronics", 26, "defence electronics")
+    assert not extract_document("rhp", [page(text, section="Industry overview")]).candidates  # third-party report
+    vague = "Our Company operates in the market for advanced products and the related industry."
+    assert not extract_document("rhp", [page(vague, section="Risk factors")]).candidates
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_industry_defence_electronics_on_printed_page_22():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(i, "Risk factors", page_words(doc[i])) for i in range(20, 80)]
+    found = [c for c in extract_document("rhp", pages).candidates if c.field_name == "issuer.industry"]
+    assert [(c.value, c.page_index) for c in found] == [("defence electronics", 26)]
+
+
 AD_ROWS = ("3. Pre-Offer and post-Offer shareholding of our Promoters, the members of our Promoter Group",
            "Promoters (A)",
            "1. Ankit Kumar 3,036,700 5.30 2,456,700 4.29 2,456,700 4.29",

@@ -41,7 +41,7 @@ from app.models.enums import DocumentType
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, exposure, table_reader, text_fields
+from app.pipeline.s4_extract import anchor, exposure, industry_map, table_reader, text_fields
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -165,10 +165,15 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                 if f.reporting_basis == ReportingBasis.NOT_APPLICABLE and f.availability == Availability.AVAILABLE}
     doc, summary = read["summary"]
     ledger_doc, ledger = read.get("ledger", (None, None))
+    picked = resolved.get("bank.industry_category")          # a reviewer's pick or an earlier mapping
     found = exposure.bank_fields(summary, ledger, issuer=resolved.get("issuer.legal_name"),
                                  industry=resolved.get("issuer.industry"), group=resolved.get("issuer.group"),
-                                 as_of=case.appraisal_as_of)
+                                 as_of=case.appraisal_as_of, industry_map=industry_map.load_map(),
+                                 industry_category=picked if isinstance(picked, str) else None)
     issues += [f"{doc.file_name}: {i}" for i in found.issues]
+    industry_rec = next((f for f in latest_fields(session, case_id) if f.field_name == "issuer.industry"), None)
+    industry_map.record_outcome(session, case_id, found.industry_mapping, industry_record=industry_rec,
+                                category=picked if isinstance(picked, str) else None)
     return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
 
 

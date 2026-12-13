@@ -77,6 +77,7 @@ class ExposureRow:
     limit_cell: Cell | None
     utilisation_cell: Cell | None
     row: int
+    name_cell: Cell | None = None
 
 
 @dataclass(frozen=True)
@@ -105,9 +106,9 @@ class Exposure:
 @dataclass(frozen=True)
 class BankCandidate:
     field_name: str
-    value: Decimal
+    value: Decimal | str
     raw_text: str
-    base_unit: str
+    base_unit: str | None
     cells: tuple[Cell, ...]                     # the cells the value is read or summed from
     section: str
     rule: str
@@ -117,6 +118,7 @@ class BankCandidate:
 class BankFields:
     candidates: list[BankCandidate] = field(default_factory=list)
     issues: list[str] = field(default_factory=list)
+    industry_mapping: Any = None                # industry_map.Mapping, when the industry was mapped here
 
 
 # --- reading ------------------------------------------------------------------------------------------------
@@ -225,7 +227,8 @@ def read_exposure(data: bytes, file_name: str) -> Exposure:
                 out.rows.append(ExposureRow(
                     _date(cell(r, "as_on_date").raw, serial_ok=is_xlsx), cell(r, "category").raw.lower(),
                     cell(r, "name").raw, _amount(limit_c.raw), _amount(util_c.raw), cell(r, "clause").raw or None,
-                    notes or None, limit_c if limit_c.raw else None, util_c if util_c.raw else None, r + 1))
+                    notes or None, limit_c if limit_c.raw else None, util_c if util_c.raw else None, r + 1,
+                    cell(r, "name")))
             else:
                 amount_c = cell(r, "amount_inr")
                 amount = _amount(amount_c.raw)
@@ -254,8 +257,11 @@ def _norm(name: str | None) -> str:
 
 
 def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | None, industry: str | None,
-                group: str | None, as_of: datetime) -> BankFields:
-    """The case's bank fields from one exposure summary and (optionally) the commitment ledger."""
+                group: str | None, as_of: datetime, industry_map: Any = None,
+                industry_category: str | None = None) -> BankFields:
+    """The case's bank fields from one exposure summary and (optionally) the commitment ledger. industry is the
+    issuer's industry as the RHP words it; with industry_map it is mapped to the bank's category
+    (industry_map.map_industry), unless industry_category (already resolved, e.g. a reviewer's pick) is given."""
     out = BankFields()
     if summary.kind != "summary" or summary.as_on is None:
         out.issues.append("no dated exposure summary: bank fields not read")
@@ -284,6 +290,27 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
     else:
         add("bank.existing_holding_shares", holding, "shares")
 
+    if industry_category:                              # resolved already: the reviewer's pick or an earlier map
+        industry = industry_category
+    elif industry and industry_map is not None:
+        from app.pipeline.s4_extract.industry_map import MAPPED, map_industry
+
+        rows = [r for r in summary.rows if r.category == "industry"]
+        m = out.industry_mapping = map_industry(industry, industry_map, [r.name for r in rows])
+        if m.status != MAPPED:
+            out.issues.append(f"bank.industry_category: {m.reason}")
+            industry = None
+        else:
+            r = row("industry", m.category)
+            sim = " (Simulated data)" if industry_map.simulated else ""
+            out.candidates.append(BankCandidate(
+                "bank.industry_category", m.category,
+                f"RHP wording '{m.wording}' -> industry map {industry_map.version}{sim} "
+                + "; ".join(f"row {x.row} '{x.phrase}'" for x in m.matches) + f" -> {m.category}",
+                None, (r.name_cell,) if r is not None and r.name_cell is not None else (),
+                f"{label}: industry, {m.category}"[:80], "industry_map"))
+            industry = m.category
+
     commitments = ledger.commitments if ledger is not None and ledger.kind == "ledger" else None
     if commitments is None:
         out.issues.append("no commitment ledger: pending commitments not read")
@@ -291,7 +318,9 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
             ("industry", industry, "bank.industry_utilisation", "bank.industry_pending_commitments"),
             ("group", group, "bank.group_utilisation", "bank.group_pending_commitments")):
         if not name:
-            out.issues.append(f"{util_field}: the issuer's {dim} is not resolved: not read (R6 needs review)")
+            what = "the bank's industry category is not known" if dim == "industry" and out.industry_mapping \
+                else f"the issuer's {dim} is not resolved"
+            out.issues.append(f"{util_field}: {what}: not read (R6 needs review)")
             continue
         r = row(dim, name)
         if r is None:

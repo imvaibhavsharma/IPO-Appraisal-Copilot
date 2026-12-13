@@ -21,8 +21,10 @@ Extracts non-table fields (issuer, issue terms, dates, rating) from the text lay
   subscription, with no total. Code sums the printed rows (approved 13 Dec 2026), only when every row is the
   same at both ends and the rows' pre-offer shares add up to the RHP's printed promoter and promoter group
   total; otherwise nothing is stored and the reason is an issue. Run once the RHP figure is resolved.
-- The LLM is not involved: these fields are printed in fixed SEBI formats. Fields that need reading prose
-  (industry, risk factors, objects) are left to the LLM field-group extractor (llm/adapter.py), not guessed here.
+- The LLM is not involved: these fields are printed in fixed SEBI formats. The issuer's industry is its own
+  sentence "Our Company operates in the <words> sector|industry" (risk factors, our business), kept as worded;
+  the bank's category is mapped from it by an explicit table (industry_map.py). Fields that need reading prose
+  (risk factors, objects) are left to the LLM field-group extractor (llm/adapter.py), not guessed here.
 
 Inputs:   classified pages (Page rows with section) and their stored word boxes (s2_parse/text_layer.py)
 Outputs:  TextCandidate and TextIssue lists; store_candidates writes Field Candidates (method Text), once each
@@ -312,6 +314,13 @@ RULES: tuple[Rule, ...] = (
          _rx(r"ISSUED,?\s+SUBSCRIBED\s+AND\s+PAID[- ]UP\s+(?:EQUITY\s+)?SHARE\s+CAPITAL\s+BEFORE\s+THE\s+(?:OFFER|ISSUE)"
              r"\s+(?:\d\.\s+)?(?P<shares>[\d,]+)\s+Equity\s+Shares"),
          (Output("shareholding.pre_issue_shares", "shares", _number, base_unit="shares"),)),
+    # The issuer's own words for its industry: "Our Company operates in the defence electronics sector". Lower-case
+    # words only (a sector name, not a sentence), in the issuer's own sections; the Industry overview is a third
+    # party's report and is not the issuer's statement. The bank's category is mapped later (industry_map.py).
+    Rule("issuer.industry_wording", _OFFER_DOCS, frozenset({"Risk factors", "Our business"}),
+         _rx(r"\bOur\s+Company\s+operates\s+in\s+the\s+(?P<ind>[a-z][a-z/&-]*(?:\s+[a-z][a-z/&-]*){0,4}?)\s+"
+             r"(?:sector|industry)\b"),
+         (Output("issuer.industry", "ind", lambda s: " ".join(s.split())),)),
     # "Employee Reservation Portion of up to 14,000 Equity Shares" in the capital structure's offer lines: the Net
     # Offer is the Offer less this reservation (the QIB portion is derived from it, calculations.yaml).
     Rule("capital.employee_reservation", _OFFER_DOCS, frozenset({"Capital structure"}),

@@ -76,6 +76,7 @@ fields:
   - {key: anchor.total_shares, group: anchor, type: count, critical: true, slice: false}
   - {key: anchor.allocations, group: anchor, type: list, critical: true, slice: false}
   - {key: bank.existing_holding_shares, group: bank, type: count, critical: true, slice: true}
+  - {key: bank.industry_category, group: bank, type: text, critical: false, slice: false}
   - {key: bank.industry_utilisation, group: bank, type: currency, critical: true, slice: true}
   - {key: bank.industry_pending_commitments, group: bank, type: currency, critical: true, slice: true}
   - {key: bank.group_utilisation, group: bank, type: currency, critical: false, slice: true}
