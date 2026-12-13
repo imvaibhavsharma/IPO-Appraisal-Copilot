@@ -47,11 +47,13 @@ def case(session):
     return c
 
 
-def _generate(session, store, case, monkeypatch):
+def _generate(session, store, case, monkeypatch, recalc=None):
     from app.pipeline import orchestrator
-    from app.pipeline.s8_generate import ic_note
+    from app.pipeline.s8_generate import excel_recalc, ic_note
 
     monkeypatch.setattr(ic_note, "to_pdf", lambda docx, timeout=180: None)      # LibreOffice is slow; tested apart
+    if recalc is None:                                                          # recalculation tested apart too
+        monkeypatch.setattr(excel_recalc, "recalculate", lambda xlsx, timeout=180: None)
     out = orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC))
     session.flush()
     return out
@@ -161,3 +163,52 @@ def test_printed_and_derived_borrowings_that_differ_raise_one_conflict(session, 
         in exc.description
     assert {link["record_type"] for link in exc.linked_records} == {"metric"}
     assert calculate_case(session, case.id).exceptions == []                        # not raised twice
+
+
+def test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it(session, case, tmp_path,
+                                                                                    monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+    from app.models.enums import ExceptionStatus, ExceptionType
+    from app.models.exception import ExceptionRecord
+    from app.pipeline.s8_generate import excel_recalc
+
+    def wrong(xlsx, timeout=180):                           # every formula cell recalculates to a wrong number
+        wb = load_workbook(io.BytesIO(xlsx))
+        for ws in wb.worksheets:
+            for row in ws.iter_rows():
+                for c in row:
+                    if isinstance(c.value, str) and c.value.startswith("="):
+                        c.value = 12345
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    store = LocalStorage(tmp_path)
+    monkeypatch.setattr(excel_recalc, "recalculate", wrong)
+    g = _generate(session, store, case, monkeypatch, recalc=False)
+    assert g.outputs == {} and g.notes[0].startswith("Export blocked: Excel mismatch")
+    assert not list(tmp_path.rglob("*.xlsx")) and not list(tmp_path.rglob("*.docx"))     # nothing stored
+    (exc,) = [e for e in session.query(ExceptionRecord) if e.type == ExceptionType.EXCEL_MISMATCH]
+    assert exc.blocking and exc.clear_before_final and "Calculations!E" in exc.description
+    assert exc.linked_records and exc.linked_records[0]["record_type"] == "metric"
+    again = _generate(session, store, case, monkeypatch, recalc=False)
+    assert again.outputs == {} and "(already open)" in again.notes[0]
+    assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.EXCEL_MISMATCH]) == 1
+
+    monkeypatch.setattr(excel_recalc, "check", lambda xlsx, expected, timeout=180:
+                        excel_recalc.Reconciliation(checked=len(expected)))
+    clean = _generate(session, store, case, monkeypatch, recalc=False)
+    assert clean.outputs and clean.notes[0].startswith("Excel reconciled")
+    latest = max((e for e in session.query(ExceptionRecord) if e.record_id == exc.record_id), key=lambda e: e.version)
+    assert latest.status == ExceptionStatus.RESOLVED and "formula cells match Python" in latest.rationale
+
+
+@pytest.mark.skipif(__import__("app.pipeline.s8_generate.excel_recalc", fromlist=["x"]).soffice_path() is None,
+                    reason="LibreOffice not installed")
+def test_real_recalculation_of_a_generated_workbook_matches_the_engine(session, case, tmp_path, monkeypatch):
+    from app.core.storage import LocalStorage
+
+    g = _generate(session, LocalStorage(tmp_path), case, monkeypatch, recalc=True)
+    assert g.outputs and g.notes[0].startswith("Excel reconciled:"), g.notes

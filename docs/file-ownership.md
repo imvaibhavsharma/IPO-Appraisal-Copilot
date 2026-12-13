@@ -73,7 +73,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations | Vaibhav | done | ✓ |
 | 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built; same records give the same version; Draft reasons | Vaibhav | done | ✓ |
 | 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets | Vaibhav | done | ✓ |
-| 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every cell with Python |  | stub |  |
+| 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` + `backend/tests/test_excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every formula cell with Python; a mismatch raises Excel mismatch and blocks export | Vaibhav | done |  |
 | 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note (built-in layout until the bank's docxtpl template arrives); tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
 | 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims |  | stub |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |

@@ -9,8 +9,10 @@ Done so far, inline:
   availability.
 - run_generate, stages 6–8: calculate and store metrics, evaluate and store the policy tests, freeze a Case
   Version, then build the IPO Working (.xlsx) and the IC Note (.docx, and .pdf when LibreOffice is installed) from
-  that version only, stamped, DRAFT while open exceptions keep it in Draft; stored under outputs/<case>/v<n>/
-  with the content hash in the name (storage is write-once).
+  that version only, stamped, DRAFT while open exceptions keep it in Draft; the workbook is recalculated in
+  headless LibreOffice and every formula cell reconciled with Python (excel_recalc.py): any mismatch raises an
+  Excel mismatch exception and blocks export (no file of the run is stored); otherwise stored under
+  outputs/<case>/v<n>/ with the content hash in the name (storage is write-once).
 Each stage is idempotent (stored once, dedupe keys, unchanged records not rewritten, the same records freeze to
 the same version), so re-running is safe. The queue and re-running only downstream stages after a correction
 are still to come.
@@ -172,7 +174,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     from app.pipeline.s7_policy.conclusion import conclude
     from app.pipeline.s7_policy.loader import load_rules
     from app.pipeline.s7_policy.records import evaluate_case
-    from app.pipeline.s8_generate import excel_working, ic_note
+    from app.pipeline.s8_generate import excel_recalc, excel_working, ic_note
     from app.pipeline.s8_generate.freeze import draft_reasons, freeze, load_frozen
     from app.pipeline.s8_generate.stamping import make_stamp
 
@@ -196,10 +198,30 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     assumptions = {f"param.{k}": v for k, v in params.items()}
     if amount_tested is not None:
         assumptions["case.amount_tested"] = amount_tested
-    files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions)}
+    expected: dict = {}
+    metric_cells: dict = {}
+    files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
+                                                  expected=expected, metric_cells=metric_cells)}
     files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion)
     ic_note.store_sections(session, frozen, used, docs)
     notes: list[str] = []
+    recon = excel_recalc.check(files["xlsx"], expected)
+    if recon is None:
+        notes.append("LibreOffice not installed: Excel not recalculated or reconciled")
+    else:
+        mismatch = excel_recalc.record(session, case_id, recon, version_number=cv.version_number,
+                                       metric_of_cell=metric_cells)
+        if not recon.ok:
+            notes.append(f"Export blocked: Excel mismatch in {len(recon.mismatches)} of {recon.checked} formula "
+                         f"cells" + (f" (exception {mismatch.record_id})" if mismatch is not None else
+                                     " (already open)"))
+            append_event(session, actor="system:s8_generate", action="outputs.blocked", record_type="case_version",
+                         record_id=cv.id, after_value={"version_number": cv.version_number,
+                                                       "mismatches": [str(m) for m in recon.mismatches[:50]]})
+            return GenerateSummary(cv.version_number, cv.manifest_hash, stamp.draft, stamp.draft_reasons,
+                                   calc.written, {t.rule_id: t.status.value for t in frozen.tests}, conclusion, {},
+                                   notes)
+        notes.append(f"Excel reconciled: {recon.checked} formula cells match Python")
     try:
         pdf = ic_note.to_pdf(files["docx"])
         if pdf is None:

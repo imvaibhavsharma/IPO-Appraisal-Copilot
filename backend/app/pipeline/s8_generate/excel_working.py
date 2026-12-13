@@ -11,10 +11,14 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   each {argument} replaced by the cell of the record it used (an input row, or an earlier metric row), wrapped in
   IFERROR to show NM. A metric without a value (Unsupported, Conflict in input) shows its status, never a formula
   that would compute something the engine refused. The engine's value sits beside each formula; the LibreOffice
-  recalculation (excel_recalc.py) reconciles the two.
+  recalculation (excel_recalc.py) reconciles the two: `expected` receives the Python value of every formula cell
+  (the engine's Decimal or NM, the Decimal sum of the anchor rows, a printed total's field value) and
+  `metric_cells` the metric record behind each Calculations formula.
 - Policy: each Compliance Test Record with threshold, actual values per band, status and reason. Anchors: the
-  allocation rows with SUM totals beside the printed totals. Exceptions: every frozen exception. Sources: every
-  document behind the version.
+  allocation rows with SUM totals beside the printed totals, and each row's mix group (anchor_metrics'
+  normalise_anchor_category: MF, Insurer, FPI, Other) so the anchor metrics' formulas ({allocations.amount},
+  {allocations.category}) are live on these ranges; a catalogue constant ({category}) is written as its text.
+  Exceptions: every frozen exception. Sources: every document behind the version.
 - Money displays in Indian grouping; sheets are protected (the system, not the spreadsheet, is the source of truth).
 
 Inputs:   Frozen case version, documents, Stamp
@@ -35,6 +39,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
 from app.pipeline.s6_calculate.registry import Registry, load_registry
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
@@ -45,7 +50,8 @@ FORMATS = {"INR": INDIAN, "INR_per_share": "0.00", "ratio": "0.00%", "x": '0.00"
 BOLD = Font(bold=True)
 HEAD_FILL = PatternFill("solid", fgColor="DDE4EE")
 RED = Font(bold=True, color="C00000", size=14)
-_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_PLACEHOLDER = re.compile(r"\{(\w+)(?:\.(\w+))?\}")     # {arg} or {arg.column} of a list input (anchor rows)
+ANCHOR_COLUMNS = {"shares": "C", "amount": "E", "category": "G"}
 
 
 def label(key: str) -> str:
@@ -94,7 +100,10 @@ def _source(rec: Any, docs: dict[Any, Any]) -> list[Any]:
 
 
 def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, assumptions: dict[str, Decimal] | None = None,
-                   registry: Registry | None = None) -> bytes:
+                   registry: Registry | None = None, expected: dict[tuple[str, str], Any] | None = None,
+                   metric_cells: dict[tuple[str, str], tuple[str, int]] | None = None) -> bytes:
+    expected = {} if expected is None else expected
+    metric_cells = {} if metric_cells is None else metric_cells
     registry = registry or load_registry()
     specs = {s.key: s for s in registry}
     docs = {d.id: d for d in documents}
@@ -150,6 +159,14 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         row += 1
     _finish(ws, stamp, {1: 34, 2: 40, 4: 22, 5: 18, 11: 26, 15: 30, 16: 38})
 
+    # anchor rows: their ranges are known before the Anchor analysis sheet is written
+    alloc = next((f for f in frozen.fields if f.field_name == "anchor.allocations"
+                  and isinstance(f.value, list)), None)
+    anchor_rows = alloc.value if alloc else []
+    if anchor_rows:
+        for column, letter in ANCHOR_COLUMNS.items():
+            cell_of[f"anchor.allocations.{column}"] = f"'Anchor analysis'!${letter}$3:${letter}${2 + len(anchor_rows)}"
+
     # --- Calculations --------------------------------------------------------------------------------------
     ws = wb.create_sheet("Calculations")
     _title(ws, "Calculations: live formulas on the input cells; the engine's value beside each", stamp)
@@ -167,6 +184,8 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         fmt = FORMATS.get(m.unit, "General")
         if formula:
             ws.cell(row, 5, formula).number_format = fmt
+            expected[("Calculations", f"E{row}")] = m.result if m.result is not None else "NM"
+            metric_cells[("Calculations", f"E{row}")] = (str(m.record_id), m.version)
         else:
             ws.cell(row, 5, m.exception_status.value if m.result is None else m.result).number_format = fmt
         ws.cell(row, 6, m.result if m.result is not None else ("NM" if m.is_nm else None)).number_format = fmt
@@ -195,13 +214,12 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     # --- Anchors -------------------------------------------------------------------------------------------
     ws = wb.create_sheet("Anchor analysis")
     _title(ws, "Anchor allocation as filed; totals summed here beside the printed totals", stamp)
-    _header(ws, 2, ["Investor", "Category", "Shares", "Price (₹)", "Amount (₹)", "PDF page index"])
-    alloc = next((f for f in frozen.fields if f.field_name == "anchor.allocations"
-                  and isinstance(f.value, list)), None)
-    rows = alloc.value if alloc else []
+    _header(ws, 2, ["Investor", "Category", "Shares", "Price (₹)", "Amount (₹)", "PDF page index", "Mix group"])
+    rows = anchor_rows
     for a in rows:
         ws.append([a.get("name"), a.get("category") or "Other (not in the letter's schedules)",
-                   Decimal(a["shares"]), Decimal(a["price"]), Decimal(a["amount"]), a.get("page_index")])
+                   Decimal(a["shares"]), Decimal(a["price"]), Decimal(a["amount"]), a.get("page_index"),
+                   normalise_anchor_category(a.get("category"))])
         ws.cell(ws.max_row, 3).number_format = "#,##0"
         ws.cell(ws.max_row, 5).number_format = INDIAN
     if rows:
@@ -209,12 +227,16 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(end + 1, 1, "Sum of rows").font = BOLD
         ws.cell(end + 1, 3, f"=SUM(C3:C{end})").number_format = "#,##0"
         ws.cell(end + 1, 5, f"=SUM(E3:E{end})").number_format = INDIAN
+        expected[("Anchor analysis", f"C{end + 1}")] = sum((Decimal(a["shares"]) for a in rows), Decimal(0))
+        expected[("Anchor analysis", f"E{end + 1}")] = sum((Decimal(a["amount"]) for a in rows), Decimal(0))
         for i, key in enumerate(("anchor.total_shares", "anchor.total_amount"), start=end + 2):
             rec = next((f for f in frozen.fields if f.field_name == key), None)
             ws.cell(i, 1, f"Printed {label(key).lower()}").font = BOLD
             if rec is not None and str(rec.record_id) in cell_of:
-                ws.cell(i, 3 if key.endswith("shares") else 5, f"={cell_of[str(rec.record_id)]}").number_format = \
+                col = 3 if key.endswith("shares") else 5
+                ws.cell(i, col, f"={cell_of[str(rec.record_id)]}").number_format = \
                     "#,##0" if key.endswith("shares") else INDIAN
+                expected[("Anchor analysis", f"{get_column_letter(col)}{i}")] = rec.value
     else:
         ws.cell(3, 1, "Anchor allocation not available in this version")
     _finish(ws, stamp, {1: 70, 2: 34, 3: 14, 4: 12, 5: 20})
@@ -266,16 +288,20 @@ def live_formula(metric: Any, spec: Any, cell_of: dict[str, str]) -> str | None:
         return None
     by_arg = {i.get("arg"): i for i in metric.inputs or [] if i.get("arg")}
     refs: dict[str, str] = {}
-    for name in set(_PLACEHOLDER.findall(spec.excel)):
+    for name, column in set(_PLACEHOLDER.findall(spec.excel)):
         ref = by_arg.get(name)
-        if ref is not None:
+        if ref is not None and column:                                # a list input's column: its range
+            cell = cell_of.get(f"{ref.get('key', '')}.{column}")
+        elif ref is not None:
             cell = cell_of.get(str(ref.get("record_id"))) or cell_of.get(ref.get("key", ""))
-        elif name in spec.params or name in spec.constants:
+        elif name in spec.constants:                                  # fixed text of the catalogue, as written
+            cell = str(spec.constants[name]).replace('"', '""')
+        elif name in spec.params:
             cell = cell_of.get(f"param.{name}")
         else:
             cell = None
         if cell is None:
             return None
-        refs[name] = cell
-    body = _PLACEHOLDER.sub(lambda m: refs[m.group(1)], spec.excel).lstrip("=")
+        refs[f"{name}.{column}" if column else name] = cell
+    body = _PLACEHOLDER.sub(lambda m: refs[m.group(0)[1:-1]], spec.excel).lstrip("=")
     return f'=IFERROR({body},"NM")'
