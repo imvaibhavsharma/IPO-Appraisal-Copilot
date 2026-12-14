@@ -26,7 +26,11 @@ fields:
   - {key: issue.refund_date, label: "Initiation of refunds / unblocking (indicative)", group: issue, type: date, critical: false, slice: true}
   - {key: issue.listing_date, label: "Commencement of trading (indicative)", group: issue, type: date, critical: false, slice: true}
   - {key: issue.qib_portion_shares, label: "QIB portion shares", group: issue, type: count, critical: true, slice: false,
-     derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares], when: "issue.type == ofs"}}
+     derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares, issue.nib_pct, issue.retail_pct],
+               when: "issue.type == ofs"}}
+  - {key: issue.qib_pct, label: "QIB portion (not more than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
+  - {key: issue.nib_pct, label: "Non-institutional portion (not less than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
+  - {key: issue.retail_pct, label: "Retail portion (not less than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
   - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false}
   # The employee discount per share (the RHP prints [●]; the price band ad prints it). Issue size is net of it
   # (decision 14 Dec 2026); none printed: the gross size, noted.
@@ -70,6 +74,7 @@ fields:
   # Accounting consistency check inputs (design §7.3; added 12 Dec 2026). Not used by policy rules. Lines marked
   # optional are taken as nil by the checks when the statement does not report them.
   - {key: financial.total_assets, label: "Total assets", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.other_equity, label: "Other equity", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_equity, label: "Total equity", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_liabilities, label: "Total liabilities", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_expenses, label: "Total expenses", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}

@@ -48,16 +48,51 @@ metrics:
   # Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP and the ad print
   # "not more than 50% of the Net Offer" (SEBI ICDR Reg 6(1)) and the Net Offer is the Offer less the employee
   # reservation. A maximum, rounded down; offer for sale only (a fresh issue's share count depends on the price).
-  - key: qib_portion_max
-    definition_source: "SEBI ICDR Reg 6(1) as printed in the RHP and the ad (design §14.1)"
+  # Category split of the Net Offer (decision 14 Dec 2026, the bank's IPO working B30-B35): the minimum portions
+  # (retail, non-institutional) rounded up, the QIB portion ("not more than") the remainder; the non-institutional
+  # portion one-third (Rs 2-10 lakh, rounded down) and two-thirds (above Rs 10 lakh, the remainder).
+  - key: retail_portion_shares
+    definition_source: "SEBI ICDR Reg 6(1) as printed in the ad and the RHP; bank working IPO Summary B35"
     display: {unit: shares, dp: 0, rounding: down}
-    formula: "Not more than 50% of the Net Offer: (Offer shares - Employee reservation shares) x 50%, rounded down"
-    excel: '=IF({kind}="ofs",ROUNDDOWN(({offer}-{employee})*{share},0),"NM")'
+    formula: "Not less than the retail share of the Net Offer: (Offer shares - Employee reservation shares) x Retail %, rounded up"
+    excel: '=IF({kind}="ofs",ROUNDUP(({offer}-{employee})*{pct},0),"NM")'
     unit: shares
     period: none
-    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type}
-    constants: {share: "0.5"}
-    note: "derived: the most the QIB portion can be (not more than 50% of the Net Offer); the printed count wins"
+    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type, pct: issue.retail_pct}
+  - key: nib_portion_shares
+    definition_source: "SEBI ICDR Reg 6(1) as printed in the ad and the RHP; bank working IPO Summary B32"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Not less than the non-institutional share of the Net Offer: (Offer shares - Employee reservation shares) x NIB %, rounded up"
+    excel: '=IF({kind}="ofs",ROUNDUP(({offer}-{employee})*{pct},0),"NM")'
+    unit: shares
+    period: none
+    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type, pct: issue.nib_pct}
+  - key: nib1_shares
+    definition_source: "SEBI ICDR Reg 6(2) as printed in the RHP; bank working IPO Summary B34"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "One-third of the non-institutional portion (applications of Rs 2-10 lakh), rounded down"
+    excel: '=ROUNDDOWN({nib}/3,0)'
+    unit: shares
+    period: none
+    inputs: {nib: metric.nib_portion_shares}
+  - key: nib2_shares
+    definition_source: "SEBI ICDR Reg 6(2) as printed in the RHP; bank working IPO Summary B33"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Two-thirds of the non-institutional portion (applications above Rs 10 lakh): the remainder"
+    excel: '={nib}-ROUNDDOWN({nib}/3,0)'
+    unit: shares
+    period: none
+    inputs: {nib: metric.nib_portion_shares}
+  - key: qib_portion_max
+    definition_source: "SEBI ICDR Reg 6(1) as printed in the RHP and the ad; bank working IPO Summary K31 (design §14.1)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Not more than 50% of the Net Offer: the Net Offer less the retail and non-institutional minimums (each rounded up)"
+    excel: '=IF({kind}="ofs",({offer}-{employee})-ROUNDUP(({offer}-{employee})*{retail_pct},0)-ROUNDUP(({offer}-{employee})*{nib_pct},0),"NM")'
+    unit: shares
+    period: none
+    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type,
+             retail_pct: issue.retail_pct, nib_pct: issue.nib_pct}
+    note: "derived: the most the QIB portion can be (the Net Offer less the minimum portions); the printed count wins"
   # Decision 14 Dec 2026 (reverses 13 Dec): the computed promoter_pre_pct (share counts, as the bank's working) is
   # the value; this checks it against the printed % (the shareholding pattern's total of rounded row percentages).
   # Tolerance (confirmed 13 Dec 2026): the printed total sums up to 4 row percentages, each printed to 2 decimals,

@@ -459,3 +459,33 @@ def test_real_rhp_and_ad_print_the_same_indicative_timetable():
         got = by_field(extract_document(kind, pages))
         assert (str(got["issue.refund_date"].value), got["issue.refund_date"].page_index) == ("2026-10-22", at), name
         assert str(got["issue.listing_date"].value) == "2026-10-23", name
+
+
+def test_reservation_percentages_from_the_ad_banner_and_the_rhp_sentences():
+    ad = by_field(extract_document("price_band_ad_en", [page(
+        "NSE IS THE DESIGNATED STOCK EXCHANGE. QIB PORTION: NOT MORE THAN 50% OF THE NET OFFER | NON-INSTITUTIONAL",
+        "PORTION: NOT LESS THAN 15% OF THE NET OFFER RETAIL PORTION: NOT LESS THAN 35% OF THE NET OFFER Our Company",
+        section="Price band advertisement")]))
+    assert (ad["issue.qib_pct"].value, ad["issue.nib_pct"].value, ad["issue.retail_pct"].value) == (
+        D("0.50"), D("0.15"), D("0.35"))
+    rhp = by_field(extract_document("rhp", [page(
+        "not more than 50% of the Net Offer shall be available for allocation on a proportionate basis to Qualified",
+        "Institutional Buyers (QIBs) ... Further, not less than 15% of the Net Offer shall be available for",
+        "allocation to Non-Institutional Investors ... not less than 35% of the Net Offer shall be available for",
+        "allocation to Retail Individual Investors", index=2)]))
+    assert rhp["issue.retail_pct"].value == D("0.35") and rhp["issue.qib_pct"].page_index == 2
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
+                    reason="Tonbo RHP or ad not in data/raw (shared via Drive)")
+def test_real_rhp_and_ad_print_the_same_category_split():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    for name, kind in (("rhp.pdf", "rhp"), ("price_band_ad_en.pdf", "price_band_ad_en")):
+        with pymupdf.open(RAW / name) as doc:
+            pages = [TextPage(i, None, page_words(doc[i])) for i in range(min(len(doc), 6))]
+        got = by_field(extract_document(kind, pages))
+        assert (got["issue.qib_pct"].value, got["issue.nib_pct"].value, got["issue.retail_pct"].value) == (
+            D("0.50"), D("0.15"), D("0.35")), name

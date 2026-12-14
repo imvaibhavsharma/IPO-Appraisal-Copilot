@@ -662,22 +662,34 @@ def test_promoter_pre_pct_is_cross_checked_against_the_shares_and_the_printed_va
                                                    '{held}/{total},"Conflict"),"NM")')
 
 
-def test_qib_portion_max_is_half_the_net_offer_rounded_down_and_only_for_an_offer_for_sale():
-    """Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP prints 'not
-    more than 50% of the Net Offer', the offer and the employee reservation. The derived value is a maximum."""
-    base = tonbo() + [Value("issue.employee_reservation_shares", D("14000")), Value("anchor.total_shares",
-                                                                                     D("3648013"))]
+SPLIT = [Value("issue.qib_pct", D("0.50")), Value("issue.nib_pct", D("0.15")), Value("issue.retail_pct", D("0.35"))]
+
+
+def test_qib_portion_max_is_the_net_offer_less_the_minimum_portions_and_only_for_an_offer_for_sale():
+    """No document prints the QIB share count; the ad and the RHP print 'not more than 50% of the Net Offer' and
+    the minimum portions. As the bank's working: retail and non-institutional rounded up, QIB the remainder."""
+    base = tonbo() + SPLIT + [Value("issue.employee_reservation_shares", D("14000")),
+                              Value("anchor.total_shares", D("3648013"))]
     res = run(base)
     qib = res.one("qib_portion_max")
-    assert qib.value == D("6080023") and qib.input_args == ("offer", "employee", "kind")         # (12,174,046 - 14,000) / 2
+    assert qib.value == D("6080022")             # 12,160,046 - 4,256,017 - 1,824,007 (a plain 50% floor is 6,080,023)
+    assert qib.input_args == ("offer", "employee", "kind", "retail_pct", "nib_pct")
     share = res.one("anchor_share_of_qib")
     assert "metric.qib_portion_max" in [v.key for v in share.inputs]
     assert abs(share.value - D("0.6")) < D("0.000001")
     odd = run([v for v in base if v.key != "issue.ofs_shares"] + [Value("issue.ofs_shares", D("12174047"))])
-    assert odd.one("qib_portion_max").value == D("6080023")                              # not more than: floor
+    assert odd.one("qib_portion_max").value == D("6080022")                              # the extra share: QIB
     both = run([v for v in base if v.key != "issue.type"] + [Value("issue.type", "both")])
     assert both.one("qib_portion_max").status == MS.UNSUPPORTED                          # needs the fresh shares
     printed = run(base + [Value("issue.qib_portion_shares", D("6080022"))])               # printed wins, agrees
     assert "issue.qib_portion_shares" in [v.key for v in printed.one("anchor_share_of_qib").inputs]
     spec = load_registry()["qib_portion_max"]
-    assert spec.excel == '=IF({kind}="ofs",ROUNDDOWN(({offer}-{employee})*{share},0),"NM")'
+    assert spec.excel.startswith('=IF({kind}="ofs",({offer}-{employee})-ROUNDUP(')
+
+
+def test_category_split_follows_the_bank_working():
+    res = run(tonbo() + SPLIT + [Value("issue.employee_reservation_shares", D("14000"))])
+    assert res.one("retail_portion_shares").value == D("4256017")       # 35% of 12,160,046 = 4,256,016.1, up
+    assert res.one("nib_portion_shares").value == D("1824007")          # 15%: 1,824,006.9, up
+    assert res.one("nib1_shares").value == D("608002")                  # one-third, down
+    assert res.one("nib2_shares").value == D("1216005")                 # the remainder

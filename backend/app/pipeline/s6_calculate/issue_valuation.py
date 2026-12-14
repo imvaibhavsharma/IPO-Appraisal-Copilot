@@ -13,7 +13,7 @@ Status:   done (see docs/file-ownership.md)
 """
 
 from datetime import date
-from decimal import ROUND_FLOOR, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import Any
 
 from app.core.decimal_ctx import D
@@ -31,12 +31,39 @@ def fresh_issue_shares(fresh_amount: Decimal, price: Decimal | None = None) -> D
 
 
 @metric("qib_portion_max")
-def qib_portion_max(offer: Decimal, employee: Decimal, kind: str, share: str) -> Decimal:
-    """The most the QIB portion can be: share (50%) of the Net Offer (offer less the employee reservation), rounded
-    down. Offer for sale only: a fresh issue's share count depends on the price."""
+def qib_portion_max(offer: Decimal, employee: Decimal, kind: str, retail_pct: Decimal,
+                    nib_pct: Decimal) -> Decimal:
+    """The most the QIB portion can be: the Net Offer (offer less the employee reservation) less the retail and
+    non-institutional minimums, each rounded up (the bank's working). Offer for sale only: a fresh issue's share
+    count depends on the price."""
+    net = _net_offer(offer, employee, kind)
+    return net - _at_least(net, retail_pct) - _at_least(net, nib_pct)
+
+
+def _net_offer(offer: Decimal, employee: Decimal, kind: str) -> Decimal:
     if str(kind).strip().casefold() != "ofs":
-        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "QIB portion derived only for an offer for sale")
-    return ((offer - employee) * D(share)).to_integral_value(rounding=ROUND_FLOOR)
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "category split derived only for an offer for sale")
+    return offer - employee
+
+
+def _at_least(net: Decimal, pct: Decimal) -> Decimal:
+    """A "not less than" portion in whole shares: rounded up."""
+    return (net * pct).to_integral_value(rounding=ROUND_CEILING)
+
+
+@metric("retail_portion_shares", "nib_portion_shares")
+def minimum_portion_shares(offer: Decimal, employee: Decimal, kind: str, pct: Decimal) -> Decimal:
+    return _at_least(_net_offer(offer, employee, kind), pct)
+
+
+@metric("nib1_shares")
+def nib1_shares(nib: Decimal) -> Decimal:
+    return (nib / 3).to_integral_value(rounding=ROUND_FLOOR)
+
+
+@metric("nib2_shares")
+def nib2_shares(nib: Decimal) -> Decimal:
+    return nib - (nib / 3).to_integral_value(rounding=ROUND_FLOOR)
 
 
 @metric("promoter_pre_pct_computed")

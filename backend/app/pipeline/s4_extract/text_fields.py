@@ -278,6 +278,27 @@ RULES: tuple[Rule, ...] = (
              rf"BID/OFFER\s+CLOSES\s+ON\s*(?:\(\d\))?\s*:?\s*{_WEEKDAY}(?P<close>{DATE})", re.I),
          (Output("issue.anchor_date", "anchor", _date), Output("issue.bid_open", "open", _date),
           Output("issue.bid_close", "close", _date))),
+    # The Net Offer's category split (SEBI ICDR Reg 6): the ad's banner "QIB PORTION: NOT MORE THAN 50% OF THE NET
+    # OFFER | NON-INSTITUTIONAL PORTION: NOT LESS THAN 15% ... | RETAIL PORTION: NOT LESS THAN 35% ..." and the
+    # RHP's own sentences ("not more than 50% of the Net Offer shall be available for allocation ... to Qualified
+    # Institutional Buyers"; Tonbo PDF page 2). Stored as ratios.
+    Rule("ad.reservation", _AD, None,
+         _rx(r"QIB\s+PORTION\s*:?\s*NOT\s+MORE\s+THAN\s+(?P<qib>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER\s*\|?\s*"
+             r"NON-INSTITUTIONAL\s+PORTION\s*:?\s*NOT\s+LESS\s+THAN\s+(?P<nib>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER\s*\|?\s*"
+             r"RETAIL\s+PORTION\s*:?\s*NOT\s+LESS\s+THAN\s+(?P<retail>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER", re.I),
+         (Output("issue.qib_pct", "qib", _pct_cell, base_unit="ratio"),
+          Output("issue.nib_pct", "nib", _pct_cell, base_unit="ratio"),
+          Output("issue.retail_pct", "retail", _pct_cell, base_unit="ratio"))),
+    Rule("offer.reservation", _OFFER_DOCS, None,
+         _rx(r"not\s+more\s+than\s+(?P<qib>\d{1,2}(?:\.\d+)?)\s?%\s+of\s+the\s+Net\s+Offer\s+shall\s+be\s+available\s+for\s+"
+             r"allocation\s+(?:on\s+a\s+proportionate\s+basis\s+)?to\s+(?:Qualified\s+Institutional\s+Buyers|QIBs).{0,2500}?"
+             r"not\s+less\s+than\s+(?P<nib>\d{1,2}(?:\.\d+)?)\s?%\s+of\s+the\s+Net\s+Offer\s+shall\s+be\s+available\s+for\s+"
+             r"allocation\s+to\s+(?:Non-Institutional|NIBs).{0,1500}?"
+             r"not\s+less\s+than\s+(?P<retail>\d{1,2}(?:\.\d+)?)\s?%\s+of\s+the\s+Net\s+Offer\s+shall\s+be\s+available\s+for\s+"
+             r"allocation\s+to\s+(?:Retail|RIBs)", re.I),
+         (Output("issue.qib_pct", "qib", _pct_cell, base_unit="ratio"),
+          Output("issue.nib_pct", "nib", _pct_cell, base_unit="ratio"),
+          Output("issue.retail_pct", "retail", _pct_cell, base_unit="ratio"))),
     Rule("timetable", _OFFER_DOCS | _AD, None,
          _rx(rf"Initiation\s+of\s+refunds.{{0,120}}?On\s+or\s+about\s+{_WEEKDAY}(?P<refund>{DATE}).{{0,300}}?"
              rf"Commencement\s+of\s+trading\s+of\s+the\s+Equity\s+Shares\s+on\s+the\s+Stock\s+Exchanges\s+"

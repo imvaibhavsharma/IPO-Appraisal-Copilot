@@ -56,6 +56,7 @@ fields:
   financial.diluted_eps: {statement: profit_and_loss, labels: ["diluted earnings per share", "diluted eps"]}
   financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
   financial.total_equity: {statement: balance_sheet, labels: ["total equity"]}
+  financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company"]}
   financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
   financial.inventories: {statement: balance_sheet, labels: ["inventories"]}
   financial.trade_receivables: {statement: balance_sheet, labels: ["trade receivables"]}
