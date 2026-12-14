@@ -35,6 +35,25 @@ pytest -q && ruff check .
 uvicorn app.main:app --reload
 ```
 
+## Demo and OCR run in Docker
+
+The demo, OCR of scanned documents and the Excel recalculation need tools the API image installs:
+**Tesseract** (English and Hindi) for scanned pages, and **LibreOffice** (headless) for the IPO Working's
+formula recalculation and the IC Note's PDF. On a bare machine without them, scanned pages stay without text (the
+parse records why) and outputs are not reconciled or converted to PDF. Run the demo in Docker:
+
+```bash
+cp .env.example .env
+docker compose up -d --build     # PostgreSQL + API on http://localhost:8000
+make demo                        # loads the frozen Tonbo demo case (about 8 minutes, once)
+```
+
+No `make` (Windows): `docker compose run --rm -v ./data:/data:ro api sh -c "alembic upgrade head && python scripts/seed_demo.py --data /data"`.
+The Tonbo PDFs are not in git: put them in `data/raw/tonbo/` first (see `data/sources.yaml`). The load is
+idempotent and reproducible (mock LLM replaying recorded answers; it prints a fingerprint of the results);
+`docker compose down -v` drops the database to start again. The walkthrough is in
+[`docs/demo-script.md`](docs/demo-script.md). `make recalc-check` runs the LibreOffice reconciliation alone.
+
 ## Repo guide
 
 - [`CLAUDE.md`](CLAUDE.md): project context and working rules
@@ -48,5 +67,5 @@ Vaibhav Sharma (lead) · Kushagra Mall · Rashmi Agarwal
 
 ## Data notice
 
-Public documents only are committed. Bank-provided files are never committed. Outputs built from
+Only public documents are committed. Bank-provided files are never committed. Outputs built from
 `data/simulated/` are labelled **Simulated data**.

@@ -1,0 +1,577 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 2007,
+  "recorded_at": "2026-12-13T14:19:23.186824+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF PROFIT AND LOSS",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes",
+            "No."
+          ],
+          [
+            "Consolidated",
+            "",
+            ""
+          ],
+          [
+            "For the three",
+            "months ended",
+            "June 30, 2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2025"
+          ],
+          [
+            "Standalone",
+            "",
+            ""
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Particulars",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Revenue from Operations",
+            "cells": [
+              "28",
+              "360.08",
+              "3,626.48",
+              "4,690.80",
+              "4,281.89"
+            ]
+          },
+          {
+            "label": "Other Income",
+            "cells": [
+              "29",
+              "13.16",
+              "72.91",
+              "53.10",
+              "37.07"
+            ]
+          },
+          {
+            "label": "Total Income",
+            "cells": [
+              "",
+              "373.24",
+              "3,699.39",
+              "4,743.90",
+              "4,318.96"
+            ]
+          },
+          {
+            "label": "Expenses",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Cost of Materials Consumed",
+            "cells": [
+              "30",
+              "834.62",
+              "1,655.54",
+              "2,153.09",
+              "2,132.75"
+            ]
+          },
+          {
+            "label": "Changes in Inventories of Finished Goods",
+            "cells": [
+              "31",
+              "(610.32)",
+              "119.69",
+              "(106.98)",
+              "66.55"
+            ]
+          },
+          {
+            "label": "Employee Benefits Expenses",
+            "cells": [
+              "32",
+              "155.94",
+              "495.83",
+              "444.35",
+              "130.55"
+            ]
+          },
+          {
+            "label": "Finance Costs",
+            "cells": [
+              "33",
+              "36.36",
+              "106.16",
+              "177.42",
+              "76.81"
+            ]
+          },
+          {
+            "label": "Depreciation and Amortisation Expenses",
+            "cells": [
+              "34",
+              "83.91",
+              "313.35",
+              "265.91",
+              "133.95"
+            ]
+          },
+          {
+            "label": "Other expenses",
+            "cells": [
+              "35",
+              "110.22",
+              "309.24",
+              "809.70",
+              "828.80"
+            ]
+          },
+          {
+            "label": "Total expenses",
+            "cells": [
+              "",
+              "610.72",
+              "2,999.80",
+              "3,743.49",
+              "3,369.41"
+            ]
+          },
+          {
+            "label": "Profit / (Loss) before exceptional and extraordinary items and tax",
+            "cells": [
+              "",
+              "(237.48)",
+              "699.59",
+              "1,000.41",
+              "949.55"
+            ]
+          },
+          {
+            "label": "Exceptional items",
+            "cells": [
+              "",
+              "-",
+              "-",
+              "7.76",
+              "4.05"
+            ]
+          },
+          {
+            "label": "Restated Profit / (Loss) before tax",
+            "cells": [
+              "",
+              "(237.48)",
+              "699.59",
+              "992.65",
+              "945.50"
+            ]
+          },
+          {
+            "label": "Tax expense",
+            "cells": [
+              "36",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Current tax",
+            "cells": [
+              "",
+              "-",
+              "170.62",
+              "218.50",
+              "211.50"
+            ]
+          },
+          {
+            "label": "MAT Credit",
+            "cells": [
+              "",
+              "-",
+              "-",
+              "-",
+              "15.02"
+            ]
+          },
+          {
+            "label": "Deferred tax",
+            "cells": [
+              "",
+              "(60.12)",
+              "20.16",
+              "46.58",
+              "33.55"
+            ]
+          },
+          {
+            "label": "Restated Profit / (Loss) for the period / year, net of tax",
+            "cells": [
+              "",
+              "(177.37)",
+              "508.80",
+              "727.57",
+              "685.43"
+            ]
+          },
+          {
+            "label": "Other Comprehensive Income",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "(i) Items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Remeasurement of the Gain / (Loss) of defined benefit plans",
+            "cells": [
+              "",
+              "0.63",
+              "(2.59)",
+              "(0.38)",
+              "1.37"
+            ]
+          },
+          {
+            "label": "(ii) Income tax relating to items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Tax relating to remeasurement of defined benefit plans",
+            "cells": [
+              "",
+              "(0.16)",
+              "0.65",
+              "0.10",
+              "(0.36)"
+            ]
+          },
+          {
+            "label": "(iii) Items that will be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Exchange Differences arising on Translation of Foreign Operations",
+            "cells": [
+              "",
+              "1.01",
+              "2.16",
+              "0.37",
+              "-"
+            ]
+          },
+          {
+            "label": "Total Other Comprehensive Income",
+            "cells": [
+              "",
+              "1.48",
+              "0.22",
+              "0.08",
+              "1.01"
+            ]
+          },
+          {
+            "label": "Total Comprehensive Income / (Loss) for the period / year",
+            "cells": [
+              "",
+              "(175.88)",
+              "509.02",
+              "727.65",
+              "686.45"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF PROFIT AND LOSS",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes",
+            "No."
+          ],
+          [
+            "For the three months ended",
+            "June 30, 2026"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Particulars",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Revenue from Operations",
+            "cells": [
+              "28",
+              ""
+            ]
+          },
+          {
+            "label": "Other Income",
+            "cells": [
+              "29",
+              ""
+            ]
+          },
+          {
+            "label": "Total Income",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Expenses",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Cost of Materials Consumed",
+            "cells": [
+              "30",
+              ""
+            ]
+          },
+          {
+            "label": "Changes in Inventories of Finished Goods",
+            "cells": [
+              "31",
+              ""
+            ]
+          },
+          {
+            "label": "Employee Benefits Expenses",
+            "cells": [
+              "32",
+              ""
+            ]
+          },
+          {
+            "label": "Finance Costs",
+            "cells": [
+              "33",
+              ""
+            ]
+          },
+          {
+            "label": "Depreciation and Amortisation Expenses",
+            "cells": [
+              "34",
+              ""
+            ]
+          },
+          {
+            "label": "Other expenses",
+            "cells": [
+              "35",
+              ""
+            ]
+          },
+          {
+            "label": "Total expenses",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Profit / (Loss) before exceptional and extraordinary items and tax",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Exceptional items",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Restated Profit / (Loss) before tax",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Tax expense",
+            "cells": [
+              "36",
+              ""
+            ]
+          },
+          {
+            "label": "Current tax",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "MAT Credit",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Deferred tax",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Restated Profit / (Loss) for the period / year, net of tax",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Other Comprehensive Income",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "(i) Items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Remeasurement of the Gain / (Loss) of defined benefit plans",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "(ii) Income tax relating to items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Tax relating to remeasurement of defined benefit plans",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "(iii) Items that will be reclassified to profit or loss",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Exchange Differences arising on Translation of Foreign Operations",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Total Other Comprehensive Income",
+            "cells": [
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Total Comprehensive Income / (Loss) for the period / year",
+            "cells": [
+              "",
+              ""
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

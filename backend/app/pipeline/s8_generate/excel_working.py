@@ -1,9 +1,371 @@
 """
-Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets.
+Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets
+(design §4.9).
 
-Inputs:   Case Version
-Outputs:  .xlsx
-Tests:    every formula cell references an input cell
+- Built from one frozen Case Version only (freeze.load_frozen); stamped on the Cover sheet and in every sheet's
+  header and footer; DRAFT while open exceptions keep the version in Draft; "Simulated data" when any source is.
+- Inputs: one row per Extracted Field Record: value as a number cell (Decimal, never float), unit, basis, period,
+  availability, validation status, confidence and validation basis, and its source (document, PDF page index,
+  printed page label, section). Assumptions (the amount tested, policy parameters) follow, labelled as such.
+- Calculations: one row per Calculated Metric Record, with a live Excel formula: the catalogue's twin formula with
+  each {argument} replaced by the cell of the record it used (an input row, or an earlier metric row), wrapped in
+  IFERROR to show NM. A metric without a value (Unsupported, Conflict in input) shows its status, never a formula
+  that would compute something the engine refused. The engine's value sits beside each formula; the LibreOffice
+  recalculation (excel_recalc.py) reconciles the two: `expected` receives the Python value of every formula cell
+  (the engine's Decimal or NM, the Decimal sum of the anchor rows, a printed total's field value) and
+  `metric_cells` the metric record behind each Calculations formula.
+- Policy: each Compliance Test Record with threshold, actual values per band, status and reason. Anchors: the
+  allocation rows with SUM totals beside the printed totals, and each row's mix group (anchor_metrics'
+  normalise_anchor_category: MF, Insurer, FPI, Other) so the anchor metrics' formulas ({allocations.amount},
+  {allocations.category}) are live on these ranges; a catalogue constant ({category}) is written as its text.
+  Peers: the listed peers as printed (each with its basis), the P/E column holding a number only where the engine
+  uses it (a missing or non-positive P/E is the text NM, which MEDIAN and AVERAGE skip, as the engine excludes it),
+  so peer_median_pe and pe_premium_to_peer_median ({peers.pe}) are live on that range; the rows' AVERAGE sits
+  beside the RHP's printed average (valuation.peer_pe_average), both reconciled.
+  Exceptions: every frozen exception. Sources: every document behind the version.
+- Money displays in Indian grouping; sheets are protected (the system, not the spreadsheet, is the source of truth).
+
+Inputs:   Frozen case version, documents, Stamp
+Outputs:  .xlsx bytes
+Tests:    tests/test_generate.py: every formula cell references an input or metric cell; stamp and DRAFT present
 Design:   docs/design.md §4.9
-Status:   stub (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
+
+import io
+import re
+from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
+
+from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
+from app.pipeline.s6_calculate.registry import Registry, load_registry
+from app.pipeline.s8_generate.freeze import Frozen
+from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
+
+INDIAN = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00'
+FORMATS = {"INR": INDIAN, "INR_per_share": "0.00", "ratio": "0.00%", "x": '0.00"x"', "shares": "#,##0",
+           "days": "0", "count": "#,##0"}
+BOLD = Font(bold=True)
+HEAD_FILL = PatternFill("solid", fgColor="DDE4EE")
+RED = Font(bold=True, color="C00000", size=14)
+_PLACEHOLDER = re.compile(r"\{(\w+)(?:\.(\w+))?\}")     # {arg} or {arg.column} of a list input (anchor rows)
+ANCHOR_COLUMNS = {"shares": "C", "amount": "E", "category": "G"}
+PEER_COLUMNS = {"pe": "G"}
+
+
+# where the key does not read well
+LABELS = {"issuer.ip_ownership": "Share of intellectual property owned",
+          "promoter_pre_pct_computed": "Promoter and promoter group pre-offer % (computed from shares)",
+          "valuation.peer_pe_average": "Peer average P/E (as printed)", "peer_median_pe": "Peer median P/E",
+          "pe_premium_to_peer_median": "P/E premium to peer median"}
+
+
+def label(key: str) -> str:
+    """'financial.revenue_from_operations' -> 'Revenue from operations'."""
+    return LABELS.get(key) or key.split(".", 1)[-1].replace("_", " ").capitalize()
+
+
+def _cell_value(v: Any) -> Any:
+    if isinstance(v, Decimal | int | str) or v is None:
+        return v
+    if isinstance(v, list):
+        if all(isinstance(x, dict) for x in v):
+            return f"{len(v)} rows"
+        return "; ".join(str(x) for x in v)
+    return str(v)
+
+
+def _header(ws: Worksheet, row: int, names: Iterable[str]) -> None:
+    for c, name in enumerate(names, start=1):
+        cell = ws.cell(row, c, name)
+        cell.font, cell.fill = BOLD, HEAD_FILL
+
+
+def _finish(ws: Worksheet, stamp: Stamp, widths: dict[int, int]) -> None:
+    for col, w in widths.items():
+        ws.column_dimensions[get_column_letter(col)].width = w
+    if stamp.draft:
+        ws.oddHeader.center.text = "DRAFT"
+        ws.oddHeader.center.size, ws.oddHeader.center.color = 20, "C00000"
+    if stamp.simulated:
+        ws.oddHeader.right.text = "Simulated data"
+    ws.oddFooter.left.text = stamp.footer()
+    ws.protection.sheet = True
+    ws.freeze_panes = "A3"
+
+
+def _title(ws: Worksheet, text: str, stamp: Stamp) -> None:
+    ws.cell(1, 1, text).font = Font(bold=True, size=12)
+    if stamp.draft or stamp.simulated:
+        ws.cell(1, 6, stamp.status).font = RED
+
+
+def _source(rec: Any, docs: dict[Any, Any]) -> list[Any]:
+    d = docs.get(rec.source_document_id)
+    return [d.file_name if d else None, d.doc_type.value if d else None, rec.page_index, rec.page_label, rec.section]
+
+
+def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, assumptions: dict[str, Decimal] | None = None,
+                   registry: Registry | None = None, expected: dict[tuple[str, str], Any] | None = None,
+                   metric_cells: dict[tuple[str, str], tuple[str, int]] | None = None) -> bytes:
+    expected = {} if expected is None else expected
+    metric_cells = {} if metric_cells is None else metric_cells
+    registry = registry or load_registry()
+    specs = {s.key: s for s in registry}
+    docs = {d.id: d for d in documents}
+    wb = Workbook()
+
+    # --- Cover ---------------------------------------------------------------------------------------------
+    ws = wb.active
+    ws.title = "Cover"
+    ws.cell(1, 1, f"IPO Working: {stamp.issuer}").font = Font(bold=True, size=14)
+    ws.cell(2, 1, NOT_A_RECOMMENDATION)
+    if stamp.draft:
+        ws.cell(3, 1, "DRAFT").font = Font(bold=True, size=28, color="C00000")
+    if stamp.simulated:
+        ws.cell(3, 3, "Simulated data").font = RED
+    for i, (k, v) in enumerate(stamp.lines(), start=5):
+        ws.cell(i, 1, k).font = BOLD
+        ws.cell(i, 2, v)
+    r = 5 + len(stamp.lines()) + 1
+    if stamp.draft_reasons:
+        ws.cell(r, 1, "Open exceptions keeping this version in Draft").font = BOLD
+        for i, reason in enumerate(stamp.draft_reasons, start=r + 1):
+            ws.cell(i, 1, reason)
+    _finish(ws, stamp, {1: 40, 2: 90})
+    ws.freeze_panes = None
+
+    # --- Inputs --------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Inputs")
+    _title(ws, "Inputs: resolved values with their sources", stamp)
+    cols = ["Field", "Key", "Basis", "Period", "Value", "Unit", "Availability", "Validation status", "Confidence",
+            "Validation basis", "Document", "Type", "PDF page index", "Printed page", "Section", "Record", "Version"]
+    _header(ws, 2, cols)
+    cell_of: dict[str, str] = {}                 # record_id (field or metric) or assumption key -> absolute cell
+    fields = sorted(frozen.fields, key=lambda f: (f.field_name, f.reporting_basis.value, f.period_end or 0,
+                                                  f.period_label or ""))
+    row = 3
+    for f in fields:
+        value = None if f.validation_status.value == "Conflict" else f.value
+        ws.append([label(f.field_name), f.field_name, f.reporting_basis.value, f.period_label, _cell_value(value),
+                   f.unit, f.availability.value, f.validation_status.value,
+                   f.confidence.value if f.confidence else None,
+                   f.validation_basis.value if f.validation_basis else None, *_source(f, docs), str(f.record_id),
+                   f.version])
+        if isinstance(value, Decimal):
+            ws.cell(row, 5).number_format = FORMATS.get(f.unit or "", "General")
+        cell_of[str(f.record_id)] = f"Inputs!$E${row}"
+        row += 1
+    row += 1
+    ws.cell(row, 1, "Assumptions (set by the analyst or the policy rules; not extracted)").font = BOLD
+    row += 1
+    for key, value in sorted((assumptions or {}).items()):
+        ws.append([label(key), key, None, None, value, None, "Assumption"])
+        cell_of[key] = f"Inputs!$E${row}"
+        row += 1
+    _finish(ws, stamp, {1: 34, 2: 40, 4: 22, 5: 18, 11: 26, 15: 30, 16: 38})
+
+    # anchor rows: their ranges are known before the Anchor analysis sheet is written
+    alloc = next((f for f in frozen.fields if f.field_name == "anchor.allocations"
+                  and isinstance(f.value, list)), None)
+    anchor_rows = alloc.value if alloc else []
+    if anchor_rows:
+        for column, letter in ANCHOR_COLUMNS.items():
+            cell_of[f"anchor.allocations.{column}"] = f"'Anchor analysis'!${letter}$3:${letter}${2 + len(anchor_rows)}"
+
+    # peer rows likewise, before the Peers sheet is written
+    peer_rec = next((f for f in frozen.fields if f.field_name == "valuation.peers" and isinstance(f.value, list)), None)
+    peer_rows = peer_rec.value if peer_rec else []
+    if peer_rows:
+        for column, letter in PEER_COLUMNS.items():
+            cell_of[f"valuation.peers.{column}"] = f"Peers!${letter}$3:${letter}${2 + len(peer_rows)}"
+
+    # --- Calculations --------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Calculations")
+    _title(ws, "Calculations: live formulas on the input cells; the engine's value beside each", stamp)
+    _header(ws, 2, ["Metric", "Basis", "Price basis", "Period", "Excel", "Engine value", "Status", "Formula",
+                    "Note", "Record", "Version"])
+    # rows follow the catalogue, then basis, price and period: never the order the records were loaded in. Every
+    # row is placed before any formula is written, so a metric on another metric always finds its cell.
+    rank = {key: i for i, key in enumerate(specs)}
+    metrics = sorted(frozen.metrics, key=lambda m: (rank.get(m.metric, len(rank)), m.metric, m.reporting_basis.value,
+                                                    m.price_basis.value, m.period_end or date.min,
+                                                    m.period_label or "", str(m.record_id)))
+    for row, m in enumerate(metrics, start=3):
+        cell_of[str(m.record_id)] = f"Calculations!$E${row}"
+    for row, m in enumerate(metrics, start=3):
+        ws.cell(row, 1, label(m.metric))
+        ws.cell(row, 2, m.reporting_basis.value)
+        ws.cell(row, 3, m.price_basis.value)
+        ws.cell(row, 4, m.period_label)
+        formula = live_formula(m, specs.get(m.metric), cell_of) if m.result is not None or m.is_nm else None
+        fmt = FORMATS.get(m.unit, "General")
+        if formula:
+            ws.cell(row, 5, formula).number_format = fmt
+            expected[("Calculations", f"E{row}")] = m.result if m.result is not None else "NM"
+            metric_cells[("Calculations", f"E{row}")] = (str(m.record_id), m.version)
+        else:
+            ws.cell(row, 5, m.exception_status.value if m.result is None else m.result).number_format = fmt
+        ws.cell(row, 6, m.result if m.result is not None else ("NM" if m.is_nm else None)).number_format = fmt
+        ws.cell(row, 7, m.exception_status.value)
+        ws.cell(row, 8, m.formula)
+        ws.cell(row, 9, m.note)
+        ws.cell(row, 10, str(m.record_id))
+        ws.cell(row, 11, m.version)
+    _finish(ws, stamp, {1: 34, 4: 22, 5: 18, 6: 18, 7: 24, 8: 50, 9: 50, 10: 38})
+
+    # --- Policy --------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Policy tests")
+    _title(ws, "Policy tests: rules decide; Pass or Fail never on uncertain input", stamp)
+    _header(ws, 2, ["Rule", "Description", "Clause", "Threshold", "Actual", "Status", "Reason", "Basis",
+                    "Policy version", "Rules version", "Reviewer note"])
+    for t in sorted(frozen.tests, key=lambda t: t.rule_id):
+        ws.append([t.rule_id, t.rule_description, t.policy_clause, _kv(t.threshold), _kv(t.actual_value),
+                   t.status.value, t.status_reason, t.reporting_basis.value, t.policy_version, t.rules_version,
+                   t.reviewer_note])
+        for c in range(1, 12):
+            ws.cell(ws.max_row, c).alignment = Alignment(wrap_text=True, vertical="top")
+    _finish(ws, stamp, {2: 40, 3: 18, 4: 30, 5: 40, 6: 16, 7: 70})
+
+    # --- Anchors -------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Anchor analysis")
+    _title(ws, "Anchor allocation as filed; totals summed here beside the printed totals", stamp)
+    _header(ws, 2, ["Investor", "Category", "Shares", "Price (₹)", "Amount (₹)", "PDF page index", "Mix group"])
+    rows = anchor_rows
+    for a in rows:
+        ws.append([a.get("name"), a.get("category") or "Other (not in the letter's schedules)",
+                   Decimal(a["shares"]), Decimal(a["price"]), Decimal(a["amount"]), a.get("page_index"),
+                   normalise_anchor_category(a.get("category"))])
+        ws.cell(ws.max_row, 3).number_format = "#,##0"
+        ws.cell(ws.max_row, 5).number_format = INDIAN
+    if rows:
+        end = 2 + len(rows)
+        ws.cell(end + 1, 1, "Sum of rows").font = BOLD
+        ws.cell(end + 1, 3, f"=SUM(C3:C{end})").number_format = "#,##0"
+        ws.cell(end + 1, 5, f"=SUM(E3:E{end})").number_format = INDIAN
+        expected[("Anchor analysis", f"C{end + 1}")] = sum((Decimal(a["shares"]) for a in rows), Decimal(0))
+        expected[("Anchor analysis", f"E{end + 1}")] = sum((Decimal(a["amount"]) for a in rows), Decimal(0))
+        for i, key in enumerate(("anchor.total_shares", "anchor.total_amount"), start=end + 2):
+            rec = next((f for f in frozen.fields if f.field_name == key), None)
+            ws.cell(i, 1, f"Printed {label(key).lower()}").font = BOLD
+            if rec is not None and str(rec.record_id) in cell_of:
+                col = 3 if key.endswith("shares") else 5
+                ws.cell(i, col, f"={cell_of[str(rec.record_id)]}").number_format = \
+                    "#,##0" if key.endswith("shares") else INDIAN
+                expected[("Anchor analysis", f"{get_column_letter(col)}{i}")] = rec.value
+    else:
+        ws.cell(3, 1, "Anchor allocation not available in this version")
+    _finish(ws, stamp, {1: 70, 2: 34, 3: 14, 4: 12, 5: 20})
+
+    # --- Peers ---------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Peers")
+    _title(ws, "Listed industry peers as printed in the RHP; the P/E column feeds the peer median", stamp)
+    _header(ws, 2, ["Company", "Basis", "Revenue (₹ million)", "Face value (₹)", "Closing price (₹)", "Price as on",
+                    "P/E", "EPS basic (₹)", "EPS diluted (₹)", "RoNW (%)", "NAV (₹ per share)"])
+    usable = []
+    for p in peer_rows:
+        pe = _peer_pe(p.get("pe"))
+        usable += [pe] if pe is not None else []
+        ws.append([p.get("name"), p.get("basis"), *(_dec(p.get(k)) for k in ("revenue_inr_mn", "face_value", "price")),
+                   p.get("price_as_on"), pe if pe is not None else "NM",
+                   *(_dec(p.get(k)) for k in ("eps_basic", "eps_diluted", "ronw_pct", "nav"))])
+    if peer_rows:
+        end = 2 + len(peer_rows)
+        ws.cell(end + 1, 1, "Average P/E of the rows").font = BOLD
+        ws.cell(end + 1, 7, f"=AVERAGE(G3:G{end})").number_format = "0.00"
+        if usable:
+            expected[("Peers", f"G{end + 1}")] = sum(usable, Decimal(0)) / len(usable)
+        avg = next((f for f in frozen.fields if f.field_name == "valuation.peer_pe_average"), None)
+        ws.cell(end + 2, 1, "Printed average P/E").font = BOLD
+        if avg is not None and str(avg.record_id) in cell_of:
+            ws.cell(end + 2, 7, f"={cell_of[str(avg.record_id)]}").number_format = "0.00"
+            expected[("Peers", f"G{end + 2}")] = avg.value
+        basis = {p.get("basis") for p in peer_rows}
+        if len(basis) > 1:
+            ws.cell(end + 3, 1, "Peers are reported on different bases: " + "; ".join(
+                f"{p.get('name')} ({p.get('basis')})" for p in peer_rows if p.get("basis") != "Consolidated"))
+    else:
+        ws.cell(3, 1, "Listed peers not available in this version")
+    _finish(ws, stamp, {1: 46, 2: 14, 3: 18, 6: 14})
+
+    # --- Exceptions ----------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Exceptions")
+    _title(ws, "Exceptions in this version", stamp)
+    _header(ws, 2, ["Type", "Severity", "Blocking", "Clear before final", "Status", "Description", "Rationale",
+                    "Record", "Version"])
+    sev = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
+    for e in sorted(frozen.exceptions, key=lambda e: (e.status.value != "Open", sev.get(e.severity.value, 9),
+                                                      e.type.value, e.description)):
+        ws.append([e.type.value, e.severity.value, "Yes" if e.blocking else "No",
+                   "Yes" if e.clear_before_final else "No", e.status.value, e.description, e.rationale,
+                   str(e.record_id), e.version])
+    _finish(ws, stamp, {1: 22, 2: 10, 6: 90, 7: 40, 8: 38})
+
+    # --- Sources -------------------------------------------------------------------------------------------
+    ws = wb.create_sheet("Sources")
+    _title(ws, "Documents behind this version", stamp)
+    _header(ws, 2, ["Document", "Type", "Date", "Pages", "SHA-256", "Confidentiality", "Simulated"])
+    for d in sorted(docs.values(), key=lambda d: (d.doc_type.value, d.file_name)):
+        ws.append([d.file_name, d.doc_type.value, d.document_date, d.page_count, d.checksum,
+                   d.confidentiality.value, "Simulated data" if d.simulated else "No"])
+    _finish(ws, stamp, {1: 40, 2: 20, 5: 66})
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _kv(d: Any) -> str:
+    if not isinstance(d, dict):
+        return "" if d is None else str(d)
+    parts = []
+    for k, v in d.items():
+        if isinstance(v, dict):
+            v = v.get("display_value") or v.get("value") or v.get("status")
+        elif isinstance(v, list):
+            v = "; ".join(str(x) for x in v)
+        parts.append(f"{k}: {v}")
+    return " | ".join(parts)
+
+
+def _dec(v: Any) -> Decimal | None:
+    return None if v in (None, "") else Decimal(str(v))
+
+
+def _peer_pe(v: Any) -> Decimal | None:
+    """A peer's P/E as the engine uses it (issue_valuation._peer_median): a positive number, else excluded."""
+    pe = _dec(v)
+    return pe if pe is not None and pe > 0 else None
+
+
+def live_formula(metric: Any, spec: Any, cell_of: dict[str, str]) -> str | None:
+    """The twin Excel formula on the cells of the records the metric used; None if any argument has no cell (the
+    caller then shows the engine's value, never a formula on a guess)."""
+    if spec is None or not spec.excel:
+        return None
+    by_arg = {i.get("arg"): i for i in metric.inputs or [] if i.get("arg")}
+    refs: dict[str, str] = {}
+    for name, column in set(_PLACEHOLDER.findall(spec.excel)):
+        ref = by_arg.get(name)
+        if ref is not None and column:                                # a list input's column: its range
+            cell = cell_of.get(f"{ref.get('key', '')}.{column}")
+        elif ref is not None:
+            cell = cell_of.get(str(ref.get("record_id"))) or cell_of.get(ref.get("key", ""))
+        elif name in spec.constants:                                  # fixed text of the catalogue, as written
+            cell = str(spec.constants[name]).replace('"', '""')
+        elif name in spec.params:
+            cell = cell_of.get(f"param.{name}")
+        else:
+            cell = None
+        if cell is None:
+            return None
+        refs[f"{name}.{column}" if column else name] = cell
+    body = _PLACEHOLDER.sub(lambda m: refs[m.group(0)[1:-1]], spec.excel).lstrip("=")
+    return f'=IFERROR({body},"NM")'

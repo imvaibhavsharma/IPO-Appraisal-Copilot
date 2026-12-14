@@ -187,13 +187,13 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              62.0,
-              214.0,
-              288.0,
-              236.0
+              317.5,
+              645.1,
+              359.6,
+              659.3
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           }
         },
         {
@@ -209,13 +209,13 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              292.0,
-              214.0,
-              520.0,
-              236.0
+              381.8,
+              645.1,
+              423.9,
+              659.3
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           }
         }
       ],
@@ -267,13 +267,13 @@
           "page_label": null,
           "section": "Price band advertisement",
           "bbox": [
-            62.0,
-            214.0,
-            288.0,
-            236.0
+            317.5,
+            645.1,
+            359.6,
+            659.3
           ],
-          "page_width": 595.0,
-          "page_height": 842.0
+          "page_width": 992.13,
+          "page_height": 1559.06
         }
       ],
       "locked": false,
@@ -539,13 +539,13 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              62.0,
-              252.0,
-              330.0,
-              270.0
+              466.5,
+              679.7,
+              479.3,
+              693.7
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           }
         },
         {
@@ -619,13 +619,13 @@
           "page_label": null,
           "section": "Price band advertisement",
           "bbox": [
-            62.0,
-            252.0,
-            330.0,
-            270.0
+            466.5,
+            679.7,
+            479.3,
+            693.7
           ],
-          "page_width": 595.0,
-          "page_height": 842.0
+          "page_width": 992.13,
+          "page_height": 1559.06
         }
       ],
       "locked": false,
@@ -668,14 +668,6 @@
               "fact_id": null
             },
             {
-              "text": "₹428.19 crore",
-              "fact_id": "f4061f19-8bac-526d-bc7c-f3311efc32be"
-            },
-            {
-              "text": " in FY24, ",
-              "fact_id": null
-            },
-            {
               "text": "₹469.08 crore",
               "fact_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f"
             },
@@ -688,7 +680,15 @@
               "fact_id": "e62b92e4-4e3b-512a-898a-d98f7a997b37"
             },
             {
-              "text": " in FY26.",
+              "text": " in FY26. FY24 is restated on a standalone basis only: revenue from operations was ",
+              "fact_id": null
+            },
+            {
+              "text": "₹428.19 crore",
+              "fact_id": "b11e3ef0-9438-54dd-a46c-5d2ee9c38b72"
+            },
+            {
+              "text": ".",
               "fact_id": null
             }
           ]
@@ -698,15 +698,7 @@
           "tag": "Calculated",
           "segments": [
             {
-              "text": "Revenue grew ",
-              "fact_id": null
-            },
-            {
-              "text": "9.55%",
-              "fact_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e"
-            },
-            {
-              "text": " in FY25 and changed by ",
+              "text": "Revenue changed by ",
               "fact_id": null
             },
             {
@@ -714,7 +706,7 @@
               "fact_id": "e04511c7-41c3-56c2-8248-9df29a3bcaa6"
             },
             {
-              "text": " in FY26; PAT margin was ",
+              "text": " in FY26; growth for FY25 is not computed because FY24 is on a different reporting basis. PAT margin was ",
               "fact_id": null
             },
             {
@@ -732,15 +724,7 @@
           "tag": "Extracted",
           "segments": [
             {
-              "text": "Restated profit after tax was ",
-              "fact_id": null
-            },
-            {
-              "text": "₹68.54 crore",
-              "fact_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c"
-            },
-            {
-              "text": ", ",
+              "text": "Restated consolidated profit after tax was ",
               "fact_id": null
             },
             {
@@ -756,7 +740,15 @@
               "fact_id": "d987d72d-e418-5bd6-9f46-8f9663c03653"
             },
             {
-              "text": " for FY24 to FY26; the three months ended June 30, 2026 show ",
+              "text": " for FY25 and FY26 (standalone FY24: ",
+              "fact_id": null
+            },
+            {
+              "text": "₹68.54 crore",
+              "fact_id": "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3"
+            },
+            {
+              "text": "); the three months ended June 30, 2026 show ",
               "fact_id": null
             },
             {
@@ -771,28 +763,6 @@
         }
       ],
       "verified_facts": [
-        {
-          "record_id": "f4061f19-8bac-526d-bc7c-f3311efc32be",
-          "version": 1,
-          "key": "financial.revenue_from_operations",
-          "display_value": "₹428.19 crore",
-          "source": {
-            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
-            "file_name": "rhp.pdf",
-            "doc_type": "rhp",
-            "page_index": 93,
-            "page_label": "89",
-            "section": "Restated financial information",
-            "bbox": [
-              486.5,
-              136.2,
-              518.0,
-              146.2
-            ],
-            "page_width": 595.32,
-            "page_height": 841.92
-          }
-        },
         {
           "record_id": "5439d515-12b1-56b4-b4b3-a9b00ec29e7f",
           "version": 1,
@@ -838,10 +808,10 @@
           }
         },
         {
-          "record_id": "3355d7de-e14a-5916-9f5f-fc0cf680626c",
+          "record_id": "b11e3ef0-9438-54dd-a46c-5d2ee9c38b72",
           "version": 1,
-          "key": "financial.pat",
-          "display_value": "₹68.54 crore",
+          "key": "financial.revenue_from_operations",
+          "display_value": "₹428.19 crore",
           "source": {
             "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
             "file_name": "rhp.pdf",
@@ -850,10 +820,10 @@
             "page_label": "89",
             "section": "Restated financial information",
             "bbox": [
-              493.3,
-              407.1,
+              486.5,
+              136.2,
               518.0,
-              417.1
+              146.2
             ],
             "page_width": 595.32,
             "page_height": 841.92
@@ -904,6 +874,28 @@
           }
         },
         {
+          "record_id": "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3",
+          "version": 1,
+          "key": "financial.pat",
+          "display_value": "₹68.54 crore",
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 93,
+            "page_label": "89",
+            "section": "Restated financial information",
+            "bbox": [
+              493.3,
+              407.1,
+              518.0,
+              417.1
+            ],
+            "page_width": 595.32,
+            "page_height": 841.92
+          }
+        },
+        {
           "record_id": "ebcb0123-c2f1-583c-a66d-bf52376ea29a",
           "version": 1,
           "key": "financial.pat",
@@ -928,13 +920,6 @@
       ],
       "calculated_facts": [
         {
-          "record_id": "f2e879a2-5514-5ebc-9292-7ad52a1a692e",
-          "version": 1,
-          "key": "revenue_growth_yoy",
-          "display_value": "9.55%",
-          "price_basis": null
-        },
-        {
           "record_id": "e04511c7-41c3-56c2-8248-9df29a3bcaa6",
           "version": 1,
           "key": "revenue_growth_yoy",
@@ -958,9 +943,9 @@
           "page_label": "89",
           "section": "Restated financial information",
           "bbox": [
-            486.5,
+            438.5,
             136.2,
-            518.0,
+            470.0,
             146.2
           ],
           "page_width": 595.32,
@@ -1153,19 +1138,19 @@
           "display_value": "₹255.36 crore",
           "source": {
             "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
-            "file_name": "anchor_allocation.pdf",
+            "file_name": "anchor_letter.pdf",
             "doc_type": "anchor_filing",
-            "page_index": 0,
+            "page_index": 3,
             "page_label": null,
             "section": "Anchor allocation",
             "bbox": [
-              300.0,
-              690.0,
-              540.0,
-              708.0
+              467.1,
+              358.6,
+              532.4,
+              368.6
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 612.0,
+            "page_height": 792.0
           }
         }
       ],
@@ -1181,19 +1166,19 @@
       "sources": [
         {
           "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
-          "file_name": "anchor_allocation.pdf",
+          "file_name": "anchor_letter.pdf",
           "doc_type": "anchor_filing",
-          "page_index": 0,
+          "page_index": 3,
           "page_label": null,
           "section": "Anchor allocation",
           "bbox": [
-            300.0,
-            690.0,
-            540.0,
-            708.0
+            467.1,
+            358.6,
+            532.4,
+            368.6
           ],
-          "page_width": 595.0,
-          "page_height": 842.0
+          "page_width": 612.0,
+          "page_height": 792.0
         }
       ],
       "locked": false,
@@ -1214,7 +1199,7 @@
           "tag": "Calculated",
           "segments": [
             {
-              "text": "The policy checks give: R1 Manual review; R2 Pass; R3 Pass; R4 Manual review; R5 Pass; R6 Pass; R7 Conditional. Overall: Manual review required. Limits and headroom use Simulated data.",
+              "text": "The policy checks give: R1 Pass; R2 Pass; R3 Manual review; R4 Manual review; R5 Pass; R6 Pass; R7 Conditional. Overall: Manual review required. Limits and headroom use Simulated data.",
               "fact_id": null
             }
           ]

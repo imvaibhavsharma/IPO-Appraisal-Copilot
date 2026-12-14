@@ -1,0 +1,243 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 1173,
+  "recorded_at": "2026-12-13T14:26:00.251834+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "Reconciliation of Total Equity to Capital Employed, Restated Profit for the Year to EBIT and Return on Capital Employed",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended June 30,",
+            "2026"
+          ],
+          [
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2025"
+          ],
+          [
+            "Fiscal",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Profit before exceptional items (I)",
+            "cells": [
+              "(237.48)",
+              "699.59",
+              "1,000.41",
+              "949.55"
+            ]
+          },
+          {
+            "label": "Other income (II)",
+            "cells": [
+              "13.16",
+              "72.91",
+              "53.10",
+              "37.07"
+            ]
+          },
+          {
+            "label": "Finance costs (III)",
+            "cells": [
+              "36.36",
+              "106.16",
+              "177.42",
+              "76.81"
+            ]
+          },
+          {
+            "label": "EBIT (IV=I-II+III)",
+            "cells": [
+              "(214.28)",
+              "732.84",
+              "1,124.72",
+              "989.28"
+            ]
+          },
+          {
+            "label": "Total Equity (V)",
+            "cells": [
+              "5,385.37",
+              "5,531.59",
+              "4,901.38",
+              "2,301.30"
+            ]
+          },
+          {
+            "label": "Non-current borrowings (VI)",
+            "cells": [
+              "-",
+              "-",
+              "-",
+              "152.72"
+            ]
+          },
+          {
+            "label": "Current borrowings (VII)",
+            "cells": [
+              "1,297.16",
+              "1,160.64",
+              "781.35",
+              "810.86"
+            ]
+          },
+          {
+            "label": "Deferred Tax Liabilities (VIII)",
+            "cells": [
+              "40.01",
+              "99.97",
+              "80.47",
+              "33.89"
+            ]
+          },
+          {
+            "label": "Intangible Assets (IX)",
+            "cells": [
+              "1,669.75",
+              "1,627.01",
+              "1,651.92",
+              "1,838.81"
+            ]
+          },
+          {
+            "label": "Capital Work-In-Progress (X)",
+            "cells": [
+              "78.92",
+              "123.96",
+              "7.21",
+              "-"
+            ]
+          },
+          {
+            "label": "Capital Employed (XI=V+VI+VII+VIII+IX-X)",
+            "cells": [
+              "4,973.87",
+              "5,041.23",
+              "4,104.08",
+              "1,459.96"
+            ]
+          },
+          {
+            "label": "Return on Capital Employed (%) (XII) = IV/XI)",
+            "cells": [
+              "(4.31)*",
+              "14.54",
+              "27.41",
+              "67.76"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Reconciliation of Revenue from Operations to Net Fixed Assets Turnover Ratio",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "Three months ended June 30,",
+            "2026"
+          ],
+          [
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2025"
+          ],
+          [
+            "Fiscal",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Turnover (I)",
+            "cells": [
+              "360.08",
+              "3,626.48",
+              "4,690.80",
+              "4,281.89"
+            ]
+          },
+          {
+            "label": "Net Tangible Fixed Assets (II)",
+            "cells": [
+              "243.68",
+              "248.03",
+              "244.84",
+              "47.87"
+            ]
+          },
+          {
+            "label": "Net Tangible Fixed Assets Turnover Ratio (in times)* (III) = I/II)",
+            "cells": [
+              "1.48*",
+              "14.62",
+              "19.16",
+              "89.45"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Reconciliation of Net Worth to Net Asset Value per Equity Share",
+        "unit_note": "(₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "As of June 30,",
+            "2026"
+          ],
+          [
+            "2026"
+          ],
+          [
+            "Fiscal",
+            "2025"
+          ],
+          [
+            "Fiscal",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Net Worth (I) (₹ million)",
+            "cells": [
+              "5,385.37",
+              "5,531.59",
+              "4,901.38",
+              "2301.30"
+            ]
+          },
+          {
+            "label": "Number of Equity Shares at the end of the year (II) (in '000)",
+            "cells": [
+              "57,282,100",
+              "57,282,100",
+              "57,282,100",
+              "50,282,100"
+            ]
+          },
+          {
+            "label": "Net Asset Value per equity share* (III) = (I/II) (₹ per share)",
+            "cells": [
+              "94.01",
+              "96.57",
+              "85.57",
+              "45.77"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

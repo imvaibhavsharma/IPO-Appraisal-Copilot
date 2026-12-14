@@ -30,6 +30,7 @@ class ExceptionRecord(VersionedRecordMixin, Base):
     type: Mapped[ExceptionType] = enum_column(ExceptionType)
     severity: Mapped[Severity] = enum_column(Severity)
     blocking: Mapped[bool] = mapped_column(default=False)
+    clear_before_final: Mapped[bool] = mapped_column(default=False)    # must be resolved before outputs leave Draft
     linked_records: Mapped[list[Any]] = mapped_column(default=list)    # [{"record_type", "record_id", "version"}]
     description: Mapped[str]
     status: Mapped[ExceptionStatus] = enum_column(ExceptionStatus, default=ExceptionStatus.OPEN)

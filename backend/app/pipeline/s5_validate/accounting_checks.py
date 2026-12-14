@@ -3,8 +3,14 @@ Seven accounting consistency checks per reporting basis and period (design §7.3
 they never fix a value.
 
   1 balance_sheet         total assets = total equity + total liabilities
-  2 income_to_pbt         total income - total expenses + exceptional items + share of associates = PBT
-                          (exceptional items and associates carry the sign shown in the statement)
+  2 income_to_pbt         total income - total expenses -/+ exceptional items + share of associates = PBT
+                          The exceptional line's direction follows the statement's own label (exceptional_direction):
+                          "Exceptional items", "... expense", "... loss", "(gain)/loss" are Schedule III's line VI
+                          and deducted (PBT VII = V - VI), so a charge printed 7.76 is deducted and a gain printed
+                          (7.76) adds back; "Exceptional income", "... gain", "income/(expense)" print a gain as
+                          positive and are added. A label naming both sides gives Not checked (a reviewer reads it).
+                          The label is the chosen candidate's printed row label (the caller passes labels); without
+                          one the line is deducted as Schedule III prints it. Share of associates keeps its sign.
   3 pbt_to_pat            PBT - total tax expense = PAT
   4 eps                   PAT attributable to owners / weighted average basic shares ≈ reported basic EPS
   5 cash_roll_forward     opening cash + net cash flow + exchange differences = closing cash
@@ -19,18 +25,18 @@ checked (the Missing field or Conflict exception covers it). Inputs are matched 
 borrowed from the other basis. A Fail becomes an Accounting check failed exception (High, blocking until resolved
 or accepted) linking every field involved, whose confidence the confidence stage lowers.
 
-Field keys not yet in catalogue/fields.yaml (total assets, equity, liabilities, expenses, exceptional items,
-associates, tax, basic EPS, weighted shares, cash-flow lines, segments) are read when extracted; until then the
-checks that need them are Not checked.
+The input fields are in catalogue/fields.yaml (accounting check inputs, critical: false). A check whose inputs
+have not been extracted yet is Not checked.
 
 Inputs:   resolved financial fields as engine Values (basis, period, record ref); rounding unit in INR; optional
-          (summary table, restated statement) pairs for check 7
+          (summary table, restated statement) pairs for check 7; printed row labels by record ID
 Outputs:  AccountingResult per check, basis and period; accounting_exceptions() gives Exception record content
 Tests:    tests/test_accounting_checks.py: planted mismatch raises exception, never auto-fixes
 Design:   docs/design.md §7.3, §9.2
 Status:   done (see docs/file-ownership.md)
 """
 
+import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -95,7 +101,7 @@ class _Spec:
 _SPECS = (
     _Spec("balance_sheet", 1, "total assets = total equity + total liabilities",
           (F + "total_assets", F + "total_equity", F + "total_liabilities")),
-    _Spec("income_to_pbt", 2, "total income - total expenses + exceptional items + share of associates = PBT",
+    _Spec("income_to_pbt", 2, "total income - total expenses - exceptional items + share of associates = PBT",
           (F + "total_income", F + "total_expenses", F + "pbt"), (F + "exceptional_items", F + "share_of_associates")),
     _Spec("pbt_to_pat", 3, "PBT - total tax expense = PAT", (F + "pbt", F + "total_tax_expense", F + "pat")),
     _Spec("eps", 4, "PAT attributable to owners / weighted average shares ≈ basic EPS",
@@ -105,6 +111,22 @@ _SPECS = (
     _Spec("segment_revenue", 6, "segment revenues add up to revenue from operations", (F + "revenue_from_operations",)),
 )
 
+_DIRECTED = F + "exceptional_items"             # its direction follows its printed label
+_GAIN_WORDS = re.compile(r"\b(?:income|gains?)\b")
+_CHARGE_WORDS = re.compile(r"\b(?:expenses?|loss(?:es)?|charges?)\b")
+
+
+def exceptional_direction(label: str | None) -> int | None:
+    """+1: a positive figure is a gain and adds to PBT; -1: a positive figure is a charge and is deducted (Schedule
+    III line VI, and the default without a label); None: the label names both sides and does not say which is
+    positive. A bracketed word names the negative side ("income/(expense)": positive is income) and is ignored."""
+    if label is None:
+        return -1
+    text = re.sub(r"\([^)]*\)", " ", label.lower())
+    gain, charge = bool(_GAIN_WORDS.search(text)), bool(_CHARGE_WORDS.search(text))
+    if gain and charge:
+        return None
+    return 1 if gain else -1
 _OPTIONAL_NAMES = {F + "exceptional_items": "exceptional items", F + "share_of_associates": "share of associates",
                    F + "cash_fx_difference": "exchange differences"}
 
@@ -129,7 +151,7 @@ def _compare(lhs: Decimal, rhs: Decimal, tolerance: Decimal, lhs_name: str, rhs_
     return CheckStatus.PASS, f"{lhs_name} {fmt(lhs)} agrees with {rhs_name} {fmt(rhs)} within rounding", observed
 
 
-def _evaluate(spec: _Spec, g: _Group, half_unit: Decimal, eps_half_unit: Decimal
+def _evaluate(spec: _Spec, g: _Group, half_unit: Decimal, eps_half_unit: Decimal, labels: Mapping[str, str]
               ) -> tuple[CheckStatus, str, tuple[Value, ...], dict[str, str]]:
     req = [g.by_key.get(k) for k in spec.required]
     missing = [k for k, v in zip(spec.required, req, strict=True) if not _usable(v)]
@@ -146,8 +168,15 @@ def _evaluate(spec: _Spec, g: _Group, half_unit: Decimal, eps_half_unit: Decimal
         if ov is not None and ov.conflict:
             return CheckStatus.NOT_CHECKED, f"input in conflict: {k}", (*req, ov), {}
         if _usable(ov):
+            sign = 1
+            if k == _DIRECTED:
+                label = labels.get(ov.ref[0]) if ov.ref else None
+                sign = exceptional_direction(label)
+                if sign is None:
+                    return (CheckStatus.NOT_CHECKED, f"the exceptional line is printed as {label!r}, which does not "
+                            f"say whether a positive figure is income or expense", (*req, ov), {})
             opt_used.append(ov)
-            opt_sum += ov.value
+            opt_sum += sign * ov.value
         else:
             opt_notes.append(f"{_OPTIONAL_NAMES[k]} not reported, taken as nil")
     used = (*req, *opt_used)
@@ -195,8 +224,10 @@ def _sort_key(p: Period | None) -> tuple:
 
 
 def run_accounting_checks(fields: Iterable[Value], *, rounding_unit: Decimal, eps_rounding_unit: Decimal = Decimal("0.01"),
-                          cross_source: Iterable[tuple[Value, Value]] = ()) -> list[AccountingResult]:
-    """rounding_unit is the source table's rounding unit in INR (₹ million to two decimals = 10000)."""
+                          cross_source: Iterable[tuple[Value, Value]] = (),
+                          labels: Mapping[str, str] | None = None) -> list[AccountingResult]:
+    """rounding_unit is the source table's rounding unit in INR (₹ million to two decimals = 10000). labels: a
+    field record ID -> its printed row label (the exceptional line's direction follows it)."""
     for x in (rounding_unit, eps_rounding_unit):
         if not isinstance(x, Decimal):
             raise TypeError("rounding units are Decimal, never float")
@@ -213,7 +244,7 @@ def run_accounting_checks(fields: Iterable[Value], *, rounding_unit: Decimal, ep
             g = _Group(values)
             if not any(k in g.by_key for k in (*spec.required, *spec.optional)):
                 continue
-            status, reason, used, observed = _evaluate(spec, g, half_unit, eps_half_unit)
+            status, reason, used, observed = _evaluate(spec, g, half_unit, eps_half_unit, labels or {})
             results.append(AccountingResult(
                 spec.check_id, spec.number, spec.description, basis, period.label if period else "Undated", status,
                 reason, tuple(v.key for v in used), tuple(v.ref for v in used if v.ref is not None), observed))

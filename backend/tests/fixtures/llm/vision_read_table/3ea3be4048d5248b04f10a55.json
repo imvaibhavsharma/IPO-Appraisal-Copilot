@@ -1,0 +1,196 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 665,
+  "recorded_at": "2026-12-13T14:11:43.721931+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "",
+        "unit_note": "",
+        "columns": [
+          [
+            "Fiscal",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "",
+            "cells": [
+              "(142.29)",
+              "116.07",
+              "219.66"
+            ]
+          },
+          {
+            "label": "Revenue from Operations",
+            "cells": [
+              "3,626.48",
+              "4,690.80",
+              "4,281.89"
+            ]
+          },
+          {
+            "label": "EBITDA",
+            "cells": [
+              "1,046.18",
+              "1,390.64",
+              "1,123.24"
+            ]
+          },
+          {
+            "label": "Impact on EBITDA",
+            "cells": [
+              "188.40",
+              "(81.49)",
+              "(208.20)"
+            ]
+          },
+          {
+            "label": "EBITDA margin",
+            "cells": [
+              "28.85%",
+              "29.65%",
+              "26.23%"
+            ]
+          },
+          {
+            "label": "Impact on EBITDA Margin (Impact on EBITDA / Revenue from operations)",
+            "cells": [
+              "5.20%",
+              "(1.74)%",
+              "(4.86)%"
+            ]
+          },
+          {
+            "label": "Profit before tax",
+            "cells": [
+              "699.59",
+              "992.65",
+              "945.50"
+            ]
+          },
+          {
+            "label": "Impact on Profit before Tax",
+            "cells": [
+              "142.29",
+              "(116.07)",
+              "(219.66)"
+            ]
+          },
+          {
+            "label": "Profit after tax",
+            "cells": [
+              "508.80",
+              "727.57",
+              "685.43"
+            ]
+          },
+          {
+            "label": "Impact on Profit after tax",
+            "cells": [
+              "106.48",
+              "(86.86)",
+              "(164.38)"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Exceptional items",
+        "unit_note": "",
+        "columns": [
+          [
+            "Financial",
+            "Year"
+          ],
+          [
+            "Transaction",
+            "description"
+          ],
+          [
+            "Amount",
+            "raised",
+            "(in",
+            "₹",
+            "million)"
+          ],
+          [
+            "Exceptional",
+            "items",
+            "(in ₹ million)"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Fiscal 2024",
+            "cells": [
+              "Series C1",
+              "CCPS",
+              "456.25",
+              "4.05*"
+            ]
+          },
+          {
+            "label": "Fiscal 2025",
+            "cells": [
+              "Equity capital",
+              "raise",
+              "1,750.00",
+              "7.76#"
+            ]
+          },
+          {
+            "label": "Fiscal 2026",
+            "cells": [
+              "-",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "Three",
+            "cells": [
+              "-",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "months",
+            "cells": [
+              "-",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "ended June",
+            "cells": [
+              "-",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "30, 2026",
+            "cells": [
+              "-",
+              "-",
+              "-"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

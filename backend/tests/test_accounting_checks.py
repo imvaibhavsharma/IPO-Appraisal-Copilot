@@ -32,7 +32,7 @@ def v(key: str, value, period=FY26, basis=CONS, **kw) -> Value:
 
 def statement(basis=CONS, **overrides) -> list[Value]:
     flow = {
-        "total_income": mn("3700.00"), "total_expenses": mn("3020.40"), "exceptional_items": mn("-10.00"),
+        "total_income": mn("3700.00"), "total_expenses": mn("3020.40"), "exceptional_items": mn("10.00"),
         "pbt": mn("669.60"), "total_tax_expense": mn("160.80"), "pat": mn("508.80"),
         "pat_attributable_to_owners": mn("508.80"), "weighted_average_shares_basic": Decimal("57282100"),
         "basic_eps": Decimal("8.88"),
@@ -100,10 +100,60 @@ def test_tolerance_scales_with_the_number_of_items():
     assert bs.observed["tolerance"] == "15000"
 
 
-def test_exceptional_items_keep_the_statement_sign():
-    # 3700.00 - 3020.40 + (-10.00) = 669.60; dropping the sign would give 689.60
-    results = run_accounting_checks(statement(exceptional_items=mn("10.00")), rounding_unit=UNIT)
-    assert status(results, "income_to_pbt") == CheckStatus.FAIL
+def test_exceptional_items_are_deducted_as_schedule_iii_prints_them():
+    # Schedule III: PBT (VII) = profit before exceptional items (V) - exceptional items (VI). Tonbo FY25 prints
+    # 1,000.41 - 7.76 = 992.65; adding the line instead is off by twice its amount.
+    assert status(run_accounting_checks(statement(), rounding_unit=UNIT), "income_to_pbt") == CheckStatus.PASS
+    added = run_accounting_checks(statement(pbt=mn("689.60")), rounding_unit=UNIT)          # 3700 - 3020.40 + 10
+    assert status(added, "income_to_pbt") == CheckStatus.FAIL
+    gain = run_accounting_checks(statement(exceptional_items=mn("-10.00"), pbt=mn("689.60"), pat=mn("528.80"),
+                                           pat_attributable_to_owners=mn("528.80"), basic_eps=Decimal("9.23")),
+                                 rounding_unit=UNIT)                                       # a gain printed (10.00)
+    assert status(gain, "income_to_pbt") == CheckStatus.PASS
+
+
+EXC_REF = "Cons-exceptional_items"               # the record ID v() gives the consolidated exceptional line
+
+
+def pbt_check(label: str | None, exceptional: str, pbt: str):
+    """Check 2 alone on 3700.00 income and 3020.40 expenses (profit before exceptional items 679.60)."""
+    values = statement(exceptional_items=mn(exceptional), pbt=mn(pbt))
+    labels = {EXC_REF: label} if label is not None else None
+    [r] = [r for r in run_accounting_checks(values, rounding_unit=UNIT, labels=labels) if r.check_id == "income_to_pbt"]
+    return r
+
+
+@pytest.mark.parametrize("label", ["Exceptional items", "Exceptional items (refer note 34)", "Exceptional expense",
+                                   "Exceptional (gain)/loss", None])
+def test_a_charge_label_deducts_the_line_positive_or_negative(label):
+    # positive: a charge, deducted (Tonbo FY25: 1,000.41 - 7.76 = 992.65)
+    assert pbt_check(label, "10.00", "669.60").status == CheckStatus.PASS
+    # negative: a gain printed in brackets under the same label, deducting it adds it back
+    assert pbt_check(label, "-10.00", "689.60").status == CheckStatus.PASS
+
+
+@pytest.mark.parametrize("label", ["Exceptional income", "Exceptional gain/(loss)",
+                                   "Exceptional items - income/(expense)"])
+def test_a_gain_label_adds_the_line_positive_or_negative(label):
+    assert pbt_check(label, "10.00", "689.60").status == CheckStatus.PASS        # a gain, added
+    assert pbt_check(label, "-10.00", "669.60").status == CheckStatus.PASS       # a loss printed (10.00)
+
+
+@pytest.mark.parametrize("label,exceptional,wrong_pbt", [
+    ("Exceptional items", "10.00", "689.60"),          # the charge added instead of deducted: off by twice it
+    ("Exceptional items", "-10.00", "669.60"),         # a bracketed gain deducted again
+    ("Exceptional income", "10.00", "669.60"),         # the gain deducted instead of added
+    ("Exceptional items", "10.00", "668.60"),          # a misread PBT (669.60 read as 668.60)
+])
+def test_a_planted_mismatch_still_fails_whatever_the_label(label, exceptional, wrong_pbt):
+    r = pbt_check(label, exceptional, wrong_pbt)
+    assert r.status == CheckStatus.FAIL
+    assert EXC_REF in {ref for ref, _ in r.refs}       # the exceptional line is among the fields lowered
+
+
+def test_a_label_naming_both_sides_is_not_checked():
+    r = pbt_check("Exceptional income and expense", "10.00", "669.60")
+    assert r.status == CheckStatus.NOT_CHECKED and "does not say whether a positive figure" in r.reason
 
 
 def test_absent_optional_lines_are_taken_as_nil_and_said_so():
@@ -195,3 +245,16 @@ def test_fields_to_lower_maps_each_failed_field_to_its_checks():
     lowered = fields_to_lower(results)
     assert lowered[("Cons-pbt", 1)] == ["income_to_pbt", "pbt_to_pat"]
     assert ("Cons-total_assets", 1) not in lowered
+
+
+def test_every_input_key_is_in_the_field_catalogue():
+    import re
+    from pathlib import Path
+
+    import yaml
+
+    import app.pipeline.s5_validate.accounting_checks as ac
+    catalogue = Path(ac.__file__).resolve().parents[2] / "catalogue" / "fields.yaml"
+    keys = {f["key"] for f in yaml.safe_load(catalogue.read_text(encoding="utf-8"))["fields"]}
+    used = {"financial." + k for k in re.findall(r'F \+ "([a-z_]+)"', Path(ac.__file__).read_text(encoding="utf-8"))}
+    assert used and used <= keys

@@ -1,0 +1,204 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 719,
+  "recorded_at": "2026-12-13T14:11:43.722929+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "CAPITALISATION STATEMENT",
+        "unit_note": "(in ₹ million, except ratios)",
+        "columns": [
+          [
+            "Particulars"
+          ],
+          [
+            "Pre-Offer as at June 30, 2026¹"
+          ],
+          [
+            "As adjusted for the Offer²"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Borrowings",
+            "cells": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Current borrowings (I)**",
+            "cells": [
+              "1,297.16",
+              "Refer notes below."
+            ]
+          },
+          {
+            "label": "Non-current borrowings (including current maturity and interest accrued and due on borrowings) (II)**",
+            "cells": [
+              "-",
+              ""
+            ]
+          },
+          {
+            "label": "Total borrowings (III = I + II)",
+            "cells": [
+              "1,297.16",
+              ""
+            ]
+          },
+          {
+            "label": "Equity",
+            "cells": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Equity share capital** (IV)",
+            "cells": [
+              "114.56",
+              ""
+            ]
+          },
+          {
+            "label": "Other equity** (V)",
+            "cells": [
+              "5,270.81",
+              ""
+            ]
+          },
+          {
+            "label": "Total equity (VI = IV + V)",
+            "cells": [
+              "5,385.37",
+              ""
+            ]
+          },
+          {
+            "label": "Total capitalization (VII = III + VI)",
+            "cells": [
+              "6,682.53",
+              ""
+            ]
+          },
+          {
+            "label": "Ratio: Non-current borrowings / Total equity (II/VI)",
+            "cells": [
+              "-",
+              ""
+            ]
+          },
+          {
+            "label": "Ratio: Total borrowings / Total equity (VIII = III / VI)",
+            "cells": [
+              "0.24",
+              ""
+            ]
+          }
+        ]
+      },
+      {
+        "title": "CAPITALISATION STATEMENT",
+        "unit_note": "(in ₹ million, except ratios)",
+        "columns": [
+          [
+            "Particulars"
+          ],
+          [
+            "Pre-Offer as at June 30, 2026¹"
+          ],
+          [
+            "As adjusted for the Offer²"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Borrowings",
+            "cells": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Current borrowings (I)**",
+            "cells": [
+              "1,297.16",
+              "Refer notes below."
+            ]
+          },
+          {
+            "label": "Non-current borrowings (including current maturity and interest accrued and due on borrowings) (II)**",
+            "cells": [
+              "-",
+              ""
+            ]
+          },
+          {
+            "label": "Total borrowings (III = I + II)",
+            "cells": [
+              "1,297.16",
+              ""
+            ]
+          },
+          {
+            "label": "Equity",
+            "cells": [
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Equity share capital** (IV)",
+            "cells": [
+              "114.56",
+              ""
+            ]
+          },
+          {
+            "label": "Other equity** (V)",
+            "cells": [
+              "5,270.81",
+              ""
+            ]
+          },
+          {
+            "label": "Total equity (VI = IV + V)",
+            "cells": [
+              "5,385.37",
+              ""
+            ]
+          },
+          {
+            "label": "Total capitalization (VII = III + VI)",
+            "cells": [
+              "6,682.53",
+              ""
+            ]
+          },
+          {
+            "label": "Ratio: Non-current borrowings / Total equity (II/VI)",
+            "cells": [
+              "-",
+              ""
+            ]
+          },
+          {
+            "label": "Ratio: Total borrowings / Total equity (VIII = III / VI)",
+            "cells": [
+              "0.24",
+              ""
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

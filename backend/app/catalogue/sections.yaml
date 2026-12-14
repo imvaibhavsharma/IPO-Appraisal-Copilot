@@ -1,15 +1,90 @@
 # RHP section labels used by the page classifier (design §4.3).
+#
+# Each label lists the headings (as printed in the offer document's table of contents and at the top of the
+# section's first page) that start it. Headings are matched in upper case with curly quotes, dashes and spaces
+# normalised and any "SECTION IV –" prefix removed. A heading the document prints that is not listed here (for
+# example DEFINITIONS AND ABBREVIATIONS or OFFER PROCEDURE) still ends the previous section; its pages get no
+# label (section null, method "rule") and are not sent to the LLM fallback.
+#
+# "Cover page" is the front matter before the first contents entry (cover, inside cover, table of contents).
+# SUMMARY FINANCIAL INFORMATION is filed under Restated financial information: it is drawn from the restated
+# statements and is where the extractors look for the summary figures. MD&A, the capitalisation statement and
+# financial indebtedness are filed under Other financial information (the rest of Section V).
+#
+# document_sections: documents that are not split into sections get one label for every page, by document type,
+# so a citation from an ad, the anchor letter or a web snapshot still names a section. Templates and previous IC
+# notes get none (they are never cited).
+document_sections:
+  price_band_ad_en: Price band advertisement
+  price_band_ad_hi: Price band advertisement (Hindi)
+  anchor_filing: Anchor allocation
+  official_filing: Exchange filing
+  approved_snapshot: Web page snapshot
+  rhp_addendum: Addendum
+  rating_rationale: Rating rationale
+  investment_policy: Investment policy
+  exposure_summary: Exposure summary
 sections:
-  - Offer document summary
-  - Risk factors
-  - Capital structure
-  - Objects of the offer
-  - Basis for offer price
-  - Industry overview
-  - Our business
-  - Management
-  - Promoters and promoter group
-  - Restated financial information
-  - Other financial information
-  - Outstanding litigation
-  - Offer structure
+  - label: Cover page
+    headings: []
+  - label: Offer document summary
+    headings:
+      - SUMMARY OF THE OFFER DOCUMENT
+      - OFFER DOCUMENT SUMMARY
+      - THE OFFER
+      - THE ISSUE
+      - SUMMARY OF CONTINGENT LIABILITIES
+      - SUMMARY OF RELATED PARTY TRANSACTIONS
+  - label: Risk factors
+    headings:
+      - RISK FACTORS
+  - label: Capital structure
+    headings:
+      - CAPITAL STRUCTURE
+  - label: Objects of the offer
+    headings:
+      - OBJECTS OF THE OFFER
+      - OBJECTS OF THE ISSUE
+  - label: Basis for offer price
+    headings:
+      - BASIS FOR OFFER PRICE
+      - BASIS FOR ISSUE PRICE
+  - label: Industry overview
+    headings:
+      - INDUSTRY OVERVIEW
+  - label: Our business
+    headings:
+      - OUR BUSINESS
+  - label: Management
+    headings:
+      - OUR MANAGEMENT
+  - label: Promoters and promoter group
+    headings:
+      - OUR PROMOTERS AND PROMOTER GROUP
+      - OUR PROMOTER AND PROMOTER GROUP
+  - label: Restated financial information
+    headings:
+      - SUMMARY FINANCIAL INFORMATION
+      - SUMMARY OF FINANCIAL INFORMATION
+      - RESTATED CONSOLIDATED FINANCIAL STATEMENTS
+      - RESTATED CONSOLIDATED FINANCIAL INFORMATION
+      - RESTATED STANDALONE FINANCIAL STATEMENTS
+      - RESTATED STANDALONE FINANCIAL INFORMATION
+      - RESTATED FINANCIAL STATEMENTS
+      - RESTATED FINANCIAL INFORMATION
+      - FINANCIAL INFORMATION
+  - label: Other financial information
+    headings:
+      - OTHER FINANCIAL INFORMATION
+      - MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS
+      - CAPITALISATION STATEMENT
+      - CAPITALIZATION STATEMENT
+      - FINANCIAL INDEBTEDNESS
+  - label: Outstanding litigation
+    headings:
+      - OUTSTANDING LITIGATION AND MATERIAL DEVELOPMENTS
+      - OUTSTANDING LITIGATIONS AND MATERIAL DEVELOPMENTS
+  - label: Offer structure
+    headings:
+      - OFFER STRUCTURE
+      - ISSUE STRUCTURE

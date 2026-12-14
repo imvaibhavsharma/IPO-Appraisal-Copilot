@@ -1,0 +1,165 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 679,
+  "recorded_at": "2026-12-13T14:22:49.522185+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF CASH FLOWS",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Consolidated"
+          ],
+          [
+            "For the three",
+            "months ended",
+            "June 30, 2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31,",
+            "2026"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31, 2025"
+          ],
+          [
+            "Standalone"
+          ],
+          [
+            "For the year",
+            "ended",
+            "March 31,",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Particulars",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Cash flow from Financing Activities:",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Proceeds / (repayment) from short term borrowings",
+            "cells": [
+              "136.52",
+              "537.18",
+              "(29.51)",
+              "427.84"
+            ]
+          },
+          {
+            "label": "Proceeds / (Repayment) of long term borrowings",
+            "cells": [
+              "-",
+              "(157.89)",
+              "(152.72)",
+              "125.54"
+            ]
+          },
+          {
+            "label": "Principal repayment of lease liabilities",
+            "cells": [
+              "(4.40)",
+              "(12.13)",
+              "8.38",
+              "55.64"
+            ]
+          },
+          {
+            "label": "Finance cost paid",
+            "cells": [
+              "(23.89)",
+              "(43.66)",
+              "(125.61)",
+              "(53.96)"
+            ]
+          },
+          {
+            "label": "Issue of Equity shares",
+            "cells": [
+              "-",
+              "-",
+              "1,750.00",
+              "-"
+            ]
+          },
+          {
+            "label": "Issue of Preference Shares",
+            "cells": [
+              "-",
+              "-",
+              "20.01",
+              "1,322.99"
+            ]
+          },
+          {
+            "label": "Buyback of Equity shares",
+            "cells": [
+              "-",
+              "(1.60)",
+              "-",
+              "-"
+            ]
+          },
+          {
+            "label": "Net Cash from / (used in) Financing Activities (C)",
+            "cells": [
+              "108.23",
+              "321.90",
+              "1,470.56",
+              "1,878.06"
+            ]
+          },
+          {
+            "label": "Net Increase/(Decrease) in cash & cash equivalents (A+B+C)",
+            "cells": [
+              "(98.59)",
+              "(632.91)",
+              "(137.49)",
+              "759.73"
+            ]
+          },
+          {
+            "label": "Cash and cash equivalents at the beginning of the year / period",
+            "cells": [
+              "386.32",
+              "1,019.24",
+              "1,156.73",
+              "397.00"
+            ]
+          },
+          {
+            "label": "Cash and cash equivalents at the end of the year / period",
+            "cells": [
+              "287.74",
+              "386.32",
+              "1,019.24",
+              "1,156.73"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

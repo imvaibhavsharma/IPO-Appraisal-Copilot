@@ -1,0 +1,305 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2381,
+  "tokens_out": 1292,
+  "recorded_at": "2026-12-13T14:13:15.160808+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "Summary of restated consolidated statement of profit and loss",
+        "unit_note": "(in ₹ million, unless otherwise stated)",
+        "columns": [
+          [
+            "For the period",
+            "ended June 30,",
+            "2026"
+          ],
+          [
+            "For the year ended March 31,",
+            "2026"
+          ],
+          [
+            "2025"
+          ],
+          [
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Revenue from Operations",
+            "cells": [
+              "360.08",
+              "3,626.48",
+              "4,690.80",
+              "4,281.89"
+            ]
+          },
+          {
+            "label": "Other Income",
+            "cells": [
+              "13.16",
+              "72.91",
+              "53.10",
+              "37.07"
+            ]
+          },
+          {
+            "label": "Total Income",
+            "cells": [
+              "373.24",
+              "3,699.39",
+              "4,743.90",
+              "4,318.96"
+            ]
+          },
+          {
+            "label": "Expenses",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Cost of Materials Consumed",
+            "cells": [
+              "834.62",
+              "1,655.54",
+              "2,153.09",
+              "2,132.75"
+            ]
+          },
+          {
+            "label": "Changes in Inventories of Finished Goods",
+            "cells": [
+              "(610.32)",
+              "119.69",
+              "(106.98)",
+              "66.55"
+            ]
+          },
+          {
+            "label": "Employee Benefits Expenses",
+            "cells": [
+              "155.94",
+              "495.83",
+              "444.35",
+              "130.55"
+            ]
+          },
+          {
+            "label": "Finance Costs",
+            "cells": [
+              "36.36",
+              "106.16",
+              "177.42",
+              "76.81"
+            ]
+          },
+          {
+            "label": "Depreciation and Amortisation Expenses",
+            "cells": [
+              "83.91",
+              "313.35",
+              "265.91",
+              "133.95"
+            ]
+          },
+          {
+            "label": "Other expenses",
+            "cells": [
+              "110.22",
+              "309.24",
+              "809.70",
+              "828.80"
+            ]
+          },
+          {
+            "label": "Total expenses",
+            "cells": [
+              "610.72",
+              "2,999.80",
+              "3,743.49",
+              "3,369.41"
+            ]
+          },
+          {
+            "label": "Profit / (Loss) before exceptional and extraordinary items and tax",
+            "cells": [
+              "(237.48)",
+              "699.59",
+              "1,000.41",
+              "949.55"
+            ]
+          },
+          {
+            "label": "Exceptional items",
+            "cells": [
+              "-",
+              "-",
+              "7.76",
+              "4.05"
+            ]
+          },
+          {
+            "label": "Restated Profit before tax",
+            "cells": [
+              "(237.48)",
+              "699.59",
+              "992.65",
+              "945.50"
+            ]
+          },
+          {
+            "label": "Tax expense",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Current tax",
+            "cells": [
+              "-",
+              "170.62",
+              "218.50",
+              "211.50"
+            ]
+          },
+          {
+            "label": "MAT Credit",
+            "cells": [
+              "-",
+              "-",
+              "-",
+              "15.02"
+            ]
+          },
+          {
+            "label": "Deferred tax",
+            "cells": [
+              "(60.12)",
+              "20.16",
+              "46.58",
+              "33.55"
+            ]
+          },
+          {
+            "label": "Restated Profit for the year, net of Tax",
+            "cells": [
+              "(177.37)",
+              "508.80",
+              "727.57",
+              "685.43"
+            ]
+          },
+          {
+            "label": "Other Comprehensive Income",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "(i) Items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "-Re-measurement of the Gain /(Loss) of defined benefit plans",
+            "cells": [
+              "0.63",
+              "(2.59)",
+              "(0.38)",
+              "1.37"
+            ]
+          },
+          {
+            "label": "(ii) Income tax relating to items that will not be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "- Tax relating to re-measurement of defined benefit plans",
+            "cells": [
+              "(0.16)",
+              "0.65",
+              "0.10",
+              "(0.36)"
+            ]
+          },
+          {
+            "label": "(iii) Items that will be reclassified to profit or loss",
+            "cells": [
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "- Exchange Difference on Translation of Foreign Operations",
+            "cells": [
+              "1.01",
+              "2.16",
+              "0.37",
+              "-"
+            ]
+          },
+          {
+            "label": "Total Other Comprehensive Income",
+            "cells": [
+              "1.48",
+              "0.22",
+              "0.08",
+              "1.01"
+            ]
+          },
+          {
+            "label": "Total Comprehensive Income for the period",
+            "cells": [
+              "(175.88)",
+              "509.02",
+              "727.65",
+              "686.45"
+            ]
+          },
+          {
+            "label": "Basic earnings per share (face value of ₹ 2 each) (in ₹)",
+            "cells": [
+              "(3.20)",
+              "9.19",
+              "13.38",
+              "62.61"
+            ]
+          },
+          {
+            "label": "Diluted earnings per share (face value of ₹ 2 each) (in ₹)",
+            "cells": [
+              "(3.20)",
+              "8.88",
+              "12.70",
+              "13.63"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 768,
+  "recorded_at": "2026-12-13T14:23:25.016607+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "",
+        "unit_note": "(₹ in million, unless stated otherwise)",
+        "columns": [
+          [
+            "As at and for the",
+            "three months",
+            "ended June 30,",
+            "2026*"
+          ],
+          [
+            "As at and for the Fiscal year ended",
+            "March 31,",
+            "2026"
+          ],
+          [
+            "March 31,",
+            "2025"
+          ],
+          [
+            "March 31,",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Basic earnings per share (in ₹)",
+            "cells": [
+              "(3.20)*",
+              "9.19",
+              "13.38",
+              "62.61"
+            ]
+          },
+          {
+            "label": "Diluted earnings per share (in ₹)",
+            "cells": [
+              "(3.20)*",
+              "8.88",
+              "12.70",
+              "13.63"
+            ]
+          },
+          {
+            "label": "EBITDA (in ₹ million)",
+            "cells": [
+              "(130.37)",
+              "1,046.18",
+              "1,390.64",
+              "1,123.24"
+            ]
+          },
+          {
+            "label": "Net Worth (in ₹ million)",
+            "cells": [
+              "5,385.37",
+              "5,531.59",
+              "4,901.38",
+              "2,301.30"
+            ]
+          },
+          {
+            "label": "Return on Net Worth (%)",
+            "cells": [
+              "(3.25)",
+              "9.75",
+              "20.20",
+              "52.72"
+            ]
+          },
+          {
+            "label": "Net Asset Value per Equity Share (in ₹)",
+            "cells": [
+              "94.01",
+              "96.57",
+              "85.57",
+              "45.77"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "",
+        "unit_note": "",
+        "columns": [
+          [
+            "As at and for the",
+            "three months",
+            "ended June 30,",
+            "2026*"
+          ],
+          [
+            "As at and for the Fiscal year ended",
+            "March 31,",
+            "2026"
+          ],
+          [
+            "March 31,",
+            "2025"
+          ],
+          [
+            "March 31,",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Basic earnings per share (in ₹)",
+            "cells": [
+              "(3.20)*",
+              "9.19",
+              "13.38",
+              "62.61"
+            ]
+          },
+          {
+            "label": "Diluted earnings per share (in ₹)",
+            "cells": [
+              "(3.20)*",
+              "8.88",
+              "12.70",
+              "13.63"
+            ]
+          },
+          {
+            "label": "EBITDA (in ₹ million)",
+            "cells": [
+              "(130.37)",
+              "1,046.18",
+              "1,390.64",
+              "1,123.24"
+            ]
+          },
+          {
+            "label": "Net Worth (in ₹ million)",
+            "cells": [
+              "5,385.37",
+              "5,531.59",
+              "4,901.38",
+              "2,301.30"
+            ]
+          },
+          {
+            "label": "Return on Net Worth (%)",
+            "cells": [
+              "(3.25)",
+              "9.75",
+              "20.20",
+              "52.72"
+            ]
+          },
+          {
+            "label": "Net Asset Value per Equity Share (in ₹)",
+            "cells": [
+              "94.01",
+              "96.57",
+              "85.57",
+              "45.77"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -13,7 +13,7 @@
       "state": "In review",
       "updated_at": "2026-10-13T11:10:00Z",
       "conclusion": "Manual review required",
-      "open_blocking": 5
+      "open_blocking": 4
     }
   ],
   "next_cursor": null

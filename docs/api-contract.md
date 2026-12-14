@@ -18,7 +18,7 @@ for a change to this file first, then both sides follow it.
 | --- | --- |
 | Base URL | `/api/v1` (Vite proxies `/api` to `http://localhost:8000` in dev) |
 | Format | JSON, `snake_case` keys, UTF-8 |
-| Money and all numbers | **Strings** holding exact decimals in the base unit (`"2553600000"` is ₹255.36 crore). Never parse to JS `number` for arithmetic; the frontend never computes. Show `display_value`, which the server formats with the bank's rounding convention so screens, the IPO Working and the IC Note agree |
+| Money and all numbers | **Strings** holding exact decimals in the base unit (`"2553609100"` is ₹255.36 crore). Never parse to JS `number` for arithmetic; the frontend never computes. Show `display_value`, which the server formats with the bank's rounding convention so screens, the IPO Working and the IC Note agree |
 | Units | `INR`, `INR_per_share`, `shares`, `ratio` (0.25 is 25%), `x`, `days` |
 | Dates and times | Dates `YYYY-MM-DD`. Datetimes ISO 8601 in UTC (`2026-10-14T03:30:00Z`); the UI shows IST |
 | Enums | The design's wording, exactly (`"Manual review"`, `"Not available critical"`, `"Lower band"`); see `frontend/src/api/types.ts` |
@@ -57,8 +57,10 @@ corner (PyMuPDF convention); scale by `rendered_width / page_width`. `bbox` may 
   "page_width": 595.32, "page_height": 841.92 }
 ```
 
-`page_index` is 0-based (PDF.js `pageNumber = page_index + 1`). `page_label` is the printed page number (`null` on
-unnumbered cover pages); always show `page_label` to users, use `page_index` to navigate.
+`page_index` is 0-based (PDF.js `pageNumber = page_index + 1`). `page_label` is the number printed on the page; it is
+`null` wherever nothing is printed (RHP cover pages, short exchange filings, scanned pages until OCR has run) and is
+never guessed. Show `page_label` to users when present, otherwise "PDF page {page_index + 1}"; use `page_index` to
+navigate.
 
 **Period**: `{ "type": "Full year" | "Stub" | "As-on date", "start": "2025-04-01" | null, "end": "2026-03-31", "months": 12 | null, "label": "FY26" }`
 
@@ -68,14 +70,15 @@ unnumbered cover pages); always show `page_label` to users, use `page_index` to 
 | --- | --- |
 | ReportingBasis | `Consolidated`, `Standalone`, `Not applicable` |
 | PriceBasis | `Lower band`, `Upper band`, `None` |
-| Confidence | `High`, `Medium`, `Low` (`null` when there is no value) |
+| Confidence | `High`, `Medium-High`, `Medium`, `Low` (`null` when there is no value) |
+| ValidationBasis | `two_methods`, `two_documents`, `two_pages` (`null` for one reading) |
 | ValidationStatus | `Extracted`, `Auto-validated`, `Conflict`, `Reviewer-confirmed`, `Overridden`, `Reviewer-entered` |
 | Availability | `Available`, `Not available critical`, `Not available non-critical`, `Not applicable`, `Pending` |
 | ExtractionMethod | `Parser`, `Vision`, `OCR`, `Text` |
 | MetricExceptionStatus | `None`, `Division by zero`, `Negative denominator`, `Non-comparable period`, `Unsupported (missing input)`, `Conflict in input` |
 | RuleStatus | `Pass`, `Fail`, `Conditional`, `Manual review` |
 | SectionReviewStatus | `Draft`, `In review`, `Approved`, `Changes requested`, `Changes since approval` |
-| ExceptionType | `Missing field`, `Conflicting value`, `Stale market data`, `Post-decision data`, `Unsupported calculation`, `Calculation guard`, `Low confidence`, `Accounting check failed`, `Excel mismatch`, `Policy breach`, `Policy uncertainty`, `Narrative guard`, `Pipeline failure` |
+| ExceptionType | `Missing field`, `Conflicting value`, `Stale market data`, `Post-decision data`, `Unsupported calculation`, `Calculation guard`, `Low confidence`, `Accounting check failed`, `Excel mismatch`, `Policy breach`, `Policy uncertainty`, `Narrative guard`, `Stale narrative`, `Pipeline failure` |
 | Severity | `Critical`, `High`, `Medium`, `Low` |
 | ExceptionStatus | `Open`, `Resolved`, `Accepted as risk` |
 | CaseState | `Draft`, `Ingesting`, `Extracting`, `Analysing`, `In review`, `Approved`, `Archived`, `Failed: <stage>` |
@@ -119,7 +122,9 @@ unnumbered cover pages); always show `page_label` to users, use `page_index` to 
   "simulated_inputs": ["exposure_summary.csv"], "created_by": "…", "created_at": "…", "updated_at": "…" }
 ```
 
-`AmountTested`: `{ value, display_value, note: "Assumption for testing headroom; not a recommendation", set_by, set_at }`.
+`AmountTested`: `{ value, display_value, note: "Application amount entered by the reviewer; R5 and R6 test the expected allotment (application / 25); not a recommendation", set_by, set_at }`.
+
+A stage may carry an optional `note`. Today only "Public inputs" uses it: when a case files no approved snapshots and a later stage has finished, that stage is `done` with `finished_at: null` and `note: "No approved snapshots filed; nothing to add at this stage"`.
 
 ### Documents and pages
 
@@ -140,6 +145,10 @@ investment_policy, exposure_summary, approved_snapshot, rating_rationale, templa
 Confidential documents the user is not cleared for are listed without `file` access (403 on `/file`).
 
 `Page`: `document_id, page_index, page_label, width, height, section, has_text_layer, ocr_engine | null, language, rotation`.
+`section` (also in every `Citation`) is one of the labels in `backend/app/catalogue/sections.yaml`: for an RHP or DRHP,
+`Cover page`, `Risk factors`, `Capital structure`, `Restated financial information`, ...; for other documents one
+label per document type (`Price band advertisement`, `Anchor allocation`, `Web page snapshot`, ...). It is `null` on
+RHP pages of sections outside that list (Definitions, Offer procedure, ...). Show it as text; never branch on it.
 
 ### Fields (Extracted Field Records), candidates and corrections
 
@@ -162,17 +171,25 @@ mixes bases.
   "value": "508800000", "value_kind": "decimal" | "text" | "date" | "list", "display_value": "₹50.88 crore",
   "unit": "INR", "unit_as_printed": "₹ million", "period": Period | null,
   "reporting_basis": "Consolidated", "availability": "Available", "validation_status": "Auto-validated",
-  "confidence": "High", "source": Citation | null, "chosen_candidate_id": "uuid" | null, "candidate_count": 2,
+  "confidence": "High", "source": Citation | null, "chosen_candidate_id": "uuid" | null,
+  "validation_basis": "two_methods" | "two_documents" | "two_pages" | null, "suggested_candidate_id": "uuid" | null,
+  "left_out": [{ "candidate_id": "uuid", "kind": "superseded_by_rhp", "reason": "…" }] | null, "candidate_count": 2,
   "open_exception_ids": ["uuid"], "note": null, "simulated": false, "created_at": "…", "created_by": "system:s5_validate" }
 ```
 
 `value` is a string for decimals, text and dates, a string array for lists, `null` when unresolved (Conflict),
 missing, pending or Not applicable. Show `availability` and `validation_status` separately: "missing" and
-"conflicting" are different questions.
+"conflicting" are different questions. Show `validation_basis` beside the confidence ("two methods agree", "two
+documents agree", "printed twice in one document: consistency only"); confidence follows it (two_methods High,
+two_documents Medium-High, two_pages or one reading at most Medium). A Conflict has `value: null` and a
+`suggested_candidate_id` (the top-ranked reading): pre-select it in the candidates list so the reviewer confirms it
+with one click and a reason (`select_candidate`); never show it as the value. `left_out` lists candidates that were
+not used, with the reason (a DRHP's once the RHP is in the case, a replaced document, a document published after the
+as-of); they appear in the candidates list with `left_out_reason` and feed the DRHP-to-RHP changes view.
 
 `FieldCandidate`: `candidate_id, field_name, reporting_basis, value, display_value, raw_text, unit_as_printed, period,
 source: Citation, method, model_id | null, prompt_version | null, source_rank (1 = RHP … 5 = aggregator snapshot),
-chosen, created_at`. Candidates are never edited or deleted.
+chosen, suggested, left_out_reason | null, created_at`. Candidates are never edited or deleted.
 
 `Correction` (one of):
 
@@ -197,6 +214,10 @@ Role: Analyst or Reviewer; resolving a Conflict needs Reviewer.
 exception_status, unit, formula, excel_formula, inputs: [{ kind: "field"|"metric", key, record_id, version }], period |
 null, reporting_basis, price_basis, calc_code_version, note, simulated, created_at`. Price-dependent metrics come once
 per band (`Lower band`, `Upper band`); show both side by side. `result` is unrounded; show `display_value`.
+`issuer_reported` is `null` except on a `Non-comparable period` metric for which the issuer prints its own figure:
+`{ label: "Issuer-reported", caveat: "as presented by the issuer; bases differ", field_key, value, display_value,
+printed, record_id, version, source: Citation }`. Show it beside the metric, never in place of it, with the label,
+the caveat and a click-to-source link (Tonbo: FY25 revenue growth 9.55%, RHP printed page 22).
 
 ### Policy checks (Compliance Test Records), limits and conclusion
 
@@ -223,7 +244,10 @@ AmountTested, rules: ComplianceTest[], limits: LimitRow[], conclusion: Conclusio
 ```
 
 `actual_value` keys: `Lower band` / `Upper band` for price-dependent rules, `value` for a single value, fiscal-year
-labels for R3 (`FY24`, `FY25`, `FY26`, each with the field `record_id`), `ratings` (string array) for R1. An entry
+labels for R3 (`FY24`, `FY25`, `FY26`, each with the field `record_id`; a year reported only on the other basis
+appears as `FY24 (Standalone)`, linked to its record, for the reviewer: it is not counted), `ratings` (string array,
+the long-term ratings tested) and `not_tested` (string array, short-term ratings listed only) for R1. `inputs_used`
+entries may carry `basis` and `counted: false` for such other-basis records. An entry
 with `value: null` carries the metric `status` (for example `Unsupported (missing input)`). R7 is always `Conditional`.
 
 `LimitRow`: `name, clause, limit, utilisation, pending, amount_tested, headroom, display: { limit, utilisation, pending,
@@ -239,11 +263,14 @@ pending commitments − amount tested. Exactly one row has `binding: true` (smal
 | `GET /cases/{case_id}/exceptions` | optional `status`, `severity`, `type` | `{ case_id, items: ExceptionRecord[], counts: ExceptionCounts }` | `exceptions.json` |
 | `POST /cases/{case_id}/exceptions/{exception_id}/resolve` | `{ base_version, action: "resolve" \| "accept_as_risk", rationale }` | `ExceptionRecord` (new version) | none |
 
-`ExceptionRecord`: `exception_id, version, type, severity, blocking, status, description, linked_records: [{ record_type:
+`ExceptionRecord`: `exception_id, version, type, severity, blocking, clear_before_final, status, description, linked_records: [{ record_type:
 "field"|"metric"|"rule"|"document"|"ic_note_section", record_id, version, label }], source: Citation | null,
 resolution | null, rationale | null, resolved_by | null, resolved_at | null, created_at`.
 `ExceptionCounts`: `{ open, open_blocking, by_severity: { Critical, High, Medium, Low }, by_type: { [type]: number } }`.
-A Conflicting value is resolved through the field's `select_candidate` correction, not here. `accept_as_risk` is
+A Conflicting value is resolved through the field's `select_candidate` correction, not here. Its severity follows
+materiality: High and `blocking` when the field is critical or the values differ by more than 0.5% (or the gap is not
+measurable, as for lists and text), else Medium and not blocking. Every Conflicting value has `clear_before_final:
+true`: outputs cannot leave Draft while one is open. `accept_as_risk` is
 allowed only where design §9.2 allows it (Reviewer).
 
 ### IC Note sections and approval

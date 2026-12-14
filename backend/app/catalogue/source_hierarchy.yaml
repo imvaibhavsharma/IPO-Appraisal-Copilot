@@ -1,5 +1,8 @@
 # Source ranking from the problem statement (design §9.1). Applied per field,
-# only among sources that legitimately contain that field.
+# only among sources that legitimately contain that field. Every name below is a
+# document type (app/models/enums.py DocumentType); the resolver refuses to load
+# this file if a name is unknown or a document type is covered by none of
+# default_order, document_families and never_a_fact_source.
 default_order:
   - rhp                 # latest version, then addenda
   - official_filing     # exchange, issuer or lead-manager
@@ -8,9 +11,25 @@ default_order:
   - approved_snapshot
 never_a_fact_source:
   - previous_note       # format and logic reference only
+  - template            # IC Note template: layout only
+# Document types not named in an order rank as the type they belong to (decided 12 Dec 2026).
+document_families:
+  rhp_addendum: rhp
+  drhp: rhp                         # an earlier version: left out once the RHP is in the case
+  price_band_ad_en: official_filing
+  price_band_ad_hi: official_filing # the Jansatta ad: a Hindi daily, but the ad is printed in English (scanned, OCR)
+  rating_rationale: official_filing
+  exposure_summary: investment_policy   # bank internal records, with the policy
+# Field keys match exactly or as a glob (anchor.*); a key never covers other fields by prefix.
 field_overrides:
   anchor.*: [anchor_filing, official_filing, rhp]
-  issue.price_band: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
+  issue.price_band_lower: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
+  issue.price_band_upper: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
   issue.lot_size: [rhp_addendum, price_band_ad_en, price_band_ad_hi, official_filing]
 compare_pairs:
   - [price_band_ad_en, price_band_ad_hi]   # mismatch is a Conflict
+# Conflict severity (decided 12 Dec 2026): High and blocking when the field is critical or the largest relative
+# gap from the top-ranked value exceeds this (values that are not numbers have no measurable gap and count as
+# material); otherwise Medium and not blocking. Every conflict must be resolved before outputs leave Draft.
+conflict_materiality:
+  relative_gap: "0.005"

@@ -1,0 +1,36 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 3892,
+  "tokens_out": 1103,
+  "recorded_at": "2026-12-14T15:02:38.641173+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "Tonbo Imaging owns {{P42}} of its intellectual property, ensuring full control over its technology roadmap.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "The company’s proprietary portfolio includes advanced optics, AI‑accelerated image processing, low‑SWaP sensors and high‑power microwave systems developed in‑house.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "It operates a software‑led, modular design approach that enables scalable product configurations across defence platforms.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "Tonbo has established an R&D centre in Bengaluru focused on cost‑reduction and new technology development.",
+        "pages": [
+          258
+        ]
+      }
+    ]
+  }
+}

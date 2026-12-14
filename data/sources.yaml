@@ -1,0 +1,183 @@
+# Source documents for the Tonbo case. The PDFs are NOT in git (data/raw is gitignored): get them from the team's
+# shared Drive folder (link shared privately, never written in this repo) into data/raw/tonbo/, then check them:
+#
+#     cd backend && python scripts/check_sources.py
+#
+# Each entry pins the exact file by SHA-256, so everyone extracts from identical bytes and gold citations
+# (page index + bbox) match. When a file is added or replaced, update its entry here in the same commit.
+#
+# as_of: relation to the case's appraisal as-of date (data/gold/tonbo_gold.yaml: 2026-10-14). Files dated after it
+# are post-decision data: ingested to demonstrate the point-in-time rule, excluded from the analysis.
+# share: "public filing" (issuer, SEBI or exchange document) or "third-party site" (a copy of someone else's web
+# page: keep in Drive only, never republish, even if the repo goes public).
+
+appraisal_as_of: "2026-10-14"
+files:
+  - path: tonbo/rhp.pdf
+    what: Red Herring Prospectus dated October 10, 2026
+    publisher: Issuer (filed with SEBI and the exchanges)
+    dated: "2026-10-10"
+    as_of: before
+    share: public filing
+    text_layer: true
+    pages: 554
+    bytes: 8372803
+    sha256: 85e1fde8bb467bb48ef2ef63f771bee0992ab0f916e91a63c911a036ec6533bf
+    used_for: main source of issue terms, shareholding and restated financials (gold set)
+
+  - path: tonbo/drhp.pdf
+    what: Draft Red Herring Prospectus dated August 4, 2026
+    publisher: Issuer (filed with SEBI)
+    dated: "2026-08-04"
+    as_of: before
+    share: public filing
+    text_layer: true
+    pages: 537
+    bytes: 9715069
+    sha256: 3b0c9374c0d7424eb1ff297f3d08ee7d8dca645892c0858162ebc77e2b760ef2
+    used_for: earlier version of the offer document; DRHP vs RHP version diff
+
+  - path: tonbo/price_band_ad_en.pdf
+    what: Price band advertisement (English)
+    publisher: Issuer (newspaper advertisement)
+    dated: "2026-10-11"
+    dated_note: from the PDF's creation date; the ad itself carries no publication date
+    as_of: before
+    share: public filing
+    text_layer: true
+    pages: 6
+    bytes: 1070342
+    sha256: 947211830c22f409884f24df2a43d88bb504f5d64861b4ae96fc3111a3a7ac7a
+    used_for: price band ₹665–700 and minimum bid lot of 21 (gold); renders ₹ as a backtick in its text layer
+
+  - path: tonbo/price_band_ad_jansatta.pdf
+    what: Price band advertisement as printed in Jansatta (Hindi daily), New Delhi edition, pages 24-29
+    publisher: Issuer advertisement; scan from the Jansatta e-paper (epaper.jansatta.com)
+    dated: "2026-10-12"
+    dated_note: from the masthead, "12 अक्टूबर, 2026" (Devanagari); the ad text itself is English
+    as_of: before
+    share: third-party site
+    share_note: the ad is the issuer's, but the page images are the newspaper's e-paper; keep in Drive only
+    text_layer: false
+    pages: 6
+    bytes: 3871179
+    sha256: 36f860fdb592dd15f27947683204c5a90e0bf7e60e4f5944fbe8f91c04173520
+    used_for: >-
+      OCR of a real scanned ad (Hindi masthead and date, English body); second source for price band, lot and
+      dates; prints P/E 78.83x / 74.89x and offer size ₹8,520.92 mn at the cap (net of a ₹65 employee discount,
+      so the issue-size sanity check flags it for a reviewer)
+
+  - path: tonbo/anchor_letter.pdf
+    what: Anchor investor allocation letter to the exchanges, dated October 14, 2026
+    publisher: Issuer (stock exchange filing)
+    dated: "2026-10-14"
+    as_of: same day
+    share: public filing
+    text_layer: true
+    pages: 7
+    bytes: 334063
+    sha256: 1535eb67a86143a95997042a7091c0bf6ef0e6c28ff552edd2c5c331f01f5777
+    used_for: anchor allocation, 36,48,013 shares for ₹2,55,36,09,100 (gold, page index 3)
+
+  - path: tonbo/anchor_letter_scanned.pdf
+    what: Scanned copy of the anchor allocation letter (no text layer)
+    publisher: Issuer (stock exchange filing)
+    dated: "2026-10-14"
+    as_of: same day
+    share: public filing
+    text_layer: false
+    pages: 7
+    bytes: 2177841
+    sha256: 7cb8e14c4884ba5dcbc1ab0dff71f4259c15d84e77649f23f72f950b32cf8511
+    used_for: OCR test; results must match anchor_letter.pdf
+
+  - path: tonbo/nse_issue_info.pdf
+    what: NSE issue information page (issue terms, bid lot, dates)
+    publisher: NSE website
+    dated: "2026-12-12"
+    dated_note: captured 12 Dec 2026, after the as-of date; the issue terms on it are static
+    as_of: after
+    share: public filing
+    text_layer: true
+    pages: 3
+    bytes: 151662
+    sha256: bd33ec0902c694ac7c2c5ad2b27e66dbdfe77659464125a167b002af8dae1609
+    used_for: cross-check of bid lot (21) and dates; snapshot handling
+
+  - path: tonbo/nse_post_anchor.pdf
+    what: NSE security parameters after anchor allocation
+    publisher: NSE website
+    dated: "2026-10-14"
+    as_of: same day
+    share: public filing
+    text_layer: true
+    pages: 3
+    bytes: 107044
+    sha256: 57ce4638d8d3215b914e927f715c849280063d582df6fdff5040150c85af1c87
+    used_for: issue size and anchor portion cross-check
+
+  - path: tonbo/nse_bid_details_2026-12-12.pdf
+    what: NSE bid and subscription details (scanned, no text layer)
+    publisher: NSE website
+    dated: "2026-12-12"
+    as_of: after
+    share: public filing
+    text_layer: false
+    pages: 5
+    bytes: 558237
+    sha256: 7bd1434869025cfd1ac281ad88b9be938f1a240f88fe9ba03af422751dd8f382
+    used_for: post-decision data example (subscription figures); excluded from analysis
+
+  - path: tonbo/basis_of_allotment_ad_en_2026-10-22.pdf
+    what: Basis of allotment advertisement (English)
+    publisher: Issuer (newspaper advertisement)
+    dated: "2026-10-22"
+    as_of: after
+    share: public filing
+    text_layer: true
+    pages: 3
+    bytes: 501659
+    sha256: f9fc3b746156810df82c1f01b4c4c0f6bdbf05305e1f5f12984fd72b14465349
+    used_for: post-decision data example; excluded from analysis
+
+  - path: tonbo/jmfl_track_record_2026-11-15.pdf
+    what: JM Financial track record disclosure for the issue, last updated 15 Nov 2026
+    publisher: JM Financial (BRLM website, SEBI-mandated disclosure)
+    dated: "2026-11-15"
+    as_of: after
+    share: public filing
+    text_layer: true
+    pages: 3
+    bytes: 150559
+    sha256: d0968421816f5ed928f542ceebd9d60506e90595e6907ee1505ec42062626f4e
+    used_for: post-decision data example; excluded from analysis
+
+  - path: tonbo/chittorgarh_2026-12-12.pdf
+    what: Chittorgarh IPO page (aggregator)
+    publisher: chittorgarh.com
+    dated: "2026-12-12"
+    as_of: after
+    share: third-party site
+    text_layer: true
+    pages: 14
+    bytes: 3039153
+    sha256: ec8f3abc7d06f001997f4f2ef292fb58ca6029247eb209e3e73536d6a4e09f82
+    used_for: aggregator cross-check (never a primary source); post-decision as captured
+
+  - path: tonbo/investorgain.pdf
+    what: Investorgain IPO page (aggregator; shows live GMP and subscription)
+    publisher: investorgain.com
+    dated: "2026-12-12"
+    dated_note: undated capture; its subscription figures mean it is after the bid close
+    as_of: after
+    share: third-party site
+    text_layer: true
+    pages: 10
+    bytes: 1913615
+    sha256: 8f687d2353b688ce297dcd0df8ea49bc704697a7bd7c9f2dfee1dbfdd72c8f60
+    used_for: aggregator cross-check (never a primary source); GMP is never used
+
+# Final document set (12 Dec 2026): no further source documents will arrive. The credit rating is taken from the
+# RHP (risk factor 49, PDF page index 74: Crisil BBB+/Stable long term, A2 short term, on bank facilities); no
+# Hindi-language ad text exists (Jansatta carries the English ad); no second (SME) RHP: SME cases are unit-tested.
+wanted: []

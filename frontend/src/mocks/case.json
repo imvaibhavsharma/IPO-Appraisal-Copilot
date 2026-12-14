@@ -72,25 +72,26 @@
   ],
   "exception_counts": {
     "open": 6,
-    "open_blocking": 5,
+    "open_blocking": 4,
     "by_severity": {
-      "Critical": 2,
+      "Critical": 1,
       "High": 3,
-      "Medium": 1,
+      "Medium": 2,
       "Low": 0
     },
     "by_type": {
       "Conflicting value": 1,
       "Stale market data": 1,
-      "Missing field": 2,
+      "Missing field": 1,
       "Unsupported calculation": 1,
-      "Policy uncertainty": 1
+      "Policy uncertainty": 1,
+      "Calculation guard": 1
     }
   },
   "conclusion": {
     "text": "Manual review required",
     "reasons": [
-      "rules at Manual review: R1, R4",
+      "rules at Manual review: R3, R4",
       "policy version unconfirmed"
     ]
   },

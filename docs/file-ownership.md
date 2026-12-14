@@ -8,16 +8,16 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `backend/app/main.py` | API | FastAPI application entry point | Vaibhav | done |  |
 | 2 | `backend/app/config.py` | Core | Typed settings read from environment variables (.env in local dev) | Vaibhav | done |  |
-| 3 | `backend/app/api/deps.py` | API | Request dependencies: DB session, current user, role checks enforced on every request |  | stub |  |
-| 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions |  | stub | ✓ |
-| 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image |  | stub | ✓ |
-| 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value |  | stub | ✓ |
-| 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk |  | stub |  |
-| 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) |  | stub |  |
-| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports |  | stub |  |
-| 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV |  | stub |  |
+| 3 | `backend/app/api/deps.py` + `errors.py` + `serializers.py` + `backend/tests/test_api_foundations.py` | API | Request dependencies: DB session, demo user (X-Demo-User), role checks, maker-checker, clearance + Confidential access log, optimistic lock, case guards; contract error envelope; rows to contract shapes | Kushagra | in progress |  |
+| 4 | `backend/app/api/cases.py` | API | Case endpoints: create case, set appraisal as-of time, read state, list versions; stage status in `case_view.py` (14 Dec, Vaibhav: "Public inputs" done with a note when no snapshots are filed and a later stage has finished) | Kushagra | done (contract tests in Step 5) | ✓ |
+| 5 | `backend/app/api/documents.py` | API | Document endpoints: presigned upload URL, register upload, list documents, page image | Kushagra | done (contract tests in Step 5) | ✓ |
+| 6 | `backend/app/api/fields.py` | API | Field endpoints: list resolved fields with candidates, switch reporting basis, correct a value | Kushagra | done (contract tests in Step 5) | ✓ |
+| 7 | `backend/app/api/exceptions.py` | API | Exception endpoints: list grouped by type/severity, resolve, accept as risk | Kushagra | done (contract tests in Step 5) |  |
+| 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) | Kushagra | in progress (sections done; case approval not in the contract yet) |  |
+| 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports | Kushagra | done (contract tests in Step 5) |  |
+| 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV | Kushagra | done (contract tests in Step 5) |  |
 | 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
-| 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS |  | stub | ✓ |
+| 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS | Vaibhav | done | ✓ |
 | 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |
 | 14 | `backend/app/core/audit_chain.py` | Core | Hash chain for append-only audit events | Vaibhav | done |  |
 | 15 | `backend/app/core/decimal_ctx.py` | Core | Fixed Decimal context and safe conversion | Vaibhav | done |  |
@@ -41,24 +41,24 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
-| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction |  | stub | ✓ |
-| 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates |  | stub | ✓ |
-| 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection |  | stub |  |
-| 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation |  | stub | ✓ |
-| 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label |  | stub | ✓ |
-| 41 | `backend/app/pipeline/s2_parse/ocr.py` | 2 Parse/OCR | OCR for scanned pages: Textract (English) with Tesseract fallback; Hindi via vision model |  | stub |  |
-| 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (pdfplumber/Camelot); header paths per cell; joins multi-page tables |  | stub | ✓ |
-| 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP pages by the running section header (SEBI ICDR headings) |  | stub | ✓ |
+| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | in progress (stages 2–8 inline: run_extraction, run_generate; queue and downstream re-runs to come) | ✓ |
+| 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality; links duplicates | Vaibhav | done | ✓ |
+| 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
+| 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
+| 40 | `backend/app/pipeline/s2_parse/page_labels.py` | 2 Parse/OCR | Maps PDF page index to the printed page label | Vaibhav | done | ✓ |
+| 41 | `backend/app/pipeline/s2_parse/ocr.py` + `backend/tests/test_ocr.py` | 2 Parse/OCR | OCR for scanned pages with Tesseract (API image): words in PDF points like the text layer's; table layout (shaded fill whitened, rules removed, second pass for missed words); whole-factor upscale of an image page; documented clean-ups; scanned anchor letter matches the text letter row by row; Jansatta ad equals the English ad | Vaibhav | done | ✓ |
+| 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (PyMuPDF table finder, pdfplumber's algorithm); header paths per cell; joins multi-page tables | Vaibhav | done | ✓ |
+| 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP/DRHP pages from the table of contents and section headings (SEBI ICDR headings) | Vaibhav | done | ✓ |
 | 44 | `backend/app/pipeline/s3_classify/llm_fallback.py` | 3 Classify | LLM labels only pages the rules could not label |  | stub |  |
-| 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by header path |  | stub | ✓ |
-| 46 | `backend/app/pipeline/s4_extract/vision_reader.py` | 4 Extract | Method B: vision model reads the page image independently |  | stub |  |
-| 47 | `backend/app/pipeline/s4_extract/text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, risks, objects) as cited candidates |  | stub | ✓ |
-| 48 | `backend/app/pipeline/s4_extract/anchor.py` | 4 Extract | Parses the anchor allocation file into per-investor rows with category |  | stub |  |
+| 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by statement (incl. other financial information: accounting ratios, non-GAAP reconciliations, capitalisation), row label and column period/basis; Fiscal banners; refusals as issues; stores cited candidates once | Vaibhav | done | ✓ |
+| 46 | `backend/app/pipeline/s4_extract/vision_reader.py` + `backend/tests/test_vision_reader.py` | 4 Extract | Method B: the vision model transcribes the page image's tables; code maps them with table_reader (shared mapping, independent reading); box from the text layer only when the figure matches | Vaibhav | done | ✓ |
+| 47 | `backend/app/pipeline/s4_extract/text_fields.py` + `backend/tests/test_text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, rating) from the text layer as cited candidates; prose groups (industry, risks, objects) left to the LLM extractor | Vaibhav | done | ✓ |
+| 48 | `backend/app/pipeline/s4_extract/anchor.py` + `backend/tests/test_anchor.py` | 4 Extract | Parses the anchor allocation letter (text layer) into per-investor rows, totals and the MF and insurer schedules; cross-checks rows, totals, stated subtotals and schedule membership; category only from the letter's own schedules when they sum to their TOTAL; reads OCR'd letters too | Vaibhav | done | ✓ |
 | 49 | `backend/app/pipeline/s5_validate/normalise.py` | 5 Validate | Parses numbers straight to Decimal; units (₹ lakh/crore/million), brackets, dashes, periods, basis | Vaibhav | done | ✓ |
-| 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance |  | stub | ✓ |
-| 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis | Vaibhav | done |  |
-| 52 | `backend/app/pipeline/s5_validate/availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable |  | stub | ✓ |
-| 53 | `backend/app/pipeline/s5_validate/confidence.py` | 5 Validate | Assigns rule-based High/Medium/Low bands |  | stub |  |
+| 50 | `backend/app/pipeline/s5_validate/resolver.py` | 5 Validate | Resolves each field from candidates via source hierarchy; raises Conflict beyond tolerance; table rows (anchor allocations, peers) agree only when every printed column does; a bank figure read for another industry or group than the current one is left out (`other_scope`); a scan and its text-layer copy of the same document (same type, date and figures) resolve to the text copy, OCR text differences logged as Info | Vaibhav | done | ✓ |
+| 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis (check 2 deducts exceptional items as Schedule III prints them: sign-off pending) | Vaibhav | done | ✓ |
+| 52 | `backend/app/pipeline/s5_validate/availability.py` + `backend/tests/test_availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable | Vaibhav | done | ✓ |
+| 53 | `backend/app/pipeline/s5_validate/confidence.py` + `backend/tests/test_confidence.py` | 5 Validate | Runs the accounting checks on resolved values; lowers covered fields to Low with one exception per failing check; restores and resolves when it passes; never lowers reviewer-confirmed values | Vaibhav | done | ✓ |
 | 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time |  | stub |  |
 | 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric | Vaibhav | done | ✓ |
 | 56 | `backend/app/pipeline/s6_calculate/graph.py` | 6 Calculate | Metric dependency graph; cycle check at start-up; downstream recompute set | Vaibhav | done |  |
@@ -71,38 +71,48 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale | Vaibhav | done | ✓ |
 | 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit | Vaibhav | done | ✓ |
 | 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations | Vaibhav | done | ✓ |
-| 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built |  | stub | ✓ |
-| 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets |  | stub | ✓ |
-| 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every cell with Python |  | stub |  |
-| 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Fills the IC Note docxtpl template; tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice |  | stub | ✓ |
-| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims |  | stub |  |
+| 66 | `backend/app/pipeline/s8_generate/freeze.py` | 8 Generate | Freezes the case into a Case Version (manifest + hash) before any output is built; same records give the same version; Draft reasons | Vaibhav | done | ✓ |
+| 67 | `backend/app/pipeline/s8_generate/excel_working.py` | 8 Generate | Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anchors, exceptions, sources sheets | Vaibhav | done | ✓ |
+| 68 | `backend/app/pipeline/s8_generate/excel_recalc.py` + `backend/tests/test_excel_recalc.py` | 8 Generate | Recalculates the workbook in headless LibreOffice and reconciles every formula cell with Python; a mismatch raises Excel mismatch and blocks export | Vaibhav | done |  |
+| 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note (built-in layout until the bank's docxtpl template arrives); tags paragraphs Extracted/Calculated/AI narrative; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
+| 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims; dates and period phrases only from the case's own records (KnownDates) | Vaibhav | done |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links |  | stub |  |
 | 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns |  | stub |  |
-| 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark |  | stub |  |
-| 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) |  | stub | ✓ |
-| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API |  | stub |  |
-| 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version |  | stub |  |
-| 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ |  | stub | ✓ |
+| 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
+| 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) | Vaibhav | done | ✓ |
+| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API | Vaibhav | done |  |
+| 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version | Vaibhav | done |  |
+| 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ | Vaibhav | done | ✓ |
 | 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider (Claude family), temperature 0, pinned model ID |  | stub |  |
 | 79 | `backend/app/llm/providers/openai_api.py` | LLM | ChatGPT API provider, Public documents only |  | stub |  |
 | 80 | `backend/app/llm/prompts/classify_page.v1.md` | LLM | Prompt: Label an RHP page with one of the 13 sections, or 'unknown'. |  | stub |  |
 | 81 | `backend/app/llm/prompts/extract_field_group.v1.md` | LLM | Prompt: Extract one field group as strict JSON with raw text, unit as printed, period, page, box. |  | stub |  |
-| 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: Read numbers from a page image for the listed fields; never compute or infer. |  | stub |  |
-| 83 | `backend/app/llm/prompts/narrative_section.v1.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. |  | stub |  |
+| 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: transcribe every table on a page image as printed (title, unit note, headers, rows); never compute or infer | Vaibhav | done | ✓ |
+| 83 | `backend/app/llm/prompts/narrative_section.v1.md`, `narrative_section.v2.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. v2 (live): dates and periods only from the Known periods and dates block | Vaibhav | done |  |
 | 84 | `backend/app/workers/queue.py` | Workers | Queue abstraction: inline (local dev) or SQS (visibility heartbeat, DLQ) |  | stub |  |
 | 85 | `backend/app/workers/worker.py` | Workers | Worker loop: pulls jobs, runs idempotent stage functions, moves failures to Failed states |  | stub |  |
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
 | 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
 | 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |
-| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
-| 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections |  | draft |  |
+| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations; every metric names its definition_source and display rule (aligned to the bank's working, 14 Dec 2026) | Vaibhav | done | ✓ |
+| 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections and the headings that start them | Vaibhav | done | ✓ |
+| 144 | `backend/app/catalogue/row_labels.yaml` + `backend/tests/test_table_reader.py` | Catalogue | Config: which statement and printed row label carry each financial field (method A) | Vaibhav | done | ✓ |
+| 145 | `backend/app/pipeline/s6_calculate/records.py` | 6 Calculate | Stores engine results as Calculated Metric Records (append-only, unchanged results not rewritten, inputs cited by record and argument, keys no longer produced retired); calculate_case | Vaibhav | done | ✓ |
+| 146 | `backend/app/pipeline/s7_policy/records.py` | 7 Policy | Stores rule results as Compliance Test Records (append-only, reviewer notes and deviations carried); evaluate_case | Vaibhav | done | ✓ |
+| 147 | `backend/tests/test_generate.py` + `backend/migrations/versions/0003_metric_note.py` | Tests | Generate stage: both files from one frozen version, live formulas on input cells, DRAFT while critical open, recommendation empty, rerun gives the same version | Vaibhav | done | ✓ |
+| 148 | `backend/app/pipeline/s8_generate/narrative.py` | 8 Generate | Strengths and Key risks from the RHP's own pages: public-source placeholders only, guarded, cited; Narrative guard exception when a sentence is blocked; locked sections kept | Vaibhav | done | ✓ |
+| 149 | `backend/tests/test_llm.py` + `backend/tests/fixtures/llm/narrative_section/` | Tests | Router refuses non-Public data for Groq/OpenAI, retry on invalid JSON, cache, mock replay and recording, Groq 429 backoff, no key in errors; recorded Groq fixtures | Vaibhav | done | ✓ |
+| 150 | `backend/app/pipeline/s4_extract/industry_map.py` + `backend/app/catalogue/industry_map.yaml` | 4 Extract | Issuer industry (RHP wording) to the bank's industry category by an explicit table (simulated); ambiguous or unmapped gives a Policy uncertainty exception and R6 Manual review; a reviewer's pick is used as is | Vaibhav | done | ✓ |
+| 151 | `backend/tests/test_industry_map.py` | Tests | Table names only the bank's categories; defence electronics ambiguous; whole-word matching; mapped category cited to its row; reviewer pick; one exception, resolved once the category is known | Vaibhav | done | ✓ |
+| 152 | `backend/app/pipeline/s4_extract/peers.py` + `backend/tests/test_peers.py` | 4 Extract | Listed industry peers from the RHP's comparison table: fixed SEBI header only; P/E = price / diluted EPS within rounding; highest, lowest and average match the section's summary; otherwise nothing stored; printed average P/E as its own cited field; a standalone peer named in the note | Vaibhav | done | ✓ |
+| 153 | `backend/scripts/recalc_check.py` + `backend/tests/test_recalc_check.py` + `make recalc-check` + `backend/.dockerignore` | Tools | Tonbo end to end in a throwaway SQLite database inside the API image; reports the LibreOffice recalculation: formula cells reconciled against Python and every mismatch; exit 1 on a mismatch or no LibreOffice | Vaibhav | done | ✓ |
 | 91 | `backend/app/catalogue/ic_note_template.yaml` | Catalogue | Config: ic note template |  | draft |  |
 | 92 | `backend/tests/test_normalise.py` | Tests | Number/unit/period parsing cases from design §4.5 | Vaibhav | done |  |
-| 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 |  | stub |  |
+| 93 | `backend/tests/test_resolver.py` | Tests | Source hierarchy and conflict cases from design §9.1 | Vaibhav | done |  |
 | 94 | `backend/tests/test_accounting_checks.py` | Tests | Seven checks from design §7.3 | Vaibhav | done |  |
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
-| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9 |  | stub |  |
+| 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9; known and unknown dates and period phrases | Vaibhav | done |  |
 | 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 |  | stub |  |
 | 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 |  | stub |  |
 | 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. | Rashmi | done | ✓ |
@@ -116,14 +126,14 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. | Rashmi | done |  |
 | 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | in progress | ✓ |
 | 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
-| 111 | `scripts/eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage |  | stub |  |
-| 112 | `scripts/seed_demo.py` | Evaluation | Seeds a demo case (Tonbo) with simulated bank files for the walkthrough |  | stub |  |
+| 111 | `scripts/eval_gold.py` + `backend/tests/test_eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage | Vaibhav | done |  |
+| 112 | `backend/scripts/seed_demo.py` + `backend/tests/test_seed_demo.py` + `make demo` | Evaluation | Loads the frozen Tonbo demo case through the API in-process: demo users and case with the frontend mocks' fixed IDs, eight documents (both anchor copies, the Jansatta scan, simulated bank files), one full run with the mock LLM replaying recorded answers; idempotent; prints a fingerprint of the results (reproducible) | Vaibhav | done | ✓ |
 | 113 | `infra/aws-plan.md` | Infra | AWS plan sized to USD 100 + cost per IPO |  | stub |  |
 | 114 | `backend/app/pipeline/s1_ingest/version_diff.py` | 1 Ingest | Field-level diff between declared document versions (DRHP → RHP → addendum); latest wins |  | stub |  |
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
-| 116 | `backend/app/pipeline/s4_extract/exposure.py` | 4 Extract | Parses the Capital Market Exposure summary into holding, issuer/group/industry exposure, limits |  | stub | ✓ |
+| 116 | `backend/app/pipeline/s4_extract/exposure.py` + `backend/tests/test_exposure.py` | 4 Extract | Parses the Capital Market Exposure summary (CSV/XLSX) and the commitment ledger into holding, industry/group utilisation and pending commitments, cited to cells, each industry/group figure tagged with the name it was read for; Simulated data enforced | Vaibhav | done | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
-| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 |  | stub | ✓ |
+| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 | Vaibhav | done | ✓ |
 | 119 | `backend/app/models/enums.py` | Data model | Every enumerated value, stored with the design's wording | Vaibhav | done | ✓ |
 | 120 | `backend/alembic.ini` + `backend/migrations/env.py` | Data model | Alembic setup for SQLite and PostgreSQL | Vaibhav | done | ✓ |
 | 121 | `backend/migrations/versions/0001_initial_schema.py` | Data model | First migration: all 16 tables | Vaibhav | done | ✓ |
@@ -141,3 +151,13 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 133 | `frontend/src/components/ui/` | Frontend | shadcn/ui components (button, badge, card, table, tabs, textarea, dialog, separator, skeleton) | Rashmi | done |  |
 | 134 | `frontend/` config (`package.json`, `vite.config.ts`, `tsconfig*.json`, `components.json`, `src/index.css`) | Frontend | Vite, TypeScript, Tailwind v4 design tokens, shadcn setup, /api proxy | Rashmi | done |  |
 | 135 | `backend/tests/test_sanity_checks.py` | Tests | Band cap, Mainboard minimum application value, stated issue size; Fail → Low confidence exception, never corrected | Vaibhav | done | ✓ |
+| 136 | `data/sources.yaml` | Data | Source PDF list: SHA-256, size, date, as-of status, sharing; PDFs live in the team Drive | Vaibhav | done | ✓ |
+| 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |
+| 138 | `backend/tests/test_storage.py` + `test_file_safety.py` + `test_ingest.py` | Tests | Storage contract (local and S3), file safety, ingest (checksum identity, versions, audit) | Vaibhav | done | ✓ |
+| 139 | `backend/tests/test_text_layer.py` + `test_page_labels.py` | Tests | Streaming, rotation, stored words, idempotent parse; printed labels incl. real RHP gold pages and the DRHP numbering jump | Vaibhav | done | ✓ |
+| 140 | `backend/tests/test_tables.py` | Tests | Header paths, spanning and partial headers, row groups, missed column rule, continued tables joined, rotated pages, cache; real RHP statements | Vaibhav | done | ✓ |
+| 141 | `backend/tests/test_classify_rules.py` | Tests | Contents parsing, heading matching, section mapping; real RHP matches gold and contents; DRHP | Vaibhav | done | ✓ |
+| 142 | `backend/app/pipeline/s4_extract/period_basis.py` + `backend/tests/test_period_basis.py` | 4 Extract | Reporting basis per period from the RHP's own words; basis per table column with page evidence | Vaibhav | done | ✓ |
+| 143 | `backend/app/pipeline/s6_calculate/issuer_reported.py` | 6 Calculate | Issuer's own printed figure beside a Non-comparable metric, labelled and cited; never a calculation input | Vaibhav | done | ✓ |
+| 155 | `backend/app/pipeline/s4_extract/board.py` + `backend/tests/test_board.py` | 4 Extract | Board of directors from the Management section's numbered entries (name, designation, DIN), cited; numbering and DIN checks | Vaibhav | done | ✓ |
+| 154 | `backend/app/pipeline/s4_extract/kpi_table.py` + `backend/tests/test_kpi_table.py` | 4 Extract | The RHP's printed KPIs (ROE, ROCE) from its KPI tables, per period and basis, cited by cell; units guard | Vaibhav | done | ✓ |

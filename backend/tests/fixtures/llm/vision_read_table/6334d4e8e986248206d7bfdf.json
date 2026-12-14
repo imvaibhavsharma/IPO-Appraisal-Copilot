@@ -1,0 +1,338 @@
+{
+  "prompt": "vision_read_table.v1",
+  "model": "qwen/qwen3.8-27b",
+  "provider": "groq",
+  "tokens_in": 2382,
+  "tokens_out": 1386,
+  "recorded_at": "2026-12-13T14:14:46.376712+00:00",
+  "response": {
+    "tables": [
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF ASSETS AND LIABILITIES",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes No."
+          ],
+          [
+            "Consolidated",
+            "As at",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "As at",
+            "March 31,",
+            "2026"
+          ],
+          [
+            "Standalone",
+            "As at",
+            "March 31,",
+            "2025"
+          ],
+          [
+            "As at",
+            "March 31,",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Current Liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Financial Liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Short Term Borrowings",
+            "cells": [
+              "22",
+              "1,297.16",
+              "1,160.64",
+              "781.35",
+              "810.86"
+            ]
+          },
+          {
+            "label": "Short Term Lease Liabilities",
+            "cells": [
+              "23",
+              "19.09",
+              "18.50",
+              "11.33",
+              "7.03"
+            ]
+          },
+          {
+            "label": "Trade Payables",
+            "cells": [
+              "24",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "- Total outstanding dues of micro and small enterprises",
+            "cells": [
+              "",
+              "89.92",
+              "61.06",
+              "22.74",
+              "29.59"
+            ]
+          },
+          {
+            "label": "- Total outstanding dues of creditors other than micro and small enterprises",
+            "cells": [
+              "",
+              "373.19",
+              "273.37",
+              "188.71",
+              "173.86"
+            ]
+          },
+          {
+            "label": "Other Financial Liabilities",
+            "cells": [
+              "25",
+              "0.15",
+              "0.90",
+              "0.90",
+              "1.50"
+            ]
+          },
+          {
+            "label": "Short Term Provisions",
+            "cells": [
+              "26",
+              "104.77",
+              "185.53",
+              "139.77",
+              "162.66"
+            ]
+          },
+          {
+            "label": "Other Current Liabilities",
+            "cells": [
+              "27",
+              "281.69",
+              "237.18",
+              "710.31",
+              "1,688.57"
+            ]
+          },
+          {
+            "label": "Total Current Liabilities",
+            "cells": [
+              "",
+              "2,165.97",
+              "1,937.18",
+              "1,855.11",
+              "2,874.07"
+            ]
+          },
+          {
+            "label": "Total Liabilities",
+            "cells": [
+              "",
+              "2,443.28",
+              "2,293.39",
+              "2,362.20",
+              "3,445.51"
+            ]
+          },
+          {
+            "label": "Total Equity and Liabilities",
+            "cells": [
+              "",
+              "7,828.65",
+              "7,824.98",
+              "7,263.58",
+              "5,746.81"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "RESTATED CONSOLIDATED STATEMENT OF ASSETS AND LIABILITIES",
+        "unit_note": "(All amounts are in Million of Indian Rupees, unless otherwise stated)",
+        "columns": [
+          [
+            "Notes No."
+          ],
+          [
+            "Consolidated",
+            "As at",
+            "June 30,",
+            "2026"
+          ],
+          [
+            "As at",
+            "March 31,",
+            "2026"
+          ],
+          [
+            "Standalone",
+            "As at",
+            "March 31,",
+            "2025"
+          ],
+          [
+            "As at",
+            "March 31,",
+            "2024"
+          ]
+        ],
+        "rows": [
+          {
+            "label": "Current liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Financial Liabilities",
+            "cells": [
+              "",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "Short Term Borrowings",
+            "cells": [
+              "22",
+              "1,297.16",
+              "1,160.64",
+              "781.35",
+              "810.86"
+            ]
+          },
+          {
+            "label": "Short Term Lease Liabilities",
+            "cells": [
+              "23",
+              "19.09",
+              "18.50",
+              "11.33",
+              "7.03"
+            ]
+          },
+          {
+            "label": "Trade Payables",
+            "cells": [
+              "24",
+              "",
+              "",
+              "",
+              ""
+            ]
+          },
+          {
+            "label": "- Total outstanding dues of micro and small enterprises",
+            "cells": [
+              "",
+              "89.92",
+              "61.06",
+              "22.74",
+              "29.59"
+            ]
+          },
+          {
+            "label": "- Total outstanding dues of creditors other than micro and small enterprises",
+            "cells": [
+              "",
+              "373.19",
+              "273.37",
+              "188.71",
+              "173.86"
+            ]
+          },
+          {
+            "label": "Other Financial Liabilities",
+            "cells": [
+              "25",
+              "0.15",
+              "0.90",
+              "0.90",
+              "1.50"
+            ]
+          },
+          {
+            "label": "Short Term Provisions",
+            "cells": [
+              "26",
+              "104.77",
+              "185.53",
+              "139.77",
+              "162.66"
+            ]
+          },
+          {
+            "label": "Other Current Liabilities",
+            "cells": [
+              "27",
+              "281.69",
+              "237.18",
+              "710.31",
+              "1,688.57"
+            ]
+          },
+          {
+            "label": "Total Current Liabilities",
+            "cells": [
+              "",
+              "2,165.97",
+              "1,937.18",
+              "1,855.11",
+              "2,874.07"
+            ]
+          },
+          {
+            "label": "Total Liabilities",
+            "cells": [
+              "",
+              "2,443.28",
+              "2,293.39",
+              "2,362.20",
+              "3,445.51"
+            ]
+          },
+          {
+            "label": "Total Equity and Liabilities",
+            "cells": [
+              "",
+              "7,828.65",
+              "7,824.98",
+              "7,263.58",
+              "5,746.81"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

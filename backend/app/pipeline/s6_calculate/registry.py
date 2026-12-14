@@ -37,7 +37,9 @@ CASE_INPUTS = frozenset({"case.price", "case.amount_tested"})
 CONTEXT_ARGS = {"days": {"each", "latest_fy"}, "years": {"span"}}   # argument -> period rules that supply it
 SUFFIXES = {"prior": "pair", "first": "span"}
 _SPEC_KEYS = frozenset({"key", "formula", "excel", "unit", "period", "price_basis", "inputs", "na_as_zero", "params",
-                        "constants", "note"})
+                        "constants", "note", "display", "definition_source"})
+DISPLAY_UNITS = frozenset({"crore", "lakh", "pct", "x", "inr", "shares", "days"})
+DISPLAY_ROUNDING = frozenset({"half_up", "truncate", "down"})
 _FIELD_KEY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
 _PLACEHOLDER = re.compile(r"\{([a-z_][a-z0-9_]*)(?:\.[a-z0-9_]+)?\}")
 
@@ -93,17 +95,25 @@ class MetricSpec:
     unit: str
     period: str
     price_basis: str
-    inputs: Mapping[str, str]                 # argument -> input key (optionally key@prior / key@first)
+    inputs: Mapping[str, str]                 # argument -> input key (optionally key@prior / key@first), or
+                                              # printed|metric.<derived>: alternatives, printed first
     func: Callable[..., Any] = field(repr=False)
     na_as_zero: frozenset[str] = frozenset()
     params: tuple[str, ...] = ()
     constants: Mapping[str, str] = field(default_factory=dict)
     note: str | None = None
+    display: Mapping[str, Any] | None = None      # {unit, dp, rounding}: display only; results stay unrounded
+    definition_source: str | None = None          # where the definition comes from (bank working, RHP, design)
+
+    @property
+    def input_groups(self) -> list[tuple[str, ...]]:
+        """Per input, its key and its alternatives (printed first, then derived), without @suffix."""
+        return list(dict.fromkeys(tuple(a.partition("@")[0] for a in k.split("|")) for k in self.inputs.values()))
 
     @property
     def input_keys(self) -> list[str]:
-        """Input keys without @suffix, in declaration order."""
-        return list(dict.fromkeys(k.partition("@")[0] for k in self.inputs.values()))
+        """Input keys (alternatives included) without @suffix, in declaration order."""
+        return list(dict.fromkeys(k for group in self.input_groups for k in group))
 
     @property
     def metric_deps(self) -> list[str]:
@@ -159,8 +169,18 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
     params = tuple(raw.get("params") or ())
     constants = {k: str(v) for k, v in (raw.get("constants") or {}).items()}
     na_as_zero = frozenset(raw.get("na_as_zero") or ())
+    display = raw.get("display")
+    if display is not None and (not isinstance(display, Mapping) or display.get("unit") not in DISPLAY_UNITS
+                                or display.get("rounding") not in DISPLAY_ROUNDING
+                                or not isinstance(display.get("dp"), int) or display["dp"] < 0):
+        raise RegistryError(f"{where}: display needs unit {sorted(DISPLAY_UNITS)}, dp >= 0, rounding "
+                            f"{sorted(DISPLAY_ROUNDING)}")
 
-    for key_ in inputs.values():
+    for alternatives in inputs.values():
+        first, *derived = alternatives.split("|")
+        if derived and (first.startswith(("metric.", "case.")) or any(not d.startswith("metric.") for d in derived)):
+            raise RegistryError(f"{where}: alternatives are a printed field, then derived metrics: {alternatives!r}")
+    for key_ in (alt for k in inputs.values() for alt in k.split("|")):
         base, _, suffix = key_.partition("@")
         if suffix and SUFFIXES.get(suffix) != period:
             raise RegistryError(f"{where}: @{suffix} needs period {SUFFIXES.get(suffix, '?')}")
@@ -200,7 +220,8 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
 
     return MetricSpec(key=key, formula=raw["formula"], excel=excel, unit=raw["unit"], period=period,
                       price_basis=price, inputs=inputs, func=fn, na_as_zero=na_as_zero, params=params,
-                      constants=constants, note=raw.get("note"))
+                      constants=constants, note=raw.get("note"), display=display,
+                      definition_source=raw.get("definition_source"))
 
 
 def build_registry(raw: Mapping[str, Any], functions: Mapping[str, Callable[..., Any]] | None = None,

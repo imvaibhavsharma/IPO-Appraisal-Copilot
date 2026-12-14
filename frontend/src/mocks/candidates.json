@@ -36,6 +36,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -72,6 +75,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -80,7 +86,46 @@
       "items": []
     },
     "f1cd6e3e-8f25-5822-a851-2cc7a72eb558": {
-      "items": []
+      "items": [
+        {
+          "candidate_id": "044b8d07-3c63-5014-8eb9-c69c46ae24fc",
+          "field_name": "issuer.credit_rating",
+          "reporting_basis": "Not applicable",
+          "value": [
+            "Crisil Ratings Limited BBB+/Stable, long-term bank facilities (as on 10 Oct 2026)",
+            "Crisil Ratings Limited A2, short-term bank facilities (as on 10 Oct 2026)"
+          ],
+          "display_value": "Crisil Ratings Limited BBB+/Stable, long-term bank facilities (as on 10 Oct 2026), Crisil Ratings Limited A2, short-term bank facilities (as on 10 Oct 2026)",
+          "raw_text": "As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable and a short term rating of A2 by Crisil Ratings Limited.",
+          "unit_as_printed": null,
+          "period": null,
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 74,
+            "page_label": "70",
+            "section": "Risk factors",
+            "bbox": [
+              72.0,
+              437.6,
+              525.2,
+              460.1
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          },
+          "method": "Text",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 1,
+          "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        }
+      ]
     },
     "5bcc989d-4885-5cb5-b1c3-ebc5a6d7ddd4": {
       "items": [
@@ -114,6 +159,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -153,6 +201,43 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        },
+        {
+          "candidate_id": "ecf91f65-054d-5eef-b85d-c334c5bd4f93",
+          "field_name": "issue.ofs_shares",
+          "reporting_basis": "Not applicable",
+          "value": "18085246",
+          "display_value": "1,80,85,246",
+          "raw_text": "18,085,246",
+          "unit_as_printed": null,
+          "period": null,
+          "source": {
+            "document_id": "a089fdc5-4867-5001-bacd-736374b2a6f0",
+            "file_name": "drhp.pdf",
+            "doc_type": "drhp",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Cover page",
+            "bbox": [
+              170.2,
+              325.5,
+              215.2,
+              336.5
+            ],
+            "page_width": 595.44,
+            "page_height": 841.68
+          },
+          "method": "Text",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 1,
+          "chosen": false,
+          "suggested": false,
+          "left_out_reason": "superseded: the RHP replaces the DRHP",
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -189,6 +274,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -201,7 +289,7 @@
           "reporting_basis": "Not applicable",
           "value": "665",
           "display_value": "₹665",
-          "raw_text": "₹665",
+          "raw_text": "`665.00",
           "unit_as_printed": null,
           "period": null,
           "source": {
@@ -212,19 +300,22 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              62.0,
-              214.0,
-              288.0,
-              236.0
+              317.5,
+              645.1,
+              359.6,
+              659.3
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           },
           "method": "Text",
           "model_id": null,
           "prompt_version": null,
           "source_rank": 2,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -257,6 +348,9 @@
           "prompt_version": null,
           "source_rank": 2,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -269,7 +363,7 @@
           "reporting_basis": "Not applicable",
           "value": "700",
           "display_value": "₹700",
-          "raw_text": "₹700",
+          "raw_text": "`700.00",
           "unit_as_printed": null,
           "period": null,
           "source": {
@@ -280,19 +374,22 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              292.0,
-              214.0,
-              520.0,
-              236.0
+              381.8,
+              645.1,
+              423.9,
+              659.3
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           },
           "method": "Text",
           "model_id": null,
           "prompt_version": null,
           "source_rank": 2,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -325,6 +422,9 @@
           "prompt_version": null,
           "source_rank": 2,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -348,19 +448,22 @@
             "page_label": null,
             "section": "Price band advertisement",
             "bbox": [
-              62.0,
-              252.0,
-              330.0,
-              270.0
+              466.5,
+              679.7,
+              479.3,
+              693.7
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 992.13,
+            "page_height": 1559.06
           },
           "method": "Text",
           "model_id": null,
           "prompt_version": null,
           "source_rank": 2,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -369,30 +472,33 @@
           "reporting_basis": "Not applicable",
           "value": "21",
           "display_value": "21",
-          "raw_text": "Lot size 21",
+          "raw_text": "Bid Lot 21 Equity Shares and in multiples thereof",
           "unit_as_printed": null,
           "period": null,
           "source": {
             "document_id": "ad0791bd-1eeb-5da0-8c0d-d87eec372e93",
-            "file_name": "nse_issue_info_2026-10-12T1805.pdf",
+            "file_name": "nse_issue_info.pdf",
             "doc_type": "approved_snapshot",
-            "page_index": 0,
+            "page_index": 1,
             "page_label": null,
-            "section": "Issue information",
+            "section": "Web page snapshot",
             "bbox": [
-              40.0,
-              402.0,
-              250.0,
-              418.0
+              45.8,
+              253.0,
+              314.9,
+              267.7
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 594.96,
+            "page_height": 841.92
           },
           "method": "Text",
           "model_id": null,
           "prompt_version": null,
           "source_rank": 5,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -429,6 +535,44 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        },
+        {
+          "candidate_id": "e77a5014-7bcd-576b-976c-4909b323368d",
+          "field_name": "issue.anchor_date",
+          "reporting_basis": "Not applicable",
+          "value": "2026-10-14",
+          "display_value": "14 Oct 2026",
+          "raw_text": "WEDNESDAY, OCTOBER 14, 2026",
+          "unit_as_printed": null,
+          "period": null,
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              690.5,
+              865.2,
+              836.8,
+              879.2
+            ],
+            "page_width": 992.13,
+            "page_height": 1559.06
+          },
+          "method": "Text",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 2,
+          "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -465,6 +609,44 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        },
+        {
+          "candidate_id": "6f028cc0-7650-59c1-bf8d-2cc9e38bc86c",
+          "field_name": "issue.bid_open",
+          "reporting_basis": "Not applicable",
+          "value": "2026-10-15",
+          "display_value": "15 Oct 2026",
+          "raw_text": "THURSDAY, OCTOBER 15, 2026",
+          "unit_as_printed": null,
+          "period": null,
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              635.1,
+              891.6,
+              784.9,
+              905.6
+            ],
+            "page_width": 992.13,
+            "page_height": 1559.06
+          },
+          "method": "Text",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 2,
+          "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -501,6 +683,44 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        },
+        {
+          "candidate_id": "4b9246b3-3788-5d2d-baa7-a1d93a3956eb",
+          "field_name": "issue.bid_close",
+          "reporting_basis": "Not applicable",
+          "value": "2026-10-19",
+          "display_value": "19 Oct 2026",
+          "raw_text": "MONDAY, OCTOBER 19, 2026",
+          "unit_as_printed": null,
+          "period": null,
+          "source": {
+            "document_id": "5d2a5dc5-ffa4-5cbc-8dfa-288b1ead2404",
+            "file_name": "price_band_ad_en.pdf",
+            "doc_type": "price_band_ad_en",
+            "page_index": 0,
+            "page_label": null,
+            "section": "Price band advertisement",
+            "bbox": [
+              625.2,
+              918.8,
+              771.4,
+              932.8
+            ],
+            "page_width": 992.13,
+            "page_height": 1559.06
+          },
+          "method": "Text",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 2,
+          "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -540,6 +760,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -576,6 +799,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -615,6 +841,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": false,
+          "suggested": true,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -634,7 +863,7 @@
             "doc_type": "approved_snapshot",
             "page_index": 0,
             "page_label": null,
-            "section": "IPO details",
+            "section": "Web page snapshot",
             "bbox": [
               40.0,
               318.0,
@@ -649,6 +878,9 @@
           "prompt_version": null,
           "source_rank": 5,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -685,6 +917,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -698,42 +933,45 @@
           "candidate_id": "6649466e-1995-5ad2-9895-ad12ec242710",
           "field_name": "anchor.total_amount",
           "reporting_basis": "Not applicable",
-          "value": "2553600000",
+          "value": "2553609100",
           "display_value": "₹255.36 crore",
-          "raw_text": "Total 255.36",
-          "unit_as_printed": "₹ crore",
+          "raw_text": "TOTAL 36,48,013 100.00% 2,55,36,09,100.00",
+          "unit_as_printed": "₹",
           "period": null,
           "source": {
             "document_id": "86408428-9706-5261-a3f5-dee087ea8296",
-            "file_name": "anchor_allocation.pdf",
+            "file_name": "anchor_letter.pdf",
             "doc_type": "anchor_filing",
-            "page_index": 0,
+            "page_index": 3,
             "page_label": null,
             "section": "Anchor allocation",
             "bbox": [
-              300.0,
-              690.0,
-              540.0,
-              708.0
+              467.1,
+              358.6,
+              532.4,
+              368.6
             ],
-            "page_width": 595.0,
-            "page_height": 842.0
+            "page_width": 612.0,
+            "page_height": 792.0
           },
           "method": "Parser",
           "model_id": null,
           "prompt_version": null,
           "source_rank": 3,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
     },
-    "f4061f19-8bac-526d-bc7c-f3311efc32be": {
+    "b11e3ef0-9438-54dd-a46c-5d2ee9c38b72": {
       "items": [
         {
-          "candidate_id": "bd670865-8b16-54b1-9718-afeb0f0e0445",
+          "candidate_id": "77132170-f18c-5a84-87a8-313998e362ac",
           "field_name": "financial.revenue_from_operations",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "4281890000",
           "display_value": "₹428.19 crore",
           "raw_text": "4,281.89",
@@ -766,12 +1004,15 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
-          "candidate_id": "0c54ddbc-7040-581a-9b77-0dd037a15958",
+          "candidate_id": "e7480dbd-0257-501e-9b51-eb59b982ce8c",
           "field_name": "financial.revenue_from_operations",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "4281890000",
           "display_value": "₹428.19 crore",
           "raw_text": "4,281.89",
@@ -804,9 +1045,15 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
+    },
+    "f4061f19-8bac-526d-bc7c-f3311efc32be": {
+      "items": []
     },
     "5439d515-12b1-56b4-b4b3-a9b00ec29e7f": {
       "items": [
@@ -846,6 +1093,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -884,6 +1134,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -926,6 +1179,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -964,6 +1220,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -1006,6 +1265,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1044,16 +1306,19 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
     },
-    "3355d7de-e14a-5916-9f5f-fc0cf680626c": {
+    "5e94d9ef-2af5-5606-99ac-da4ee5e17fa3": {
       "items": [
         {
-          "candidate_id": "74c3de68-3f61-587c-a570-d34df2a8da29",
+          "candidate_id": "5a0f1b0f-e3f5-5fb6-82b3-97291b5c2fb7",
           "field_name": "financial.pat",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "685430000",
           "display_value": "₹68.54 crore",
           "raw_text": "685.43",
@@ -1086,12 +1351,15 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
-          "candidate_id": "6280645d-a2e8-5902-aa6a-233f8ea1d1d2",
+          "candidate_id": "111be105-41d7-5b31-b7e1-3bb05fdc68b3",
           "field_name": "financial.pat",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "685430000",
           "display_value": "₹68.54 crore",
           "raw_text": "685.43",
@@ -1124,9 +1392,15 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
+    },
+    "3355d7de-e14a-5916-9f5f-fc0cf680626c": {
+      "items": []
     },
     "1119271d-4d33-56ce-a335-bce09caab6e4": {
       "items": [
@@ -1166,6 +1440,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1204,6 +1481,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -1246,6 +1526,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1284,6 +1567,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -1326,6 +1612,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1364,16 +1653,19 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
     },
-    "d170debf-71c3-5808-a44b-543a3f33bff9": {
+    "d82d7d0a-c025-5440-9926-6778600e6e9d": {
       "items": [
         {
-          "candidate_id": "31952647-a13d-5130-9c26-5140212cd708",
+          "candidate_id": "7936904a-8235-5bd3-a771-40d94404fca9",
           "field_name": "financial.diluted_eps",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "13.63",
           "display_value": "₹13.63",
           "raw_text": "13.63",
@@ -1406,12 +1698,15 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
-          "candidate_id": "711a5261-44cf-5fc7-8434-a27fab116ee9",
+          "candidate_id": "c8124b1d-3dc9-542b-921b-31ec9b8bc334",
           "field_name": "financial.diluted_eps",
-          "reporting_basis": "Consolidated",
+          "reporting_basis": "Standalone",
           "value": "13.63",
           "display_value": "₹13.63",
           "raw_text": "13.63",
@@ -1444,9 +1739,15 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
+    },
+    "d170debf-71c3-5808-a44b-543a3f33bff9": {
+      "items": []
     },
     "250283d0-18a2-5654-b187-9e8143668abb": {
       "items": [
@@ -1486,6 +1787,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1524,6 +1828,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -1566,6 +1873,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1604,6 +1914,9 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
@@ -1646,6 +1959,9 @@
           "prompt_version": null,
           "source_rank": 1,
           "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         },
         {
@@ -1684,6 +2000,54 @@
           "prompt_version": "financial_table.v1",
           "source_rank": 1,
           "chosen": false,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
+          "created_at": "2026-10-12T05:30:00Z"
+        }
+      ]
+    },
+    "c843cd80-f07b-5f3a-9937-eb7e3ce38ab6": {
+      "items": [
+        {
+          "candidate_id": "a946ba07-569c-5052-bdab-64241f80695a",
+          "field_name": "financial.revenue_growth_issuer_reported",
+          "reporting_basis": "Not applicable",
+          "value": "0.0955",
+          "display_value": "9.55%",
+          "raw_text": "9.55",
+          "unit_as_printed": "%",
+          "period": {
+            "type": "Full year",
+            "start": "2024-04-01",
+            "end": "2025-03-31",
+            "months": 12,
+            "label": "FY25"
+          },
+          "source": {
+            "document_id": "17a45734-f1b0-5ae1-a035-033dbf60c40c",
+            "file_name": "rhp.pdf",
+            "doc_type": "rhp",
+            "page_index": 26,
+            "page_label": "22",
+            "section": "Risk factors",
+            "bbox": [
+              400.3,
+              667.2,
+              416.0,
+              677.2
+            ],
+            "page_width": 595.0,
+            "page_height": 842.0
+          },
+          "method": "Parser",
+          "model_id": null,
+          "prompt_version": null,
+          "source_rank": 1,
+          "chosen": true,
+          "suggested": false,
+          "left_out_reason": null,
+          "_left_out_kind": null,
           "created_at": "2026-10-12T05:30:00Z"
         }
       ]
