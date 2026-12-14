@@ -20,6 +20,12 @@ Resolves each field from its candidates by the source hierarchy; raises a Confli
   printed precision (4,690.80 in ₹ million is ±₹5,000); text after case and spacing; lists as sets of items;
   dates exactly; ratings on agency, grade, outlook and term. Agreement resolves to the top-ranked candidate (ties:
   newer document, then lower page), logged as a system audit event.
+- A scan and its text-layer copy (approved 14 Dec 2026): two candidates of a list of table rows, one read by OCR
+  and one from a text layer, from two documents of the same type and the same printed date, whose rows carry the
+  same figures (every numeric column, so the same totals; same issuer: both are filed in this case). The text
+  copy is used without a reviewer; every text-only difference (an OCR name or category misread) is logged as
+  Info on the record's note and its audit event (`info`), never a conflict. A figure difference, another date,
+  no date, a missing row or two text copies stay a Conflict.
 - Disagreement: the record is a Conflict (no value, no source, confidence Low). The top-ranked candidate is
   suggested (`suggested_candidate_id`) for the reviewer to confirm with one click and a reason; it is never used
   until then. A Conflicting value exception lists every candidate with its rank and citation: High and blocking
@@ -197,6 +203,7 @@ class Resolution:
     basis_of_validation: ValidationBasis | None = None
     suggested: Cand | None = None                          # a Conflict's top-ranked candidate, for the reviewer
     relative_gap: Decimal | None = None                    # a Conflict's largest gap from the suggested value
+    info: str | None = None                                # Info, not a conflict: e.g. OCR name differences
 
     def material(self, critical: bool, threshold: Decimal) -> bool:
         return critical or self.relative_gap is None or self.relative_gap > threshold
@@ -237,6 +244,51 @@ def _row_key(e: Any) -> str:
         return _text(e)
     return json.dumps({k: _text(v) if isinstance(v, str) else str(v) for k, v in sorted(e.items())
                        if k not in _POSITION}, sort_keys=True)
+
+
+def _figure(v: Any) -> Decimal | None:
+    if isinstance(v, Decimal | int) and not isinstance(v, bool):
+        return Decimal(v)
+    if isinstance(v, str) and re.fullmatch(r"-?[\d,]+(?:\.\d+)?", v.strip()):
+        return Decimal(v.strip().replace(",", ""))
+    return None
+
+
+def _figures_of(row: Any) -> tuple:
+    """A row's printed figures (every numeric column), for matching a scan's row to its text-layer row."""
+    return tuple(sorted((k, str(_figure(v))) for k, v in row.items() if k not in _POSITION and _figure(v) is not None))
+
+
+def _text_of(row: Any) -> dict:
+    return {k: v for k, v in row.items() if k not in _POSITION and _figure(v) is None}
+
+
+def _scan_twin(live: list[Cand]) -> tuple[Cand, str] | None:
+    """The text-layer candidate and an Info note, when the two candidates are a scan and a text-layer copy of the
+    same document whose rows differ only in text; None otherwise (the disagreement stays a Conflict)."""
+    if len(live) != 2:
+        return None
+    scans = [c for c in live if c.method == ExtractionMethod.OCR]
+    texts = [c for c in live if c.method != ExtractionMethod.OCR]
+    if len(scans) != 1 or len(texts) != 1:
+        return None
+    scan, text = scans[0], texts[0]
+    if (scan.doc_type != text.doc_type or scan.document_id == text.document_id or text.document_date is None
+            or scan.document_date != text.document_date):
+        return None
+    rows_s, rows_t = scan.value, text.value
+    if not (isinstance(rows_s, list) and isinstance(rows_t, list) and rows_s and len(rows_s) == len(rows_t)
+            and all(isinstance(e, dict) for e in rows_s + rows_t)):
+        return None
+    if sorted(map(_figures_of, rows_s)) != sorted(map(_figures_of, rows_t)):
+        return None                                        # a figure differs: never decided here
+    texts_t = {json.dumps(_text_of(e), sort_keys=True, default=str) for e in rows_t}
+    misread = [e for e in rows_s if json.dumps(_text_of(e), sort_keys=True, default=str) not in texts_t]
+    shown = "; ".join(", ".join(f"{k} {v!r}" for k, v in sorted(_text_of(e).items())) for e in misread)
+    note = (f"Info: a scan and its text-layer copy of the same {text.doc_type} dated {text.document_date.isoformat()}"
+            f" carry the same figures ({len(rows_t)} rows); the text-layer copy is used ({text.file_name})"
+            + (f"; OCR text differences in {len(misread)} row(s) of {scan.file_name}: {shown}" if misread else ""))
+    return text, note
 
 
 def agree(a: Cand, b: Cand) -> bool:
@@ -319,7 +371,10 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
         res.note = "no usable candidate: " + "; ".join(f"{_show(c)}: {why}" for c, _, why in left_out)
         return res
     top = live[0]
-    if not all(agree(top, c) for c in live[1:]):
+    twin = None if all(agree(top, c) for c in live[1:]) else _scan_twin(live)
+    if twin is not None:
+        top, res.info = twin
+    elif not all(agree(top, c) for c in live[1:]):
         res.conflict, res.status, res.confidence = True, ValidationStatus.CONFLICT, Confidence.LOW
         res.suggested, res.relative_gap = top, _gap(top, live[1:])
         res.note = (f"{CONFLICT_NOTE}; suggested: the top-ranked reading, to confirm: "
@@ -332,6 +387,8 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
     if len(live) > 1:
         notes.append(f"{len(live)} readings agree ({res.basis_of_validation.value.replace('_', ' ')}); "
                      f"top-ranked source used (rank {ranks[top.id]})")
+    if res.info:
+        notes = [res.info]
     if left_out:
         notes.append("left out: " + "; ".join(f"{_show(c)}: {why}" for c, _, why in left_out))
     res.note = "; ".join(notes) or None
@@ -505,6 +562,7 @@ def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None 
                                   "candidates": [{"id": str(c.id), "rank": r.ranks[c.id], "doc_type": c.doc_type,
                                                   "page_index": c.page_index, "value": _json(c.value)} for c in r.live],
                                   "left_out": _left_out_json(r),
+                                  **({"info": r.info} if r.info else {}),
                                   "code_version": CODE_VERSION})
         if r.conflict:
             out.conflicts += 1

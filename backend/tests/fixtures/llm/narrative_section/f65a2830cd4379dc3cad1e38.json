@@ -1,0 +1,53 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 3648,
+  "tokens_out": 1405,
+  "recorded_at": "2026-12-14T15:02:53.739919+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The business is cyclical, driven by geopolitical factors and government budget cycles.",
+        "pages": [
+          26
+        ]
+      },
+      {
+        "text": "Revenue is not dependent on a single customer, yet some customers contributed significantly to revenue in the recent three months and the last three fiscal years.",
+        "pages": [
+          27
+        ]
+      },
+      {
+        "text": "The company relies on a limited number of global suppliers for critical components and raw materials.",
+        "pages": [
+          29
+        ]
+      },
+      {
+        "text": "As a defence electronics OEM, the business depends on exports and the performance of overseas markets, operates under stringent government regulations, and must meet high quality standards imposed by customers.",
+        "pages": [
+          31,
+          32,
+          33
+        ]
+      },
+      {
+        "text": "The firm may need to issue performance bank guarantees for quality defects or delivery delays, which could adversely affect reputation, business, results, financial condition and cash flows.",
+        "pages": [
+          35
+        ]
+      },
+      {
+        "text": "Past related‑party transactions, a history of negative operating cash flows, reliance on R&D, possible shutdown of research facilities, and allegations concerning import of critical components may adversely impact operations and financial condition.",
+        "pages": [
+          39,
+          41,
+          42,
+          43
+        ]
+      }
+    ]
+  }
+}

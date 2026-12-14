@@ -124,6 +124,8 @@ navigate.
 
 `AmountTested`: `{ value, display_value, note: "Assumption for testing headroom; not a recommendation", set_by, set_at }`.
 
+A stage may carry an optional `note`. Today only "Public inputs" uses it: when a case files no approved snapshots and a later stage has finished, that stage is `done` with `finished_at: null` and `note: "No approved snapshots filed; nothing to add at this stage"`.
+
 ### Documents and pages
 
 | Method and path | Request | Response | Mock |

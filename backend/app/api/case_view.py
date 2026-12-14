@@ -4,7 +4,9 @@ exception counts and the conclusion. Everything is derived from stored records (
 job columns); the conclusion comes from pipeline/s7_policy/conclusion.conclude, never from logic here.
 
 Stage status (contract `Case.stages`): Ingestion done when documents are linked; Public inputs done when a snapshot
-is linked; Extraction, Analytics, Compliance and Output done when field, metric, compliance test and case version
+is linked, and also done (finished_at null, with a `note`) when none is filed but a later stage has finished, since
+snapshots are optional (fixed 14 Dec 2026: the stage showed pending for ever on cases without one);
+Extraction, Analytics, Compliance and Output done when field, metric, compliance test and case version
 records exist; Review running while In review, done when Approved. The case state marks the running stage, and a
 Failed: <stage> state marks the stage that failed.
 
@@ -40,6 +42,7 @@ from app.pipeline.s7_policy.loader import load_rules
 from app.pipeline.s7_policy.records import latest_tests
 from app.pipeline.states import CaseState
 
+NO_SNAPSHOT_NOTE = "No approved snapshots filed; nothing to add at this stage"
 STAGES = ("Ingestion", "Public inputs", "Extraction", "Analytics", "Compliance", "Output", "Review")
 AMOUNT_NOTE = "Assumption for testing headroom; not a recommendation"
 _RUNNING = {CaseState.INGESTING: "Ingestion", CaseState.EXTRACTING: "Extraction", CaseState.ANALYSING: "Analytics"}
@@ -116,7 +119,11 @@ def stages(db: Session, case: Case, ctx: CaseContext) -> list[dict]:
             status = "running"
         else:
             status = "done" if finished[name] else "pending"
-        out.append({"name": name, "status": status, "finished_at": iso(finished[name]) if status == "done" else None})
+        stage = {"name": name, "status": status, "finished_at": iso(finished[name]) if status == "done" else None}
+        if (name == "Public inputs" and status == "pending" and not snaps
+                and any(finished[later] for later in STAGES[STAGES.index(name) + 1:])):
+            stage.update(status="done", note=NO_SNAPSHOT_NOTE)
+        out.append(stage)
     return out
 
 

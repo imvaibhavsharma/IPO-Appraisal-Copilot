@@ -10,8 +10,8 @@ recommends. Every number has a source a judge can click.
 ## Before the demo (about 10 minutes, once)
 
 1. Start Docker Desktop. Put the Tonbo PDFs in `data/raw/tonbo/` (never in git; see `data/sources.yaml`).
-2. `docker compose up -d --build`, then `make demo`. It takes about 8 minutes (491 s measured) and ends with
-   `fingerprint 5ab12be311128741 (as expected)` and a summary of the case. A different fingerprint means an input or the code
+2. `docker compose up -d --build`, then `make demo`. It takes six to eight minutes (371 s and 491 s measured) and
+   ends with `fingerprint 1e026ba563d322dc (as expected)` and a summary of the case. A different fingerprint means an input or the code
    changed: stop and check before presenting.
 3. Frontend: in `frontend/.env`, set `VITE_USE_MOCKS=false`, `VITE_API_BASE_URL=/api/v1` and
    `VITE_DEMO_USER` to the reviewer's ID below. Then `npm run dev`.
@@ -20,7 +20,7 @@ recommends. Every number has a source a judge can click.
 | Who | X-Demo-User / VITE_DEMO_USER | Role in the demo |
 |---|---|---|
 | Demo Analyst | `0c6b82af-bffa-5623-8c3b-831b63516abd` | uploads, runs the pipeline, generates outputs |
-| Demo Reviewer | `84b8f6d4-bb07-5295-a2e3-0e00b547d0b2` | confirms the conflict, picks the industry |
+| Demo Reviewer | `84b8f6d4-bb07-5295-a2e3-0e00b547d0b2` | reads the anchor Info, picks the industry |
 | Second Reviewer | `4a00432d-bede-511f-9f4e-c92022a58a14` | approves the IC note sections (checker) |
 | IC Member | `d60e50ee-d74b-5fb7-a15c-c37a940f8b02` | not used live |
 | Demo Viewer | `2681243e-4757-5543-bfab-19b1d1b1c299` | not used live |
@@ -35,7 +35,7 @@ Demo case: `403f65ed-db4b-5a28-810b-fd1c5b974c0f` (Tonbo Imaging India Ltd, offe
 | 1 | 0:00 | Upload and stages | new case |
 | 2 | 0:40 | The seeded case | Overview |
 | 3 | 1:00 | Click to source | Review workspace |
-| 4 | 1:40 | Conflict confirm | Exceptions / Review workspace |
+| 4 | 1:40 | Scan and text copy: Info, not a conflict | Review workspace |
 | 5 | 2:10 | Industry pick, R6 both outcomes | Policy checks |
 | 6 | 3:10 | Narrative guard block | IC note preview |
 | 7 | 3:40 | Approve (maker-checker) | IC note preview |
@@ -63,7 +63,8 @@ Open the demo case. State **In review**. Conclusion: **Manual review required**.
 "Invest" or "Do not invest". The Recommendation section is empty and needs a human.
 
 Point at the counts: 285 fields, 174 metrics, R1–R7. Open Critical: 2. These are the bank's industry
-utilisation and pending commitments, which wait on the industry pick in beat 5.
+utilisation and pending commitments, which wait on the industry pick in beat 5. Open High: 2, the industry
+mapping (beat 5) and the narrative guard (beat 6).
 
 ### 3. Click to source (1:00–1:40)
 
@@ -75,15 +76,18 @@ Every value carries the document, PDF page, printed page, section and box."
 
 Show the candidates panel: both readings, with their methods.
 
-### 4. Conflict confirm (1:40–2:10)
+### 4. Scan and text copy: Info, not a conflict (1:40–2:10)
 
-Exceptions → High → **Conflicting value: anchor.allocations**. The anchor letter was filed twice, as text and
-as a scan. The scan's OCR misreads some investor names, so the two lists disagree. The system does not pick.
+Review workspace → Anchor → **Anchor allocations: Auto-validated, High**. The anchor letter was filed twice,
+as text and as a scan, both dated 14 Oct 2026. Open the note: "Info: a scan and its text-layer copy of the
+same anchor_filing … carry the same figures (43 rows); the text-layer copy is used". It then lists the 11 scan
+rows whose investor names or categories OCR misread.
 
-Open the candidates. Choose the **text letter** (anchor_letter.pdf), reason "The exchange's text copy; the scan
-misreads investor names". Confirm (under a second). The field becomes Reviewer-confirmed.
+Say: "Same document, same date, same figures in every row: the text copy is used, and the OCR misreads are
+logged as Info, not hidden. If one share count or amount differed, it would be a Conflict for a human."
 
-Say: "Never silently pick between sources. A disagreement is a Conflict, and a human closes it with a reason."
+The demo case has no conflict left to confirm. To show one, a planted figure difference is needed (see
+"What is missing", item 2).
 
 ### 5. Industry pick, R6 both outcomes (2:10–3:10)
 
@@ -120,8 +124,8 @@ numbers from verified fields. One sentence was **blocked and not printed**:
 Show the High **Narrative guard** exception. Say: "The LLM never writes a number. A number that does not come
 from a verified field is blocked, not printed."
 
-Note: the first draft of the seeded case shows "AI narrative not available" in Strengths and Key risks. The
-narrative, and so the guard block, appears after the re-run of beat 5. Do beat 5 first.
+The first draft already has the narrative (Strengths: 4 sentences printed, 1 blocked; Key risks: 5 printed),
+so this beat does not depend on beat 5.
 
 ### 7. Approve, maker-checker (3:40–4:10)
 
@@ -143,7 +147,7 @@ while blocking exceptions are open.
 
 ### 9. Audit trail (4:30–5:00)
 
-Audit trail → every action, by whom, before and after: the conflict confirmation, the industry pick, the
+Audit trail → every action, by whom, before and after: the field resolutions (with the anchor Info), the industry pick, the
 approvals, the generation. Click **Verify**: the hash chain checks out (about 510 events after this walkthrough). Export CSV.
 
 Say: "Append-only. A correction is a new version; the original reading is kept. Change one byte of history
@@ -162,15 +166,12 @@ and the chain breaks."
 1. **Industry pick needs a 3-minute re-run.** The bank files are re-read only in a re-run from Extraction.
    Fix: when `bank.industry_category` is corrected, re-read the bank files and re-resolve, then run stages 6–8
    (seconds). The fix goes in the corrections path (`api/fields.py`, Kushagra).
-2. **First-draft narrative.** The seeded case's first draft has no AI narrative (no recorded answer for that
-   prompt). The guard block shows only after beat 5. Fix: record the narrative answer for the first version
-   (one Groq call on public RHP text), then reload.
+2. **No conflict in the demo case.** Since the scan and text rule (14 Dec), the two anchor copies agree on
+   every figure, so nothing is left for a reviewer to confirm. Option: an adversarial case with a planted figure
+   difference (for example an amended price band ad), filed live in beat 1 or as a second seeded case.
 3. **Frontend against the real API.** The pages exist (Overview, Review workspace, Policy checks, Exceptions,
    IC note preview, Audit trail). There is no upload page and no outputs page yet. Running with
    `VITE_USE_MOCKS=false` against this case is not yet verified (Rashmi).
 4. **Approve does not finish the case.** Approving every section leaves the case In review and the outputs
    Draft. This is by design while blocking exceptions are open and the bank's policy version is unconfirmed.
    Say so in the demo; it is the safe behaviour.
-5. **Case counts.** `counts` in the case detail is null, so the Overview cannot show the field and exception
-   totals from that call.
-6. **"Public inputs" stage.** It shows as pending on the seeded case.

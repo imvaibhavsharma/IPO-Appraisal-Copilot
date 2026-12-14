@@ -181,6 +181,47 @@ def test_table_rows_agree_only_when_every_printed_column_does():
     assert not agree(text, misread) and not agree(text, other_shares) and not agree(text, no_category)
 
 
+ANCHOR_DAY = date(2026, 10, 14)
+ROWS = [{"name": "SBI INFRASTRUCTURE FUND", "category": "Mutual fund", "shares": "249690", "price": "700.00",
+         "amount": "174783000.00", "page_index": 0, "bbox": [74.4, 440.7, 532.4, 450.7]},
+        {"name": "HDFC LIFE INSURANCE COMPANY LIMITED", "category": "Life insurance", "shares": "71484",
+         "price": "700.00", "amount": "50038800.00", "page_index": 1, "bbox": [74.4, 120.0, 532.4, 130.0]}]
+SCAN_ID, TEXT_ID = uuid.uuid4(), uuid.uuid4()
+
+
+def anchor_pair(scan_rows, *, scan_date=ANCHOR_DAY, text_date=ANCHOR_DAY, scan_method=ExtractionMethod.OCR):
+    text = cand("anchor.allocations", ROWS, doc="anchor_filing", doc_date=text_date, doc_id=TEXT_ID)
+    scan = cand("anchor.allocations", scan_rows, doc="anchor_filing", method=scan_method, doc_date=scan_date,
+                doc_id=SCAN_ID)
+    return text, scan
+
+
+def test_a_scan_of_the_same_anchor_letter_yields_to_its_text_copy_and_name_misreads_are_info():
+    misread = [{**ROWS[0], "name": "SBIINFRASTRUCTURE FUND", "page_index": 2},
+               {**ROWS[1], "name": "HDFC LIFF INSURANCE", "category": None, "bbox": [1, 2, 3, 4]}]
+    text, scan = anchor_pair(misread)
+    r = resolve_group([scan, text], H)
+    assert r.chosen is text and not r.conflict and r.status != ValidationStatus.CONFLICT
+    assert r.info and r.info.startswith("Info:") and "text-layer copy is used" in r.info
+    assert "SBIINFRASTRUCTURE FUND" in r.info and "HDFC LIFF INSURANCE" in r.info     # every OCR name difference
+    assert r.info in r.note
+
+
+@pytest.mark.parametrize("change", [{"shares": "249609"}, {"amount": "174783001.00"}, {"price": "665.00"}])
+def test_a_figure_difference_between_scan_and_text_is_still_a_conflict(change):
+    text, scan = anchor_pair([{**ROWS[0], **change}, ROWS[1]])
+    r = resolve_group([scan, text], H)
+    assert r.conflict and r.chosen is None and r.info is None
+
+
+def test_the_text_copy_wins_only_for_the_same_document_scan_and_text():
+    names = [{**ROWS[0], "name": "SBI INFRA FUND"}, ROWS[1]]
+    assert resolve_group(list(anchor_pair(names, scan_date=date(2026, 10, 15))), H).conflict    # another date
+    assert resolve_group(list(anchor_pair(names, scan_date=None, text_date=None)), H).conflict  # no date printed
+    assert resolve_group(list(anchor_pair(names, scan_method=ExtractionMethod.TEXT)), H).conflict  # two text copies
+    assert resolve_group(list(anchor_pair(names[:1])), H).conflict                            # a row missing
+
+
 def test_ratings_agree_on_agency_grade_outlook_and_term():
     gold = yaml.safe_load((Path(__file__).resolve().parents[2] / "data/gold/tonbo_gold.yaml")
                           .read_text(encoding="utf-8"))["fields"]["issuer.credit_rating"]["expected"]

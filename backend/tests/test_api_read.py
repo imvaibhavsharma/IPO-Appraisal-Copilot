@@ -99,6 +99,27 @@ def test_case_detail_derives_stages_counts_band_and_simulated_inputs(client, see
     assert case["pinned"]["rules_version"] and case["pinned"]["policy_version"]
 
 
+def test_public_inputs_is_done_without_snapshots_once_the_case_has_run(client, engine, seeded, users):  # noqa: F811
+    """Approved snapshots are optional (design §3 step 2): a case that filed none and has run past the stage shows
+    it done with a note, never pending for ever; a case that has not run yet still shows it pending."""
+    from types import SimpleNamespace
+
+    from app.api.case_view import stages
+    from app.models.case import Case
+
+    stage = lambda body: next(s for s in body["stages"] if s["name"] == "Public inputs")  # noqa: E731
+    with_snapshot = stage(client.get(f"{V}/cases/{seeded.case.id}", headers=as_user(users.reviewer)).json())
+    assert with_snapshot["status"] == "done" and with_snapshot["finished_at"] and "note" not in with_snapshot
+    with Session(engine) as s:                    # documents are append-only: leave the snapshot out of the context
+        no_snapshot = SimpleNamespace(documents={k: d for k, d in seeded.docs.items() if k != "snapshot"})
+        without = stage({"stages": stages(s, s.get(Case, seeded.case.id), no_snapshot)})
+    assert without == {"name": "Public inputs", "status": "done", "finished_at": None,
+                       "note": "No approved snapshots filed; nothing to add at this stage"}
+    fresh = client.post(f"{V}/cases", headers=as_user(users.analyst),
+                        json={"issuer_name": "X", "ipo_type": "SME", "appraisal_as_of": "2026-10-14T09:00:00Z"}).json()
+    assert stage(fresh)["status"] == "pending"
+
+
 def test_case_list_and_summary_shape(client, seeded, users):  # noqa: F811
     body = client.get(f"{V}/cases", headers=as_user(users.analyst)).json()
     assert _keys(body) == _keys(_mock("cases.json"))

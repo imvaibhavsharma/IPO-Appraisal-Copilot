@@ -9,16 +9,16 @@ API's own endpoints (in-process), so the case is exactly what an analyst would g
   run it in the API image (make demo). The run prints a fingerprint of the case's results (fields, metrics,
   policy checks, exception counts); two loads of the same inputs give the same fingerprint (FINGERPRINT below
   is the one this commit produces; a different one means an input or the code changed).
-- Pre-processed: the run is done when the command ends (about eight minutes: OCR of the scans, 15 vision pages
+- Pre-processed: the run is done when the command ends (six to eight minutes: OCR of the scans, 15 vision pages
   replayed, LibreOffice recalculation). The demo opens the case in review; it does not wait for the pipeline.
 - Idempotent: the case has a fixed ID (DEMO_CASE_ID); a second load finds it and only prints its fingerprint.
   To rebuild from scratch, drop the database (docker compose down -v) and load again.
 - Users: fixed IDs (the same as the frontend mocks), for X-Demo-User / VITE_DEMO_USER: Demo Analyst (maker),
   Demo Reviewer and Second Reviewer (checkers), IC Member, Demo Viewer. Created if absent, never changed.
 - Documents: RHP, DRHP, English price band ad, the Jansatta ad (a scan, read by OCR), the anchor allocation letter
-  (text layer) and its scanned copy (OCR). The two anchor copies are both filed so the review shows a real
-  disagreement: the scan misreads some investor names, so the allocation list is a Conflict the reviewer
-  confirms (the text letter); nothing is picked silently.
+  (text layer) and its scanned copy (OCR), both dated 14 Oct 2026. The two copies carry the same figures, so the
+  text copy is used and the scan's investor-name misreads are logged as Info on the record (resolver rule,
+  14 Dec 2026); a figure difference between them would still be a Conflict.
 
 Usage:    make demo
           docker compose run --rm -v ./data:/data:ro api sh -c "alembic upgrade head && python scripts/seed_demo.py --data /data"
@@ -47,7 +47,7 @@ def uid(*parts: str) -> uuid.UUID:
 
 
 DEMO_CASE_ID = uid("case", "tonbo")
-FINGERPRINT = "5ab12be311128741"                     # what this commit's code gives on the Tonbo inputs
+FINGERPRINT = "1e026ba563d322dc"                     # what this commit's code gives on the Tonbo inputs
 USERS = {   # key: (name, role, clearance)
     "analyst": ("Demo Analyst", "Analyst", "Internal"),
     "reviewer": ("Demo Reviewer", "Reviewer", "Confidential"),
@@ -63,9 +63,9 @@ DOCS = [    # (file, doc_type, source owner, version or date, confidentiality, s
     ("raw/tonbo/drhp.pdf", "drhp", "Tonbo Imaging India Ltd (SEBI filing)", "DRHP", "Public", False),
     ("raw/tonbo/price_band_ad_en.pdf", "price_band_ad_en", "Business Standard e-paper", None, "Public", False),
     ("raw/tonbo/price_band_ad_jansatta.pdf", "price_band_ad_hi", "Jansatta e-paper (scan)", None, "Public", False),
-    ("raw/tonbo/anchor_letter.pdf", "anchor_filing", "Issuer's filing to the exchanges", "text copy", "Public",
+    ("raw/tonbo/anchor_letter.pdf", "anchor_filing", "Issuer's filing to the exchanges", "2026-10-14", "Public",
      False),
-    ("raw/tonbo/anchor_letter_scanned.pdf", "anchor_filing", "Issuer's filing to the exchanges", "scanned copy",
+    ("raw/tonbo/anchor_letter_scanned.pdf", "anchor_filing", "Issuer's filing to the exchanges", "2026-10-14",
      "Public", False),
     ("simulated/exposure_summary.csv", "exposure_summary", "Treasury MIS (simulated)", None, "Confidential", True),
     ("simulated/pending_commitments.csv", "exposure_summary", "Treasury MIS (simulated)", None, "Confidential",
