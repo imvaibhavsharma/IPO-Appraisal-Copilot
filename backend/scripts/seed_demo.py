@@ -3,7 +3,8 @@ Loads the frozen Tonbo demo case: the demo users, the case, its documents and on
 API's own endpoints (in-process), so the case is exactly what an analyst would get from the review workspace.
 
 - Frozen and reproducible: the Tonbo PDFs (data/raw/tonbo, never in git; see data/sources.yaml) and the simulated
-  bank files (data/simulated, labelled Simulated data); appraisal as-of 14 Oct 2026 09:00 IST; application
+  bank files (data/simulated, labelled Simulated data); appraisal as-of 17 Oct 2026 09:00 IST (the date of
+  the bank's IC Note; decision 14 Dec 2026); application
   (amount tested) ₹375 crore, so the expected allotment R5 and R6 test is ₹15 crore at 25x; LLM provider
   forced to mock, so the vision reader and the narrative replay the recorded answers in
   tests/fixtures/llm (no network, same answers every run). OCR needs Tesseract and the Excel check LibreOffice:
@@ -64,7 +65,7 @@ USERS = {   # key: (name, role, clearance)
     "viewer": ("Demo Viewer", "Demo viewer", "Public"),
 }
 IST = timezone(timedelta(hours=5, minutes=30))
-AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
+AS_OF = datetime(2026, 10, 17, 9, 0, tzinfo=IST)     # the bank's IC Note date (decision 14 Dec 2026)
 AMOUNT_TESTED = "3750000000"                        # application; 25x gives ₹15 crore expected
 DOCS = [    # (file, doc_type, source owner, version or date, confidentiality, simulated)
     ("raw/tonbo/rhp.pdf", "rhp", "Tonbo Imaging India Ltd (SEBI filing)", "RHP", "Public", False),
@@ -82,8 +83,31 @@ DOCS = [    # (file, doc_type, source owner, version or date, confidentiality, s
 DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data"     # repo/data locally, /data in the container
 
 
-def missing_sources(data: Path) -> list[str]:
-    return [str(data / f) for f, *_ in DOCS if not (data / f).is_file()]
+# The data package's official public inputs (private evaluation runs only: --package DIR, the package's
+# 02_Public_Input_Data folder): the same RHP, the Financial Express and Jansatta ads (scans, read by OCR), the
+# issuer's anchor intimation letter, NSE's issue information and post-anchor parameters, and the rating rationale.
+# Marked Confidential (the package is), never sent to a hosted model. The bank files stay simulated until step A4.
+PACKAGE_DOCS = [
+    ("Tonbo imaging India limited RHP.pdf", "rhp", "Tonbo Imaging India Ltd (SEBI filing)", "RHP"),
+    ("TIIL_Price Band Ad_FE_12.10.2026.pdf", "price_band_ad_en", "Financial Express (scan)", "2026-10-12"),
+    ("TIIL_Price Band Ad_Jansatta_12.10.2026.pdf", "price_band_ad_hi", "Jansatta (scan)", "2026-10-12"),
+    ("Anchor Intimation Letter.pdf", "anchor_filing", "Issuer's filing to the exchanges", "2026-10-14"),
+    ("Issue Information - NSE India.pdf", "official_filing", "NSE issue information", "2026-10-15"),
+    ("POSTANCHOR_PARAMETERS_TONBO.pdf", "official_filing", "NSE post-anchor parameters", "2026-10-14"),
+    ("Rating Rationale.pdf", "rating_rationale", "Crisil Ratings", "2026-08-14"),
+]
+
+
+def documents(data: Path, package: Path | None) -> list[tuple[Path, str, str, str | None, str, bool]]:
+    """(path, doc_type, owner, version or date, confidentiality, simulated) of every document the case files."""
+    bank = [(data / f, t, o, v, c, s) for f, t, o, v, c, s in DOCS if f.startswith("simulated/")]
+    if package is None:
+        return [(data / f, t, o, v, c, s) for f, t, o, v, c, s in DOCS if not f.startswith("simulated/")] + bank
+    return [(package / f, t, o, v, "Confidential", False) for f, t, o, v in PACKAGE_DOCS] + bank
+
+
+def missing_sources(data: Path, package: Path | None = None) -> list[str]:
+    return [str(p) for p, *_ in documents(data, package) if not p.is_file()]
 
 
 def ensure_users(session) -> dict[str, str]:
@@ -142,7 +166,8 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
     return hashlib.sha256(body.encode()).hexdigest()[:16], summary
 
 
-def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp: dict | None = None) -> int:
+def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp: dict | None = None,
+         package: Path | None = None) -> int:
     import app.models  # noqa: F401
     from fastapi.testclient import TestClient
 
@@ -170,8 +195,7 @@ def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp
                    json={"amount": amount, "reason": reason or "Demo: ₹375 crore application, ₹15 crore expected "
                                                                "allotment at 25x (Simulated data)"})
     r.raise_for_status()
-    for file, doc_type, owner, version, conf, simulated in DOCS:
-        path = data / file
+    for path, doc_type, owner, version, conf, simulated in documents(data, package):
         form = {"doc_type": doc_type, "source_owner": owner, "confidentiality": conf, "simulated": str(simulated)}
         if version:
             form["version_or_date"] = version
@@ -238,17 +262,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
     parser.add_argument("--reviewer-inputs", type=Path, default=None,
                         help="YAML with application_amount_inr and reason (private evaluation runs only)")
+    parser.add_argument("--package", type=Path, default=None,
+                        help="the data package's public input folder (private evaluation runs only)")
     args = parser.parse_args(argv)
-    missing = missing_sources(args.data)
+    missing = missing_sources(args.data, args.package)
     if missing:
         print("seed-demo: source files missing (see data/sources.yaml):\n  " + "\n  ".join(missing))
         return 2
     if args.reviewer_inputs is None:
-        return load(args.data)
+        return load(args.data, package=args.package)
     inputs = yaml.safe_load(args.reviewer_inputs.read_text(encoding="utf-8"))
     print("seed-demo: reviewer inputs given: the fingerprint is not comparable with the demo's")
     gmp = {k: inputs[k] for k in ("gmp_per_share", "gmp_source", "gmp_as_of")} if "gmp_per_share" in inputs else None
-    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]), gmp)
+    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]), gmp, args.package)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ fields:
   - {key: issuer.legal_name, label: "Legal name", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.cin, label: "CIN", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.industry, label: "Industry (bank classification)", group: issuer, type: text, critical: true, slice: true}
+  - {key: issuer.nse_symbol, label: "NSE symbol", group: issuer, type: text, critical: false, slice: true}
   - {key: issuer.registered_office, label: "Registered office", group: issuer, type: text, critical: false, slice: true}
   - {key: issuer.promoters, label: "Promoters", group: issuer, type: list, critical: false, slice: true}
   - {key: issuer.directors, label: "Board of directors (name, designation, DIN)", group: issuer, type: list, critical: false, slice: true}

@@ -518,3 +518,11 @@ def test_real_rhp_cover_office_promoters_and_objects():
     assert got["issuer.registered_office"].value.endswith("Bengaluru 560034, Karnataka, India")
     assert got["issuer.promoters"].value == ["Ankit Kumar", "Arvind Kondangi Lakshmikumar", "Cecilia D’Souza"]
     assert got["issue.objects"].value.startswith("achieve the benefits of listing") and got["issue.objects"].page_index == 138
+
+
+def test_nse_issue_information_gives_the_symbol():
+    got = by_field(extract_document("official_filing", [page(
+        "electronic records relating to such forms for a minimum period of three years.\" Symbol TONBO Issue Period",
+        "15-Oct-2026 to 19-Oct-2026 Cut-off time", section=None)]))
+    assert got["issuer.nse_symbol"].value == "TONBO"
+    assert "issuer.nse_symbol" not in by_field(extract_document("rhp", [page("Symbol TONBO Issue Period", section=None)]))

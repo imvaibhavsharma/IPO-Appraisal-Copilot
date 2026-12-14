@@ -310,6 +310,10 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.qib_pct", "qib", _pct_cell, base_unit="ratio"),
           Output("issue.nib_pct", "nib", _pct_cell, base_unit="ratio"),
           Output("issue.retail_pct", "retail", _pct_cell, base_unit="ratio"))),
+    # NSE's issue information page: "Symbol TONBO Issue Period 15-Oct-2026 to 19-Oct-2026".
+    Rule("nse.symbol", frozenset({DocumentType.OFFICIAL_FILING}), None,
+         _rx(r"\bSymbol\s*:?\s*(?P<sym>[A-Z][A-Z0-9&-]{1,19})\s+Issue\s+Period\b"),
+         (Output("issuer.nse_symbol", "sym", str),)),
     Rule("timetable", _OFFER_DOCS | _AD, None,
          _rx(rf"Initiation\s+of\s+refunds.{{0,120}}?On\s+or\s+about\s+{_WEEKDAY}(?P<refund>{DATE}).{{0,300}}?"
              rf"Commencement\s+of\s+trading\s+of\s+the\s+Equity\s+Shares\s+on\s+the\s+Stock\s+Exchanges\s+"

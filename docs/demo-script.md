@@ -26,7 +26,7 @@ recommends. Every number has a source a judge can click.
 | Demo Viewer | `2681243e-4757-5543-bfab-19b1d1b1c299` | not used live |
 
 Demo case: `403f65ed-db4b-5a28-810b-fd1c5b974c0f` (Tonbo Imaging India Ltd, offer for sale, ₹665–700, as-of
-14 Oct 2026 09:00 IST, application (amount tested) ₹375 crore, so ₹15 crore expected allotment at 25×). All bank figures are **Simulated data**, and every output says so.
+17 Oct 2026 09:00 IST (the bank's IC Note date), application (amount tested) ₹375 crore, so ₹15 crore expected allotment at 25×). All bank figures are **Simulated data**, and every output says so.
 
 ## The walkthrough
 

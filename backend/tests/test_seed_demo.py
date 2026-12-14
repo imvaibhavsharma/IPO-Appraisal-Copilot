@@ -18,6 +18,16 @@ def test_missing_sources_stop_the_load(tmp_path, capsys):
     assert "rhp.pdf" in out and "exposure_summary.csv" in out
 
 
+def test_package_run_files_the_official_inputs_as_confidential_and_keeps_the_simulated_bank_files(tmp_path):
+    docs = seed_demo.documents(tmp_path / "data", tmp_path / "pkg")
+    package = [d for d in docs if d[0].parent == tmp_path / "pkg"]
+    assert len(package) == len(seed_demo.PACKAGE_DOCS) and all(d[4] == "Confidential" and not d[5] for d in package)
+    assert {d[1] for d in package} >= {"rhp", "price_band_ad_en", "anchor_filing", "official_filing", "rating_rationale"}
+    assert [d[0].name for d in docs if d[5]] == ["exposure_summary.csv", "pending_commitments.csv"]   # still simulated
+    assert not any("drhp" in d[0].name for d in package)
+    assert seed_demo.main(["--data", str(tmp_path), "--package", str(tmp_path / "pkg")]) == 2      # files missing
+
+
 def test_ids_are_the_frontend_mocks_ids():
     mocks = BACKEND.parent / "frontend" / "src" / "mocks"
     me = json.loads((mocks / "me.json").read_text(encoding="utf-8"))["user"]
