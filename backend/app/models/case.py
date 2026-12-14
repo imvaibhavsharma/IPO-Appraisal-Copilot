@@ -3,7 +3,7 @@ Case: one IPO appraisal. Issuer, IPO type, issue type, appraisal as-of time, sta
 
 The appraisal as-of time drives point-in-time correctness (design §1 principle 9): data published after it is
 excluded. A case pins the policy, rules and template versions and the exposure snapshot it runs with.
-State changes are recorded as Audit Events. The amount tested is the analyst's assumption for testing headroom
+State changes are recorded as Audit Events. The amount tested is the reviewer's application amount
 (R5, R6, limits), never a recommendation; setting it is audited by the API, with the reason.
 
 Inputs:   -

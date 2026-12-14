@@ -458,7 +458,9 @@ def test_anchor_metrics():
 
 # --- bank metrics (simulated exposure data) -------------------------------------------------------------------
 def bank_values(amount_tested):
+    """amount_tested: the application; R5 and R6 test the expected allotment, application / 25 in whole lots."""
     return tonbo() + [
+        Value("issue.lot_size", D("21")),
         Value("bank.existing_holding_shares", D("0")),
         Value("case.amount_tested", D(amount_tested)),
         Value("bank.industry_utilisation", D("180000000")),
@@ -467,7 +469,7 @@ def bank_values(amount_tested):
 
 
 def test_stop_loss_factor_comes_from_the_policy_rules():
-    assert PARAMS == {"stop_loss_factor": D("0.95")}
+    assert PARAMS == {"stop_loss_factor": D("0.95"), "holding_limit": D("0.01")}
     res = run(tonbo())
     assert res.one("stop_loss_trigger_price", price=UPPER).value == D("665.00")
     assert res.one("stop_loss_trigger_price", price=LOWER).value == D("631.75")
@@ -476,20 +478,56 @@ def test_stop_loss_factor_comes_from_the_policy_rules():
 
 
 def test_bank_holding_lower_band_is_worst_case():
-    res = run(bank_values("150000000"))
+    res = run(bank_values("3750000000"))
     lower = res.one("bank_holding_post_allotment", price=LOWER).value
     upper = res.one("bank_holding_post_allotment", price=UPPER).value
-    assert lower == (D("150000000") / D("665")) / D("57282100")
+    assert lower == D("225561") / D("57282100")              # 15 cr / 665 = 225,563.9 shares; 10,741 lots of 21
     assert lower > upper
 
 
-def test_industry_exposure_after_includes_pending_and_amount_tested():
-    res = run(bank_values("150000000"))
+def test_industry_exposure_after_includes_pending_and_the_expected_allotment():
+    res = run(bank_values("3750000000"))                    # 375 cr applied: 15 cr expected at 25x
     assert res.one("industry_group_exposure_after").value == D("430000000")
-    grouped = run(bank_values("150000000") + [Value("bank.group_utilisation", D("400000000")),
-                                              Value("bank.group_pending_commitments", D("0"))])
+    grouped = run(bank_values("3750000000") + [Value("bank.group_utilisation", D("400000000")),
+                                               Value("bank.group_pending_commitments", D("0"))])
     r = grouped.one("industry_group_exposure_after")
     assert r.value == D("550000000") and "group" in r.note
+
+
+def test_application_and_allotment_scenarios_follow_the_bank_working():
+    """Synthetic application of 500 cr on Tonbo's public terms (lot 21, face value 2, post-issue 57,282,100)."""
+    res = run(bank_values("5000000000") + [Value("issue.face_value", D("2"))])
+    assert res.one("application_shares", price=UPPER).value == D("5000000000") / D("700")
+    assert res.one("application_pct_post_issue", price=UPPER).value == D("5000000000") / D("700") / D("57282100")
+    assert res.one("max_application_shares_lot", price=UPPER).value == D("7142856")      # 340,136 lots of 21
+    assert res.one("max_application_shares_lot", price=LOWER).value == D("7518777")
+    for times in ("25", "50", "75", "100"):
+        amount = res.one(f"allotment_amount_{times}x")
+        assert amount.value == D("5000000000") / D(times) and amount.price_basis == NONE
+        assert res.one(f"allotment_shares_{times}x", price=UPPER).value == amount.value / D("700")
+        assert res.one(f"allotment_pct_post_{times}x", price=UPPER).value == amount.value / D("700") / D("57282100")
+    assert res.one("allotment_shares_lot_25x", price=UPPER).value == D("285705")          # 285,714.29 rounded to lots
+    assert res.one("allotment_fv_25x", price=UPPER).value == D("571410")
+    assert res.one("bank_holding_post_allotment", price=UPPER).value == D("285705") / D("57282100")
+    assert res.one("stop_loss_per_share", price=UPPER).value == D("35.00")                 # 5% of 700
+    assert res.one("max_holding_shares").value == D("572821")                              # 1% of post-issue, down
+    assert res.one("max_holding_fv_amount").value == D("1145642")
+    assert res.one("statutory_cap_issuer_fv").value == D("34369260.0")                     # 30% of post-issue capital
+
+
+def test_full_book_is_the_net_offer_less_the_maximum_anchor_portion():
+    res = run(tonbo() + [Value("issue.employee_reservation_shares", D("14000")),
+                         Value("issue.employee_discount", D("65"))])
+    book = res.one("full_book_size", price=UPPER)
+    assert book.value == D("5958422540.0")             # (852.09 cr - 14,000 x 635) x (1 - 50% x 60%) = 595.84 cr
+    assert "anchor portion at its maximum" in book.note
+
+
+def test_days_money_blocked_from_bid_close_to_refunds():
+    res = run([Value("issue.bid_close", "2026-10-19"), Value("issue.refund_date", "2026-10-22")])
+    assert res.one("days_money_blocked").value == D("3")
+    bad = run([Value("issue.bid_close", "2026-10-23"), Value("issue.refund_date", "2026-10-22")])
+    assert bad.one("days_money_blocked").status == MS.CONFLICT_IN_INPUT
 
 
 def load_commitments():

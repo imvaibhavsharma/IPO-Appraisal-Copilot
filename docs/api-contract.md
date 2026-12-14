@@ -122,7 +122,7 @@ navigate.
   "simulated_inputs": ["exposure_summary.csv"], "created_by": "…", "created_at": "…", "updated_at": "…" }
 ```
 
-`AmountTested`: `{ value, display_value, note: "Assumption for testing headroom; not a recommendation", set_by, set_at }`.
+`AmountTested`: `{ value, display_value, note: "Application amount entered by the reviewer; R5 and R6 test the expected allotment (application / 25); not a recommendation", set_by, set_at }`.
 
 A stage may carry an optional `note`. Today only "Public inputs" uses it: when a case files no approved snapshots and a later stage has finished, that stage is `done` with `finished_at: null` and `note: "No approved snapshots filed; nothing to add at this stage"`.
 

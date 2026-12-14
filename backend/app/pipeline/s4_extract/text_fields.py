@@ -278,6 +278,11 @@ RULES: tuple[Rule, ...] = (
              rf"BID/OFFER\s+CLOSES\s+ON\s*(?:\(\d\))?\s*:?\s*{_WEEKDAY}(?P<close>{DATE})", re.I),
          (Output("issue.anchor_date", "anchor", _date), Output("issue.bid_open", "open", _date),
           Output("issue.bid_close", "close", _date))),
+    Rule("timetable", _OFFER_DOCS | _AD, None,
+         _rx(rf"Initiation\s+of\s+refunds.{{0,120}}?On\s+or\s+about\s+{_WEEKDAY}(?P<refund>{DATE}).{{0,300}}?"
+             rf"Commencement\s+of\s+trading\s+of\s+the\s+Equity\s+Shares\s+on\s+the\s+Stock\s+Exchanges\s+"
+             rf"On\s+or\s+about\s+{_WEEKDAY}(?P<listing>{DATE})", re.I),
+         (Output("issue.refund_date", "refund", _date), Output("issue.listing_date", "listing", _date))),
     Rule("cover.listing", _OFFER_DOCS, _COVER,
          _rx(r"proposed\s+to\s+be\s+listed\s+on\s+the\s+Stock\s+Exchanges?,?\s+being\s+"
              r"(?P<ex>.{1,200}?(?:Limited|NSE|BSE))\s*(?:\(“?\"?\w+”?\"?(?:,\s+and\s+together.{0,60}?)?\))?\s*\."),

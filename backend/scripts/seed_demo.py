@@ -3,14 +3,18 @@ Loads the frozen Tonbo demo case: the demo users, the case, its documents and on
 API's own endpoints (in-process), so the case is exactly what an analyst would get from the review workspace.
 
 - Frozen and reproducible: the Tonbo PDFs (data/raw/tonbo, never in git; see data/sources.yaml) and the simulated
-  bank files (data/simulated, labelled Simulated data); appraisal as-of 14 Oct 2026 09:00 IST; amount tested
-  ₹15 crore; LLM provider forced to mock, so the vision reader and the narrative replay the recorded answers in
+  bank files (data/simulated, labelled Simulated data); appraisal as-of 14 Oct 2026 09:00 IST; application
+  (amount tested) ₹375 crore, so the expected allotment R5 and R6 test is ₹15 crore at 25x; LLM provider
+  forced to mock, so the vision reader and the narrative replay the recorded answers in
   tests/fixtures/llm (no network, same answers every run). OCR needs Tesseract and the Excel check LibreOffice:
   run it in the API image (make demo). The run prints a fingerprint of the case's results (fields, metrics,
   policy checks, exception counts); two loads of the same inputs give the same fingerprint (FINGERPRINT below
   is the one this commit produces; a different one means an input or the code changed).
 - Pre-processed: the run is done when the command ends (six to eight minutes: OCR of the scans, 15 vision pages
   replayed, LibreOffice recalculation). The demo opens the case in review; it does not wait for the pipeline.
+- Reviewer inputs (--reviewer-inputs FILE, optional): a YAML with application_amount_inr and reason replaces the
+  demo application, as a reviewer would enter the bank's own figure. For private evaluation runs only (the file
+  stays in data/private); the fingerprint is then not comparable and says so.
 - Idempotent: the case has a fixed ID (DEMO_CASE_ID); a second load finds it and only prints its fingerprint.
   To rebuild from scratch, drop the database (docker compose down -v) and load again.
 - Users: fixed IDs (the same as the frontend mocks), for X-Demo-User / VITE_DEMO_USER: Demo Analyst (maker),
@@ -37,6 +41,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import yaml
+
 os.environ["LLM_PROVIDER"] = "mock"                  # before app.config is imported: recorded answers only
 
 NS = uuid.UUID("6f1c2b7e-0000-4000-8000-1c1633b84e1a")   # the namespace of make_frontend_mocks.py (same IDs)
@@ -57,7 +63,7 @@ USERS = {   # key: (name, role, clearance)
 }
 IST = timezone(timedelta(hours=5, minutes=30))
 AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
-AMOUNT_TESTED = "150000000"
+AMOUNT_TESTED = "3750000000"                        # application; 25x gives ₹15 crore expected
 DOCS = [    # (file, doc_type, source owner, version or date, confidentiality, simulated)
     ("raw/tonbo/rhp.pdf", "rhp", "Tonbo Imaging India Ltd (SEBI filing)", "RHP", "Public", False),
     ("raw/tonbo/drhp.pdf", "drhp", "Tonbo Imaging India Ltd (SEBI filing)", "DRHP", "Public", False),
@@ -113,13 +119,15 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
     from app.models.compliance_test import ComplianceTest
     from app.models.exception import ExceptionRecord
     from app.pipeline.s5_validate.resolver import latest_fields
+    from app.pipeline.s6_calculate.records import is_retired
 
     fields = sorted((f.field_name, f.reporting_basis.value, f.period_label or "", repr(f.value),
                      f.availability.value, f.confidence.value if f.confidence else "", f.validation_status.value)
                     for f in latest_fields(session, case_id))
     metrics = sorted(json.dumps({k: str(v) for k, v in vars(m).items() if k in
-                                 ("metric_name", "reporting_basis", "price_band", "value", "status", "period_label")},
-                                sort_keys=True) for m in _latest(session, CalculatedMetric, case_id))
+                                 ("metric", "reporting_basis", "price_basis", "result", "exception_status",
+                                  "period_label")}, sort_keys=True)
+                     for m in _latest(session, CalculatedMetric, case_id) if not is_retired(m))
     tests = sorted((t.rule_id, t.status.value, t.reporting_basis.value) for t in _latest(session, ComplianceTest,
                                                                                             case_id))
     exc = Counter((e.type.value, e.severity.value, e.status.value) for e in _latest(session, ExceptionRecord, case_id))
@@ -132,7 +140,7 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
     return hashlib.sha256(body.encode()).hexdigest()[:16], summary
 
 
-def load(data: Path) -> int:
+def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None) -> int:
     import app.models  # noqa: F401
     from fastapi.testclient import TestClient
 
@@ -157,7 +165,8 @@ def load(data: Path) -> int:
         create_case(s, users["analyst"])
     case_id = str(DEMO_CASE_ID)
     r = client.put(f"/api/v1/cases/{case_id}/amount-tested", headers=analyst,
-                   json={"amount": AMOUNT_TESTED, "reason": "Demo: ₹15 crore tested against headroom (Simulated data)"})
+                   json={"amount": amount, "reason": reason or "Demo: ₹375 crore application, ₹15 crore expected "
+                                                               "allotment at 25x (Simulated data)"})
     r.raise_for_status()
     for file, doc_type, owner, version, conf, simulated in DOCS:
         path = data / file
@@ -206,12 +215,18 @@ def create_case(session, analyst_id: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    parser.add_argument("--reviewer-inputs", type=Path, default=None,
+                        help="YAML with application_amount_inr and reason (private evaluation runs only)")
     args = parser.parse_args(argv)
     missing = missing_sources(args.data)
     if missing:
         print("seed-demo: source files missing (see data/sources.yaml):\n  " + "\n  ".join(missing))
         return 2
-    return load(args.data)
+    if args.reviewer_inputs is None:
+        return load(args.data)
+    inputs = yaml.safe_load(args.reviewer_inputs.read_text(encoding="utf-8"))
+    print("seed-demo: reviewer inputs given: the fingerprint is not comparable with the demo's")
+    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]))
 
 
 if __name__ == "__main__":

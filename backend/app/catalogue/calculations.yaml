@@ -9,7 +9,7 @@
 #                NM guards mirror the Python guards (checked by the LibreOffice recalculation, design §4.9)
 #   unit         ratio | x | INR | INR_per_share | shares | days
 #   inputs       function argument -> input key: a field key from fields.yaml, metric.<key>, case.price (the band
-#                price), or case.amount_tested (the analyst's assumption for testing headroom; not a recommendation).
+#                price), or case.amount_tested (the reviewer's application amount; R5 and R6 test the expected allotment, application / 25; not a recommendation).
 #                key@prior is the previous full year (period: pair); key@first the first full year (period: span).
 #                printed|metric.<derived> takes the printed field and, where it is not printed, the derived metric
 #                (both cited); where both exist and differ beyond rounding (0.01%), the input is in conflict and
@@ -247,6 +247,26 @@ metrics:
     unit: INR
     period: none
     inputs: {employee_shares: issue.employee_reservation_shares, discount: issue.employee_discount}
+  - key: full_book_size
+    definition_source: "bank working IPO Summary G33 (total issue less the anchor portion)"
+    display: {unit: crore, dp: 2, rounding: truncate}
+    formula: "(Issue size - Employee reservation shares x (Price - Employee discount)) x (1 - 50% QIB x 60% anchor)"
+    excel: '=({issue_size}-{employee_shares}*({price}-N({discount})))*(1-{qib_share}*{anchor_share_of_qib})'
+    unit: INR
+    price_basis: both
+    period: none
+    inputs: {issue_size: metric.issue_size, employee_shares: issue.employee_reservation_shares, price: case.price,
+             discount: issue.employee_discount}
+    na_as_zero: [employee_shares]
+    constants: {qib_share: "0.5", anchor_share_of_qib: "0.6"}
+  - key: days_money_blocked
+    definition_source: "bank working IPO Summary B14 (refund date - bid/offer closing date)"
+    display: {unit: days, dp: 0, rounding: half_up}
+    formula: "Initiation of refunds (unblocking) date - Bid/offer closing date, calendar days"
+    excel: '={refund_date}-{bid_close}'
+    unit: days
+    period: none
+    inputs: {refund_date: issue.refund_date, bid_close: issue.bid_close}
   - key: market_cap_post_issue
     definition_source: "bank working IPO Summary B41"
     display: {unit: crore, dp: 2, rounding: half_up}
@@ -454,16 +474,198 @@ metrics:
     constants: {category: Other}
 
   # --- 7.2 Bank metrics (amount tested is an assumption, not a recommendation) ------------------------------
-  - key: bank_holding_post_allotment
-    definition_source: "problem statement Task 4 (R5); alignment step A3 moves it to the expected allotment"
+  # Application and allotment model (decision 14 Dec 2026, the bank's IPO working): the amount tested is the
+  # reviewer's application amount; scenarios divide it by an assumed oversubscription; the lowest (25x) is the
+  # expected allotment R5 and R6 test.
+  - key: application_shares
+    definition_source: "bank working IPO Summary C46"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Application amount / Price"
+    excel: '={amount_tested}/{price}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount_tested: case.amount_tested, price: case.price}
+  - key: application_pct_post_issue
+    definition_source: "bank working IPO Summary D46"
     display: {unit: pct, dp: 2, rounding: half_up}
-    formula: "(Existing shares + Amount tested / Price) / Post-issue shares"
-    excel: '=IF(OR({price}<=0,{post_issue_shares}<=0),"NM",({existing_shares}+{amount_tested}/{price})/{post_issue_shares})'
+    formula: "Application shares / Post-issue shares"
+    excel: '={shares}/{post_issue_shares}'
     unit: ratio
     price_basis: both
     period: none
-    inputs: {existing_shares: bank.existing_holding_shares, amount_tested: case.amount_tested, price: case.price,
+    inputs: {shares: metric.application_shares, post_issue_shares: metric.post_issue_shares}
+  - key: max_application_shares_lot
+    definition_source: "bank IC Note proposal (prefilled parameter only, not a decision)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Application amount / Price, rounded down to whole lots"
+    excel: '=ROUNDDOWN({amount_tested}/{price}/{lot_size},0)*{lot_size}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount_tested: case.amount_tested, price: case.price, lot_size: issue.lot_size}
+  - key: allotment_amount_25x
+    definition_source: "bank working IPO Summary B47"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Application amount / 25 (assumed oversubscription)"
+    excel: '={amount_tested}/{times}'
+    unit: INR
+    period: none
+    inputs: {amount_tested: case.amount_tested}
+    constants: {times: "25"}
+  - key: allotment_shares_25x
+    definition_source: "bank working IPO Summary C47"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Allotment amount (25x) / Price"
+    excel: '={amount}/{price}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: metric.allotment_amount_25x, price: case.price}
+  - key: allotment_pct_post_25x
+    definition_source: "bank working IPO Summary D47"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Allotment shares (25x) / Post-issue shares"
+    excel: '={shares}/{post_issue_shares}'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_25x, post_issue_shares: metric.post_issue_shares}
+  - key: allotment_amount_50x
+    definition_source: "bank working IPO Summary B48"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Application amount / 50 (assumed oversubscription)"
+    excel: '={amount_tested}/{times}'
+    unit: INR
+    period: none
+    inputs: {amount_tested: case.amount_tested}
+    constants: {times: "50"}
+  - key: allotment_shares_50x
+    definition_source: "bank working IPO Summary C48"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Allotment amount (50x) / Price"
+    excel: '={amount}/{price}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: metric.allotment_amount_50x, price: case.price}
+  - key: allotment_pct_post_50x
+    definition_source: "bank working IPO Summary D48"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Allotment shares (50x) / Post-issue shares"
+    excel: '={shares}/{post_issue_shares}'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_50x, post_issue_shares: metric.post_issue_shares}
+  - key: allotment_amount_75x
+    definition_source: "bank working IPO Summary B49"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Application amount / 75 (assumed oversubscription)"
+    excel: '={amount_tested}/{times}'
+    unit: INR
+    period: none
+    inputs: {amount_tested: case.amount_tested}
+    constants: {times: "75"}
+  - key: allotment_shares_75x
+    definition_source: "bank working IPO Summary C49"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Allotment amount (75x) / Price"
+    excel: '={amount}/{price}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: metric.allotment_amount_75x, price: case.price}
+  - key: allotment_pct_post_75x
+    definition_source: "bank working IPO Summary D49"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Allotment shares (75x) / Post-issue shares"
+    excel: '={shares}/{post_issue_shares}'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_75x, post_issue_shares: metric.post_issue_shares}
+  - key: allotment_amount_100x
+    definition_source: "bank working IPO Summary B50"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Application amount / 100 (assumed oversubscription)"
+    excel: '={amount_tested}/{times}'
+    unit: INR
+    period: none
+    inputs: {amount_tested: case.amount_tested}
+    constants: {times: "100"}
+  - key: allotment_shares_100x
+    definition_source: "bank working IPO Summary C50"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Allotment amount (100x) / Price"
+    excel: '={amount}/{price}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: metric.allotment_amount_100x, price: case.price}
+  - key: allotment_pct_post_100x
+    definition_source: "bank working IPO Summary D50"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Allotment shares (100x) / Post-issue shares"
+    excel: '={shares}/{post_issue_shares}'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_100x, post_issue_shares: metric.post_issue_shares}
+  - key: allotment_shares_lot_25x
+    definition_source: "bank working IPO Summary I47 (ROUNDDOWN(shares / lot) x lot)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Allotment shares (25x), rounded down to whole lots: the expected allotment"
+    excel: '=ROUNDDOWN({shares}/{lot_size},0)*{lot_size}'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_25x, lot_size: issue.lot_size}
+  - key: allotment_fv_25x
+    definition_source: "bank working IPO Summary I50"
+    display: {unit: lakh, dp: 2, rounding: down}
+    formula: "Expected allotment shares x Face value"
+    excel: '={shares}*{face_value}'
+    unit: INR
+    price_basis: both
+    period: none
+    inputs: {shares: metric.allotment_shares_lot_25x, face_value: issue.face_value}
+  - key: bank_holding_post_allotment
+    definition_source: "problem statement Task 4 (R5); bank working IPO Summary D47 (expected allotment, whole lots)"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "(Existing shares + Expected allotment shares, 25x in whole lots) / Post-issue shares"
+    excel: '=IF({post_issue_shares}<=0,"NM",({existing_shares}+{allotted_shares})/{post_issue_shares})'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {existing_shares: bank.existing_holding_shares, allotted_shares: metric.allotment_shares_lot_25x,
              post_issue_shares: metric.post_issue_shares}
+  - key: max_holding_shares
+    definition_source: "bank working IPO Summary D40 (holding limit, R5 threshold)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Post-issue shares x Holding limit (R5), rounded down"
+    excel: '=ROUNDDOWN({post_issue_shares}*{holding_limit},0)'
+    unit: shares
+    period: none
+    inputs: {post_issue_shares: metric.post_issue_shares}
+    params: [holding_limit]
+  - key: max_holding_fv_amount
+    definition_source: "bank working IPO Summary G40"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Maximum holding shares x Face value"
+    excel: '={shares}*{face_value}'
+    unit: INR
+    period: none
+    inputs: {shares: metric.max_holding_shares, face_value: issue.face_value}
+  - key: statutory_cap_issuer_fv
+    definition_source: "bank working IPO Summary G42; policy extract (30% shareholding cap)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Post-issue share capital x 30%"
+    excel: '={share_capital}*{cap}'
+    unit: INR
+    period: none
+    inputs: {share_capital: metric.share_capital_post_issue}
+    constants: {cap: "0.3"}
   - key: stop_loss_trigger_price
     definition_source: "problem statement Task 4 (R7); policy extract stop loss"
     display: {unit: inr, dp: 2, rounding: half_up}
@@ -474,13 +676,23 @@ metrics:
     period: none
     inputs: {price: case.price}
     params: [stop_loss_factor]
+  - key: stop_loss_per_share
+    definition_source: "bank working IPO Summary D22 (5% x upper price); policy extract stop loss"
+    display: {unit: inr, dp: 2, rounding: half_up}
+    formula: "Price x (1 - stop-loss factor)"
+    excel: '={price}*(1-{stop_loss_factor})'
+    unit: INR_per_share
+    price_basis: both
+    period: none
+    inputs: {price: case.price}
+    params: [stop_loss_factor]
   - key: industry_group_exposure_after
-    definition_source: "problem statement Task 4 (R6); alignment step A3 moves it to the expected allotment"
+    definition_source: "problem statement Task 4 (R6); policy extract (in terms of allotment): expected allotment 25x"
     display: {unit: crore, dp: 2, rounding: half_up}
-    formula: "Larger of (industry, group): Utilisation + Pending commitments + Amount tested"
-    excel: '=MAX({industry_utilisation}+{industry_pending}+{amount_tested},IF(ISBLANK({group_utilisation}),0,{group_utilisation}+{group_pending}+{amount_tested}))'
+    formula: "Larger of (industry, group): Existing allotments + Pending commitments + Expected allotment (25x)"
+    excel: '=MAX({industry_utilisation}+{industry_pending}+{allotment},IF(ISBLANK({group_utilisation}),0,{group_utilisation}+{group_pending}+{allotment}))'
     unit: INR
     period: none
     inputs: {industry_utilisation: bank.industry_utilisation, industry_pending: bank.industry_pending_commitments,
-             amount_tested: case.amount_tested, group_utilisation: bank.group_utilisation,
+             allotment: metric.allotment_amount_25x, group_utilisation: bank.group_utilisation,
              group_pending: bank.group_pending_commitments}

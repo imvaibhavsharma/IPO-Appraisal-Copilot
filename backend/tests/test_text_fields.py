@@ -427,3 +427,35 @@ def test_store_candidates_cites_page_label_and_section_once_and_audits(session, 
     assert len(session.scalars(select(FieldCandidate)).all()) == 5
     (event,) = session.scalars(select(AuditEvent).where(AuditEvent.action == "document.text_fields_read")).all()
     assert event.after_value["candidates"] == 5
+
+
+TIMETABLE = ("An indicative timetable in respect of the Offer is set out below: Event Indicative Date",
+             "Bid/ Offer Closing Date Monday, October 19, 2026",
+             "Finalisation of Basis of Allotment with the Designated Stock Exchange On or about Wednesday, October 21, 2026",
+             "Initiation of refunds (if any, for Anchor Investors)/unblocking of funds from ASBA Account* On or about",
+             "Thursday, October 22, 2026 Credit of Equity Shares to depository accounts On or about Thursday, October",
+             "22, 2026 Commencement of trading of the Equity Shares on the Stock Exchanges On or about Friday,",
+             "October 23, 2026")
+
+
+def test_indicative_timetable_gives_the_refund_and_listing_dates_never_the_basis_of_allotment_date():
+    got = by_field(extract_document("rhp", [page(*TIMETABLE, index=477, section="Terms of the offer")]))
+    assert str(got["issue.refund_date"].value) == "2026-10-22" and str(got["issue.listing_date"].value) == "2026-10-23"
+    drhp = ("Initiation of refunds (if any, for Anchor Investors)/unblocking of funds from ASBA Account On or about [●]",
+            "Commencement of trading of the Equity Shares on the Stock Exchanges On or about [●]")
+    assert "issue.refund_date" not in by_field(extract_document("drhp", [page(*drhp)]))     # blanks: nothing
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
+                    reason="Tonbo RHP or ad not in data/raw (shared via Drive)")
+def test_real_rhp_and_ad_print_the_same_indicative_timetable():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    for name, kind, at in (("rhp.pdf", "rhp", 477), ("price_band_ad_en.pdf", "price_band_ad_en", 5)):
+        with pymupdf.open(RAW / name) as doc:
+            pages = [TextPage(i, None, page_words(doc[i])) for i in range(len(doc))]
+        got = by_field(extract_document(kind, pages))
+        assert (str(got["issue.refund_date"].value), got["issue.refund_date"].page_index) == ("2026-10-22", at), name
+        assert str(got["issue.listing_date"].value) == "2026-10-23", name

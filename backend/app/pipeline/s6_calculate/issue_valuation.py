@@ -12,6 +12,7 @@ Design:   docs/design.md §7.2
 Status:   done (see docs/file-ownership.md)
 """
 
+from datetime import date
 from decimal import ROUND_FLOOR, Decimal
 from typing import Any
 
@@ -198,3 +199,21 @@ def share_capital_pre_issue(shares: Decimal, face_value: Decimal) -> Decimal:
 @metric("share_capital_post_issue")
 def share_capital_post_issue(shares: Decimal, face_value: Decimal) -> Decimal:
     return shares * face_value
+
+
+@metric("full_book_size")
+def full_book_size(issue_size: Decimal, employee_shares: Decimal, price: Decimal, qib_share: str,
+                   anchor_share_of_qib: str, discount: Decimal | None = None) -> tuple[Decimal, str]:
+    """The bank working's full book: the net offer (issue size less the employee portion at its price) less the
+    anchor portion, taken as its maximum (anchor share x QIB share of the net offer)."""
+    net = issue_size - employee_shares * (price - (discount or Decimal(0)))
+    return net * (1 - D(qib_share) * D(anchor_share_of_qib)), "anchor portion at its maximum (60% of the QIB portion)"
+
+
+@metric("days_money_blocked")
+def days_money_blocked(refund_date: Any, bid_close: Any) -> Decimal:
+    """Calendar days from the bid/offer closing date to the initiation of refunds (unblocking), as the working."""
+    days = (date.fromisoformat(str(refund_date)) - date.fromisoformat(str(bid_close))).days
+    if days < 0:
+        raise NotMeaningful(MetricExceptionStatus.CONFLICT_IN_INPUT, "refund date before the bid/offer closing date")
+    return Decimal(days)

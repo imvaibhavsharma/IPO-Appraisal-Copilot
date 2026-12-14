@@ -23,6 +23,8 @@ fields:
   - {key: issue.anchor_date, label: "Anchor bidding date", group: issue, type: date, critical: true, slice: true}
   - {key: issue.bid_open, label: "Bid/offer opens", group: issue, type: date, critical: true, slice: true}
   - {key: issue.bid_close, label: "Bid/offer closes", group: issue, type: date, critical: true, slice: true}
+  - {key: issue.refund_date, label: "Initiation of refunds / unblocking (indicative)", group: issue, type: date, critical: false, slice: true}
+  - {key: issue.listing_date, label: "Commencement of trading (indicative)", group: issue, type: date, critical: false, slice: true}
   - {key: issue.qib_portion_shares, label: "QIB portion shares", group: issue, type: count, critical: true, slice: false,
      derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares], when: "issue.type == ofs"}}
   - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false}

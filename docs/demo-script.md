@@ -26,7 +26,7 @@ recommends. Every number has a source a judge can click.
 | Demo Viewer | `2681243e-4757-5543-bfab-19b1d1b1c299` | not used live |
 
 Demo case: `403f65ed-db4b-5a28-810b-fd1c5b974c0f` (Tonbo Imaging India Ltd, offer for sale, ₹665–700, as-of
-14 Oct 2026 09:00 IST, amount tested ₹15 crore). All bank figures are **Simulated data**, and every output says so.
+14 Oct 2026 09:00 IST, application (amount tested) ₹375 crore, so ₹15 crore expected allotment at 25×). All bank figures are **Simulated data**, and every output says so.
 
 ## The walkthrough
 
@@ -98,7 +98,7 @@ Electronics and Electrical Equipment). The system does not choose.
 Pick the category on the `bank.industry_category` field (correction, with a reason), then re-run from
 Extraction (about 3 minutes; 190–206 s measured). R6 reads "breaches the threshold" or "meets the threshold".
 
-| Pick | Used | Pending | Tested | After | R6 |
+| Pick | Used | Pending | Expected allotment | After | R6 |
 |---|---|---|---|---|---|
 | Electronics and Electrical Equipment | ₹31 cr | ₹8 cr | ₹15 cr | ₹54 cr | **Fail** |
 | Defence and Aerospace | ₹18 cr | ₹10 cr | ₹15 cr | ₹43 cr | **Pass** |

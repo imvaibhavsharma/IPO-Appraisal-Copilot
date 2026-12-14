@@ -45,13 +45,14 @@ def pat(period, value, basis="Consolidated"):
     return Value("financial.pat", D(value), basis=ReportingBasis(basis), period=period)
 
 
-def case_values(amount_tested="150000000", rating="CRISIL BBB-/Stable", rating_date=date(2026, 8, 1), **over):
+def case_values(amount_tested="3750000000", rating="CRISIL BBB-/Stable", rating_date=date(2026, 8, 1), **over):
     values = {
         "issue.type": Value("issue.type", "ofs"),
         "issue.fresh_issue_amount": Value("issue.fresh_issue_amount", None, not_applicable=True),
         "issue.ofs_shares": Value("issue.ofs_shares", D("12174046")),
         "issue.price_band_lower": Value("issue.price_band_lower", D("665")),
         "issue.price_band_upper": Value("issue.price_band_upper", D("700")),
+        "issue.lot_size": Value("issue.lot_size", D("21")),
         "shareholding.pre_issue_shares": Value("shareholding.pre_issue_shares", D("57282100")),
         "shareholding.promoter_post_shares": Value("shareholding.promoter_post_shares", D("40000000")),
         "bank.existing_holding_shares": Value("bank.existing_holding_shares", D("0")),
@@ -264,14 +265,16 @@ def test_r4_differs_between_bands_with_a_fresh_issue():
     assert r4.status == COND and set(r4.actual_value) == {"Lower band", "Upper band"}
 
 
-@pytest.mark.parametrize("amount, status", [("150000000", PASS), ("390000000", COND), ("500000000", FAIL)])
+# The amount tested is the application; R5 and R6 test the expected allotment (application / 25, whole lots)
+@pytest.mark.parametrize("amount, status", [("3750000000", PASS), ("9750000000", COND), ("12500000000", FAIL)])
 def test_r5_bank_holding_lower_band_is_worst_case(amount, status):
     assert run(case_values(amount_tested=amount))["R5"].status == status
 
 
-@pytest.mark.parametrize("amount, status", [("150000000", PASS), ("250000000", FAIL)])
+@pytest.mark.parametrize("amount, status", [("3750000000", PASS), ("6250000000", FAIL)])
 def test_r6_simulated_defence_demo(amount, status):
-    # Simulated data: Defence utilisation 18 cr + pending 10 cr; testing 15 cr passes, 25 cr fails
+    # Simulated data: Defence utilisation 18 cr + pending 10 cr; an expected allotment of 15 cr (375 cr applied at
+    # 25x) passes, 25 cr (625 cr applied) fails
     assert run(case_values(amount_tested=amount))["R6"].status == status
 
 
@@ -363,7 +366,7 @@ def test_unconfirmed_policy_caps_at_manual_review():
 
 
 def test_fail_without_and_with_approved_deviation():
-    results = list(run(case_values(amount_tested="250000000"), rules=CONFIRMED).values())
+    results = list(run(case_values(amount_tested="6250000000"), rules=CONFIRMED).values())
     c = conclude(results, policy_confirmed=True)
     assert c.text == NOT_ELIGIBLE and c.failing == ("R6",)
     deviated = [replace(r, deviation_reference="DEV-1", deviation_approved_by="cro") if r.rule_id == "R6" else r

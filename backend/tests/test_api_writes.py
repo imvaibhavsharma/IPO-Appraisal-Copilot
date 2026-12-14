@@ -332,7 +332,7 @@ def test_amount_tested_reevaluates_policy_checks(client, engine, generated, user
     mock = _mock("policy-checks.json")
     assert set(body) == set(mock) - {"_mock"}
     assert body["amount_tested"]["value"] == "150000000" and body["amount_tested"]["set_by"] == "Demo Analyst"
-    assert body["amount_tested"]["note"] == "Assumption for testing headroom; not a recommendation"
+    assert body["amount_tested"]["note"].startswith("Application amount entered by the reviewer")
     assert body["rules"] and all(set(t) == set(mock["rules"][0]) for t in body["rules"])
     assert body["limits"] == []                                     # not computed by the pipeline yet
     assert set(body["conclusion"]) == set(mock["conclusion"])

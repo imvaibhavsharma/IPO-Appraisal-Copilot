@@ -44,7 +44,8 @@ from app.pipeline.states import CaseState
 
 NO_SNAPSHOT_NOTE = "No approved snapshots filed; nothing to add at this stage"
 STAGES = ("Ingestion", "Public inputs", "Extraction", "Analytics", "Compliance", "Output", "Review")
-AMOUNT_NOTE = "Assumption for testing headroom; not a recommendation"
+AMOUNT_NOTE = ("Application amount entered by the reviewer; R5 and R6 test the expected allotment "
+               "(application / 25); not a recommendation")
 _RUNNING = {CaseState.INGESTING: "Ingestion", CaseState.EXTRACTING: "Extraction", CaseState.ANALYSING: "Analytics"}
 _FAILED = {CaseState.FAILED_OCR: "Extraction", CaseState.FAILED_EXTRACTION: "Extraction",
            CaseState.FAILED_GENERATION: "Output"}

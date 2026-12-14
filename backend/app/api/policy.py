@@ -31,7 +31,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api import deps, writes
-from app.api.case_view import CaseReader, _rules, amount_tested, conclusion_of
+from app.api.case_view import AMOUNT_NOTE, CaseReader, _rules, amount_tested, conclusion_of
 from app.api.errors import not_found, validation_error
 from app.api.record_views import RecordContext, compliance_test
 from app.api.serializers import CaseContext, actor_display, dec, latest_versions, users_by_id
@@ -102,7 +102,7 @@ def set_amount_tested(case_id: str, body: AmountTested, user: Analyst, db: deps.
     append_event(db, actor=actor, action="case.amount_tested", record_type="case", record_id=case.id,
                  case_id=case.id, reason=reason, before_value={"amount_tested": dec(before)},
                  after_value={"amount_tested": dec(amount),
-                              "note": "Assumption for testing headroom; not a recommendation"})
+                              "note": AMOUNT_NOTE})
     writes.rerun_downstream(db, case, actor)
     db.commit()
     return policy_checks(db, case)
