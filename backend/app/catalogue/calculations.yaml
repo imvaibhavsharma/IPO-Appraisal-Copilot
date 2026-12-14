@@ -381,6 +381,16 @@ metrics:
     unit: x
     period: none
     inputs: {peers: valuation.peers}
+  - key: gmp_premium_pct
+    definition_source: "bank working IPO Summary C25 (GMP / upper price); GMP is a reviewer input"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Grey market premium (reviewer input) / Price"
+    excel: '={gmp}/{price}'
+    unit: ratio
+    price_basis: both
+    period: none
+    inputs: {gmp: valuation.gmp_per_share, price: case.price}
+    note: "unofficial grey market indication entered by the reviewer, with its source and time; not relied upon"
   - key: pe_premium_to_peer_median
     definition_source: "design §14.1"
     display: {unit: pct, dp: 2, rounding: half_up}

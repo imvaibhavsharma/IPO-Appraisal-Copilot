@@ -98,6 +98,10 @@ fields:
   - {key: valuation.peer_pe_average, label: "Peer average P/E (as printed)", group: valuation, type: multiple, critical: false, slice: false}
   # The issuer's P/E as the price band ad prints it (on diluted EPS), at each end of the band: a cited reference
   # for the computed P/E (calculations.yaml pe_printed_check), never its input.
+  # Grey market premium: never read from a document (no filing prints it; snapshots on the web are unofficial and
+  # may postdate the decision). A reviewer enters it (correction "correct") with its source and time in the reason;
+  # the metric that uses it carries the non-reliance caveat (decision 14 Dec 2026).
+  - {key: valuation.gmp_per_share, label: "Grey market premium (reviewer input, unofficial)", group: valuation, type: per_share, critical: false, slice: false}
   - {key: valuation.pe_printed_lower, label: "P/E at the lower band (as printed)", group: valuation, type: multiple, critical: false, slice: false}
   - {key: valuation.pe_printed_upper, label: "P/E at the upper band (as printed)", group: valuation, type: multiple, critical: false, slice: false}
   - {key: anchor.total_amount, label: "Anchor amount", group: anchor, type: currency, critical: true, slice: true}

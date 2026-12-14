@@ -693,3 +693,10 @@ def test_category_split_follows_the_bank_working():
     assert res.one("nib_portion_shares").value == D("1824007")          # 15%: 1,824,006.9, up
     assert res.one("nib1_shares").value == D("608002")                  # one-third, down
     assert res.one("nib2_shares").value == D("1216005")                 # the remainder
+
+
+def test_gmp_premium_is_a_reviewer_input_with_the_non_reliance_caveat():
+    res = run(tonbo() + [Value("valuation.gmp_per_share", D("70"))])          # synthetic GMP
+    gmp = res.one("gmp_premium_pct", price=UPPER)
+    assert gmp.value == D("0.1") and "not relied upon" in gmp.note
+    assert not [m for m in run(tonbo()).find("gmp_premium_pct") if m.value is not None]   # never without the input

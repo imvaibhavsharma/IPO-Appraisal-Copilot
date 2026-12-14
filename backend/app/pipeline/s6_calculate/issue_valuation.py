@@ -244,3 +244,12 @@ def days_money_blocked(refund_date: Any, bid_close: Any) -> Decimal:
     if days < 0:
         raise NotMeaningful(MetricExceptionStatus.CONFLICT_IN_INPUT, "refund date before the bid/offer closing date")
     return Decimal(days)
+
+
+GMP_CAVEAT = "unofficial grey market indication entered by the reviewer, with its source and time; not relied upon"
+
+
+@metric("gmp_premium_pct")
+def gmp_premium_pct(gmp: Decimal, price: Decimal) -> tuple[Decimal, str]:
+    """The grey market premium as a share of the price: an unofficial indication, never relied upon."""
+    return div(gmp, price), GMP_CAVEAT

@@ -13,7 +13,9 @@ API's own endpoints (in-process), so the case is exactly what an analyst would g
 - Pre-processed: the run is done when the command ends (six to eight minutes: OCR of the scans, 15 vision pages
   replayed, LibreOffice recalculation). The demo opens the case in review; it does not wait for the pipeline.
 - Reviewer inputs (--reviewer-inputs FILE, optional): a YAML with application_amount_inr and reason replaces the
-  demo application, as a reviewer would enter the bank's own figure. For private evaluation runs only (the file
+  demo application, as a reviewer would enter the bank's own figure; with gmp_per_share, gmp_source and gmp_as_of
+  the Demo Reviewer enters the grey market premium after the run (correction "correct", source and time in the
+  reason). For private evaluation runs only (the file
   stays in data/private); the fingerprint is then not comparable and says so.
 - Idempotent: the case has a fixed ID (DEMO_CASE_ID); a second load finds it and only prints its fingerprint.
   To rebuild from scratch, drop the database (docker compose down -v) and load again.
@@ -140,7 +142,7 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
     return hashlib.sha256(body.encode()).hexdigest()[:16], summary
 
 
-def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None) -> int:
+def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp: dict | None = None) -> int:
     import app.models  # noqa: F401
     from fastapi.testclient import TestClient
 
@@ -185,12 +187,31 @@ def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None) -> 
         print(f"seed-demo: the run did not finish: {job and job.status}: {job and job.error}")
         return 1
     print(f"seed-demo: run done in {time.monotonic() - started:.0f} s; notes: {job.notes[-6:]}")
+    if gmp:
+        enter_gmp(client, case_id, {"X-Demo-User": users["reviewer"]}, gmp)
     with db_mod.SessionLocal() as s:
         fp, summary = fingerprint(s, DEMO_CASE_ID)
     print(f"seed-demo: Tonbo demo case {case_id} loaded; fingerprint {fp} ({_matches(fp)})")
     print(json.dumps(summary, indent=1))
     print("seed-demo: users (X-Demo-User):", json.dumps(users, indent=1))
     return 0
+
+
+def enter_gmp(client, case_id: str, reviewer: dict, gmp: dict) -> None:
+    """The reviewer enters the grey market premium on its (empty) field record, with source and time in the reason."""
+    from app.core import db as db_mod
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    with db_mod.SessionLocal() as s:
+        rec = next(f for f in latest_fields(s, DEMO_CASE_ID) if f.field_name == "valuation.gmp_per_share")
+        record_id, version = str(rec.record_id), rec.version
+    reason = (f"Grey market premium from {gmp['gmp_source']} as at {gmp['gmp_as_of']}; unofficial, "
+              "for information only, not relied upon")
+    r = client.post(f"/api/v1/cases/{case_id}/fields/{record_id}/corrections", headers=reviewer,
+                    json={"action": "correct", "value": str(gmp["gmp_per_share"]), "reason": reason,
+                          "base_version": version})
+    r.raise_for_status()
+    print("seed-demo: reviewer entered the grey market premium", flush=True)
 
 
 def create_case(session, analyst_id: str) -> None:
@@ -226,7 +247,8 @@ def main(argv: list[str] | None = None) -> int:
         return load(args.data)
     inputs = yaml.safe_load(args.reviewer_inputs.read_text(encoding="utf-8"))
     print("seed-demo: reviewer inputs given: the fingerprint is not comparable with the demo's")
-    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]))
+    gmp = {k: inputs[k] for k in ("gmp_per_share", "gmp_source", "gmp_as_of")} if "gmp_per_share" in inputs else None
+    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]), gmp)
 
 
 if __name__ == "__main__":
