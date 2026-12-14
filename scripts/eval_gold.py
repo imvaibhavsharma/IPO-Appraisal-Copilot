@@ -5,6 +5,12 @@ Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and c
 - Accuracy: resolved values equal to gold (numbers as Decimal, dates as ISO dates, lists as sets, ratings entry by
   entry), out of all gold values; "of resolved" shows the same out of the resolved ones.
 - Citation coverage: correct values cited to the gold document and page with a box overlapping the gold box.
+- `--expected KEY` (with `--case-id`) also scores the case against an expected-output key (the bank's expected
+  IPO Working and IC Note; kept in data/private/, never committed) per rubric line of the problem statement §10:
+  extraction (fields), numerical (calculations), traceability (correct values with a citation or traced inputs),
+  policy (rule status and value), completeness (IC Note sections). A value is converted to the key's display unit
+  and rounded as the key says (`display: [unit, dp, rounding]`), then compared as text. Entries marked to_confirm
+  or excluded are listed, never scored.
 - `--raw DIR` runs stages 2–5 (orchestrator.run_extraction) on the case's documents in DIR in a throwaway SQLite
   database and storage; `--case-id ID` scores a case already in DATABASE_URL. With `--raw`, `--outputs DIR` also
   runs stages 6–8 (orchestrator.run_generate) and writes the IPO Working and the IC Note (.docx, .pdf) into DIR.
@@ -140,6 +146,167 @@ def markdown(rows: list[Row]) -> str:
     return "\n".join(lines)
 
 
+# --- expected-output key (rubric lines) -----------------------------------------------------------------------
+SCALE = {"crore": Decimal("1e7"), "lakh": Decimal("1e5"), "pct": Decimal("0.01")}
+RUBRIC = (("extraction", "20%", "≥95% of mandatory fields"), ("numerical", "20%", "100% of calculations"),
+          ("traceability", "15%", "100%"), ("policy", "15%", "every rule"),
+          ("completeness", "10%", "≥90% of note sections"))
+
+
+def shown(value: Any, display: list | None) -> str | None:
+    """Our value in the key's display unit and rounding, as text (Decimal only; no float)."""
+    if value is None:
+        return None
+    unit, dp, rounding = (list(display or ["text"]) + [None, None])[:3]
+    if unit == "text" or not isinstance(value, (Decimal, int)):
+        return str(value)
+    from decimal import ROUND_DOWN, ROUND_FLOOR, ROUND_HALF_UP
+
+    v = Decimal(value) / SCALE.get(unit, Decimal(1))
+    q = Decimal(1).scaleb(-(dp or 0))
+    mode = {"truncate": ROUND_DOWN, "down": ROUND_FLOOR}.get(rounding or "", ROUND_HALF_UP)
+    return str(v.quantize(q, rounding=mode))
+
+
+def _words(x: Any) -> set[str]:
+    import re
+
+    return set(re.findall(r"[a-z0-9]+", str(x).casefold())) - {"limited", "ltd", "the", "of", "and"}
+
+
+def matches(got: Any, exp: Any, display: list | None, how: str | None = None) -> bool:
+    if got is None:
+        return False
+    if how == "contains_words":
+        return _words(exp) <= _words(got)
+    if how == "names":
+        have = [_words(g.get("name", g) if isinstance(g, dict) else g) for g in (got if isinstance(got, list) else [got])]
+        return all(any(_words(e) <= h for h in have) for e in exp)
+    if how == "rating":
+        rows = got if isinstance(got, list) else [got]
+        return any(_words(exp) <= _words(" ".join(str(r.get(k, "")) for k in ("agency", "grade", "outlook", "text")))
+                   for r in rows if isinstance(r, dict) and r.get("term", "long") == "long")
+    if how == "peers":
+        def same(g: dict, e: dict) -> bool:
+            return all(g.get(k) is not None and shown(Decimal(str(g[k])), ["x", 2, "half_up"]) ==
+                       shown(Decimal(str(e[k])), ["x", 2, "half_up"]) for k in ("pe", "nav", "face_value")) \
+                and any(g.get(k) is not None and Decimal(str(g[k])) == Decimal(str(e["eps"]))
+                        for k in ("eps_diluted", "eps_basic", "eps"))
+        return all(any(_words(e["name"]) <= _words(g.get("name", "")) and same(g, e) for g in got) for e in exp)
+    if isinstance(exp, (list, dict)):
+        return _canon(got) == _canon(exp)
+    if isinstance(got, (date, datetime)):
+        return got.isoformat()[:10] == str(exp)
+    if isinstance(got, (Decimal, int)) and not isinstance(got, bool):
+        return shown(got, display) == str(exp)
+    return _canon(got) == _canon(exp)
+
+
+@dataclass(frozen=True)
+class KeyRow:
+    line: str                  # rubric line
+    item: str
+    expected: Any
+    got: Any
+    status: str                # scored | to_confirm | excluded
+    found: bool
+    correct: bool
+    traced: bool
+
+
+def _pick(cands: list[Any], basis: str | None, period: str | None, price: str | None) -> Any:
+    def ok(r: Any) -> bool:
+        return ((basis is None or r.reporting_basis.value == basis)
+                and (period is None and getattr(r, "period_label", None) in (None, "") or r.period_label == period)
+                and (price is None or getattr(r, "price_basis", None) is None or r.price_basis.value == price))
+    hits = [r for r in cands if ok(r)]
+    if not hits and period is None:              # a key without a period matches the latest-period record
+        hits = [r for r in cands if (basis is None or r.reporting_basis.value == basis)
+                and (price is None or r.price_basis.value == price)]
+    order = {"Consolidated": 0, "Not applicable": 1, "Standalone": 2}
+    return sorted(hits, key=lambda r: order.get(r.reporting_basis.value, 3))[0] if hits else None
+
+
+def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sections: list[str],
+                   key: dict) -> list[KeyRow]:
+    """fields/metrics/tests: latest records of the case; sections: its IC Note section names in order."""
+    rows: list[KeyRow] = []
+    by_field: dict[str, list[Any]] = {}
+    for r in fields:
+        by_field.setdefault(r.field_name, []).append(r)
+    by_metric: dict[str, list[Any]] = {}
+    for m in metrics:
+        by_metric.setdefault(m.metric, []).append(m)
+    for e in key.get("fields", []):
+        status = e.get("status", "scored")
+        r = _pick(by_field.get(e["field"], []), e.get("basis"), e.get("period"), None)
+        got = None if r is None or r.availability != Availability.AVAILABLE \
+            or r.validation_status == ValidationStatus.CONFLICT else r.value
+        ok = status == "scored" and matches(got, e["expected"], e.get("display"), e.get("match"))
+        traced = ok and r.source_document_id is not None and r.page_index is not None
+        item = e["field"] + "".join(f" [{e[k]}]" for k in ("basis", "period") if e.get(k))
+        rows.append(KeyRow("extraction", item, e["expected"], got, status, got is not None, ok, traced))
+    for e in key.get("calculations", []):
+        status = e.get("status", "scored")
+        m = _pick(by_metric.get(e["metric"], []), e.get("basis"), e.get("period"), e.get("price_basis"))
+        got = None if m is None or m.is_nm else m.result
+        ok = status == "scored" and matches(got, e["expected"], e.get("display"))
+        traced = ok and bool(m.inputs)
+        item = e["metric"] + "".join(f" [{e[k]}]" for k in ("price_basis", "basis", "period") if e.get(k))
+        rows.append(KeyRow("numerical", item, e["expected"], shown(got, e.get("display")), status, got is not None,
+                           ok, traced))
+    by_rule = {t.rule_id: t for t in tests}
+    for e in key.get("policy", []):
+        t = by_rule.get(e["rule"])
+        got_status = t.status.value if t else None
+        av = (t.actual_value or {}) if t else {}
+        raw = av.get("Upper band", av.get("value", av.get("applied")))
+        try:
+            got_value = Decimal(raw) if raw is not None and e.get("display") else raw
+        except ArithmeticError:
+            got_value = raw
+        ok_status = e.get("expected_status") is None or got_status == e["expected_status"]
+        ok_value = "expected_value" not in e or matches(got_value, e["expected_value"], e.get("display"))
+        ok = t is not None and ok_status and ok_value
+        rows.append(KeyRow("policy", e["rule"], f"{e.get('expected_status')} {e.get('expected_value', '')}".strip(),
+                           f"{got_status} {shown(got_value, e.get('display')) if e.get('display') else got_value}",
+                           e.get("status", "scored"), t is not None, ok, ok and bool(t.inputs_used)))
+    for e in key.get("limits", []):
+        rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"), None, e.get("status", "scored"),
+                           False, False, False))
+    have = {s.casefold() for s in sections}
+    sec = key.get("sections", {})
+    for name in list(sec.get("expected_order", [])) + list(sec.get("policy_required", [])):
+        present = name.casefold() in have
+        rows.append(KeyRow("completeness", name, "present", "present" if present else None, "scored", present,
+                           present, present))
+    return rows
+
+
+def rubric(rows: list[KeyRow]) -> str:
+    lines = ["| Rubric line | Weight | Target | Scored | Correct | To confirm / excluded |", "|---|---|---|---|---|---|"]
+    scored = [r for r in rows if r.status == "scored"]
+    for line, weight, target in RUBRIC:
+        if line == "traceability":
+            mine = [r for r in scored if r.line in ("extraction", "numerical") and r.correct]
+            lines.append(f"| traceability | {weight} | {target} | {len(mine)} correct | "
+                         f"{_pct(sum(r.traced for r in mine), len(mine))} | |")
+            continue
+        mine = [r for r in scored if r.line == line]
+        held = [r for r in rows if r.line == line and r.status != "scored"]
+        lines.append(f"| {line} | {weight} | {target} | {len(mine)} | {_pct(sum(r.correct for r in mine), len(mine))} "
+                     f"| {len(held)} |")
+    return "\n".join(lines)
+
+
+def key_table(rows: list[KeyRow]) -> str:
+    lines = ["| Line | Item | Expected | Got | Status | Correct |", "|---|---|---|---|---|---|"]
+    for r in rows:
+        lines.append(f"| {r.line} | {r.item} | {str(r.expected)[:40]} | {'' if r.got is None else str(r.got)[:40]} "
+                     f"| {r.status} | {'yes' if r.correct else 'no'} |")
+    return "\n".join(lines)
+
+
 def run_raw(raw: Path, gold: dict, outputs: Path | None = None, simulated: Path | None = None,
             amount_tested: Decimal | None = None, llm: str | None = None, record_llm: bool = False) -> list[Row]:
     """Stages 2–5 on the documents in `raw`, in a throwaway database, then score; with `outputs`, stages 6–8 too.
@@ -206,6 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     src.add_argument("--raw", type=Path, default=REPO / "data" / "raw" / "tonbo")
     src.add_argument("--case-id")
     ap.add_argument("--table", action="store_true", help="print the per-value table")
+    ap.add_argument("--expected", type=Path, help="with --case-id: also score an expected-output key per rubric line")
     ap.add_argument("--outputs", type=Path, help="with --raw: also generate the IPO Working and IC Note here")
     ap.add_argument("--simulated", type=Path, help="with --raw: add the simulated exposure summary and ledger here")
     ap.add_argument("--amount-tested", type=Decimal, help="with --outputs: the analyst's amount tested, INR")
@@ -224,6 +392,19 @@ def main(argv: list[str] | None = None) -> int:
         with SessionLocal() as s:
             docs = {d.id: d.doc_type.value for d in s.query(Document)}
             rows = score(latest_fields(s, uuid.UUID(args.case_id)), docs, gold)
+            if args.expected:
+                from app.api.serializers import latest_versions
+                from app.models.ic_note_section import IcNoteSection
+                from app.pipeline.s6_calculate.records import latest_metrics
+                from app.pipeline.s7_policy.records import latest_tests
+
+                cid = uuid.UUID(args.case_id)
+                secs = [x.section_name for x in sorted(latest_versions(s, IcNoteSection, cid), key=lambda x: x.order)]
+                key = yaml.safe_load(args.expected.read_text(encoding="utf-8"))
+                krows = score_expected(latest_fields(s, cid), latest_metrics(s, cid), latest_tests(s, cid), secs, key)
+                if args.table:
+                    print(key_table(krows))
+                print(rubric(krows))
     else:
         rows = run_raw(args.raw, gold, args.outputs, args.simulated, args.amount_tested, args.llm, args.record_llm)
     if args.table:

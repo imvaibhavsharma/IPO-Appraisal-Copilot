@@ -19,6 +19,33 @@ Context (decided 12 Dec): no bank data package (bank files are simulated in `dat
 | Sat 19 Dec | **Feature freeze (morning).** Bug fixes, README, demo data, recording | Demo recorded on pre-processed case |
 | Sun 20 Dec | Submit | Submitted |
 
+## Data package alignment (from 14 Dec, decisions of 14 Dec)
+
+The official UC2 package arrived on 14 Dec (`data/private/`, Confidential; sanitised inventory in
+[data-package-inventory.md](data-package-inventory.md)). Work goes in order of accuracy impact. After each step:
+`make test`, `make lint`, and eval_gold reported against the rubric (extraction, numerical, traceability, policy,
+completeness). The specification is the expected working's "IPO Summary" sheet and the expected IC Note; the other
+sheets are excluded (one holds personal data, one is stale, one is broken).
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| A0 | Gold set rebuilt from "IPO Summary" and the expected IC Note (kept in `data/private/`, never committed); eval_gold scores field, calculation and policy keys | Baseline reported |
+| A1 | As-of 17 Oct 2026; official package files as sources (FE ad by OCR, NSE 15 Oct, rating rationale, official anchor letter) | eval_gold on the official files |
+| A2 | Calculation definitions as the working (EPS on post-issue shares with the printed P/E as a cited reference and a source conflict, PAT margin on total income, ROE and ROCE as printed, free float on offered shares, computed promoter %, issue size net of employee discount); rounding and `definition_source` per metric | Numerical key matches |
+| A3 | Application and allotment model: application (reviewer input), scenarios 25/50/75/100×, lot-rounded allotment, full book, category split, stop loss per share, GMP (reviewer input with source and caveat); R5 and R6 on the expected allotment | Proposal parameters match |
+| A4 | Policy: R3 with the tech-led parameter, board-type rule sets (Mainboard, SME), the extract's other limits with cited bank inputs, qualitative conditions as Manual review items with RHP evidence; bank document types forced non-Public | Policy key matches |
+| A5 | Bank-data inconsistencies as exceptions, and `docs/bank-data-inconsistencies.md` (sanitised) | Each raised and listed |
+| A6 | IC Note in the expected note's order plus the policy's required contents; verified facts, calculations and reviewer judgement visibly separate; Recommendation prefilled with computed parameters only; Excel "IPO Summary" sheet | Completeness ≥ 90% of sections |
+| A7 | Demo re-frozen on the official files: table validation, valuation calculation, policy-limit check, source conflict (P/E), reviewer override | New fingerprint |
+
+Submission deliverables (besides the code and the demo):
+
+- **Evaluation Report**: accuracy per rubric line, latency per stage, completeness, failure cases.
+- **Technical Note**: architecture, dependencies, security, run steps.
+- **Sample Exception Report and Audit Trail** from the frozen demo case.
+- **Productionisation roadmap.**
+- **Disclosure** of every external model, API and library (Groq and its models included).
+
 ## Rules for the week
 
 - Slice first: no file outside the ✓ rows of `file-ownership.md` before 15 Dec.

@@ -44,3 +44,61 @@ def test_scores_value_equality_by_type_and_citation_by_document_page_and_box():
     assert line == ("eval_gold: coverage 4/5 (80%), accuracy 4/5 (80%) (of resolved 4/4 (100%)), "
                     "citation 3/4 (75%)")
     assert "| issue.lot_size |" in eval_gold.markdown(list(rows.values()))
+
+
+# --- expected-output key: synthetic values only (the real key is Confidential and never committed) ---------------
+def metric(name, result, basis=NA, price="None", period=None, inputs=({"kind": "field"},)):
+    from app.models.enums import PriceBasis
+
+    return SimpleNamespace(metric=name, result=Decimal(result) if result is not None else None, is_nm=result is None,
+                           reporting_basis=basis, price_basis=PriceBasis(price), period_label=period,
+                           inputs=list(inputs))
+
+
+def test_display_rounding_converts_units_and_rounds_as_the_key_says():
+    assert eval_gold.shown(Decimal("3626489000"), ["crore", 2, "truncate"]) == "362.64"
+    assert eval_gold.shown(Decimal("3626489000"), ["crore", 2, "half_up"]) == "362.65"
+    assert eval_gold.shown(Decimal("-177300000"), ["crore", 2, "truncate"]) == "-17.73"
+    assert eval_gold.shown(Decimal("0.212527"), ["pct", 2, "half_up"]) == "21.25"
+    assert eval_gold.shown(Decimal("339990"), ["lakh", 2, "down"]) == "3.39"
+    assert eval_gold.shown(Decimal("21"), ["shares"]) == "21"
+
+
+def test_expected_key_scores_each_rubric_line_and_never_scores_held_entries():
+    key = {"fields": [
+               {"field": "issue.lot_size", "expected": "21", "display": ["shares"]},
+               {"field": "financial.pat", "basis": "Consolidated", "period": "FY25", "expected": "72.75",
+                "display": ["crore", 2, "truncate"]},
+               {"field": "issue.brlms", "expected": ["A Capital Limited", "B Ltd"], "match": "names"},
+               {"field": "issue.objects", "expected": "x", "status": "excluded"}],
+           "calculations": [
+               {"metric": "pe", "price_basis": "Upper band", "expected": "50.00", "display": ["x", 2, "half_up"]},
+               {"metric": "pe", "price_basis": "Lower band", "expected": "40.00", "display": ["x", 2, "half_up"]},
+               {"metric": "new_metric", "expected": "1"},
+               {"metric": "pb", "expected": None, "status": "excluded"}],
+           "policy": [{"rule": "R2", "expected_status": "Pass", "expected_value": "100.00",
+                       "display": ["crore", 2, "half_up"]},
+                      {"rule": "R4", "expected_status": "Pass"}],
+           "limits": [{"limit": "some_limit", "expected_limit": "9", "status": "to_confirm"}],
+           "sections": {"expected_order": ["Executive summary", "Proposal"], "policy_required": ["Key risks"]}}
+    fields = [rec("issue.lot_size", Decimal("21"), "ad", 0, [1, 1, 2, 2]),
+              rec("financial.pat", Decimal("727570000.00"), "rhp", 93, [1, 1, 2, 2], C, "FY25"),
+              rec("issue.brlms", ["A Capital Limited", "B Limited"], "rhp", 1, [1, 1, 2, 2])]
+    metrics = [metric("pe", "50.004", C, "Upper band"), metric("pe", "39.99", C, "Lower band")]
+    tests = [SimpleNamespace(rule_id="R2", status=SimpleNamespace(value="Pass"), inputs_used=[{"k": 1}],
+                             actual_value={"Lower band": "900000000", "Upper band": "1000000000"}),
+             SimpleNamespace(rule_id="R4", status=SimpleNamespace(value="Fail"), inputs_used=[], actual_value={})]
+    rows = eval_gold.score_expected(fields, metrics, tests, ["Executive summary", "Key risks"], key)
+    got = {(r.line, r.item): r for r in rows}
+    assert got[("extraction", "issue.lot_size")].correct and got[("extraction", "issue.brlms")].correct
+    assert got[("extraction", "financial.pat [Consolidated] [FY25]")].correct
+    assert got[("numerical", "pe [Upper band]")].correct and not got[("numerical", "pe [Lower band]")].correct
+    assert not got[("numerical", "new_metric")].found
+    assert got[("policy", "R2")].correct and not got[("policy", "R4")].correct
+    assert [r.item for r in rows if r.line == "completeness" and r.correct] == ["Executive summary", "Key risks"]
+    held = {r.item for r in rows if r.status != "scored"}
+    assert held == {"issue.objects", "pb", "limit some_limit"} and not any(r.correct for r in rows if r.item in held)
+    table = eval_gold.rubric(rows)
+    assert "| extraction | 20% | ≥95% of mandatory fields | 3 | 3/3 (100%) | 1 |" in table
+    assert "| numerical | 20% | 100% of calculations | 3 | 1/3 (33%) | 1 |" in table
+    assert "| completeness | 10% | ≥90% of note sections | 3 | 2/3 (67%) | 0 |" in table
