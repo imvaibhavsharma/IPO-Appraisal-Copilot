@@ -44,6 +44,7 @@ from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
 from app.pipeline.s4_extract import (
     anchor,
+    board,
     exposure,
     industry_map,
     kpi_table,
@@ -142,6 +143,10 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
         res = peers.extract_peers(text_pages)
         out.text_candidates += len(text_fields.store_candidates(
             session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
+        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+        res = board.extract_board(text_pages)
+        out.text_candidates += len(text_fields.store_candidates(
+            session, case_id, doc, res, code_version=board.CODE_VERSION, action="document.board_read"))
         out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
         data = storage.get(doc.storage_path)
         with pymupdf.open(stream=data, filetype="pdf") as pdf:

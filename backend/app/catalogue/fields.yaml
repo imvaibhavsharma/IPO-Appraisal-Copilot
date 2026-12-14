@@ -5,6 +5,9 @@ fields:
   - {key: issuer.legal_name, label: "Legal name", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.cin, label: "CIN", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.industry, label: "Industry (bank classification)", group: issuer, type: text, critical: true, slice: true}
+  - {key: issuer.registered_office, label: "Registered office", group: issuer, type: text, critical: false, slice: true}
+  - {key: issuer.promoters, label: "Promoters", group: issuer, type: list, critical: false, slice: true}
+  - {key: issuer.directors, label: "Board of directors (name, designation, DIN)", group: issuer, type: list, critical: false, slice: true}
   - {key: issuer.credit_rating, label: "Credit rating", group: issuer, type: rating, critical: true, slice: true}
   # Evidence that non-controlling interests are nil (the RHP states every subsidiary is wholly owned): lets
   # PAT attributable to owners be derived as PAT (calculations.yaml pat_attributable_derived).
@@ -12,6 +15,7 @@ fields:
   # The issuer's own statement of the share of its intellectual property it owns (Our business): a cited value
   # the narrative may use as a placeholder instead of writing the figure.
   - {key: issuer.ip_ownership, label: "Intellectual property owned", group: issuer, type: ratio, critical: false, slice: true}
+  - {key: issue.objects, label: "Objects of the offer (opening sentence)", group: issue, type: text, critical: false, slice: true}
   - {key: issue.type, label: "Issue type", group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
   - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
   - {key: issue.fresh_issue_expenses, label: "Fresh issue expenses", group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}

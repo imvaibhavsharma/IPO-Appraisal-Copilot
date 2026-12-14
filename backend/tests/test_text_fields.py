@@ -489,3 +489,32 @@ def test_real_rhp_and_ad_print_the_same_category_split():
         got = by_field(extract_document(kind, pages))
         assert (got["issue.qib_pct"].value, got["issue.nib_pct"].value, got["issue.retail_pct"].value) == (
             D("0.50"), D("0.15"), D("0.35")), name
+
+
+def test_cover_registered_office_promoters_and_the_objects_sentence():
+    cover = page("TONBO IMAGING INDIA LIMITED CORPORATE IDENTITY NUMBER: U26700KA2003PLC033043 REGISTERED OFFICE",
+                 "CORPORATE OFFICE CONTACT PERSON TELEPHONE AND E- MAIL WEBSITE No.3 Example Tower, 1st C Main,",
+                 "Bengaluru 560 034, Karnataka, India No. 235, 18th Main, Bengaluru 560 095, Karnataka, India A Person",
+                 "OUR PROMOTERS: ASHA RAO, VIKRAM MEHTA AND NEHA D’SOUZA DETAILS OF THE OFFER TO PUBLIC")
+    got = by_field(extract_document("rhp", [cover]))
+    assert got["issuer.registered_office"].value == "No.3 Example Tower, 1st C Main, Bengaluru 560034, Karnataka, India"
+    assert got["issuer.promoters"].value == ["Asha Rao", "Vikram Mehta", "Neha D’Souza"]
+    objects = by_field(extract_document("rhp", [page(
+        "OBJECTS OF THE OFFER The objects of the Offer are to achieve the benefits of listing the Equity Shares on",
+        "the Stock Exchanges and for the Offer for Sale. Each Selling Shareholder has", section="Objects of the offer")]))
+    assert objects["issue.objects"].value == ("achieve the benefits of listing the Equity Shares on the Stock "
+                                              "Exchanges and for the Offer for Sale")
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_cover_office_promoters_and_objects():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(0, "Cover page", page_words(doc[0])), TextPage(138, "Objects of the offer", page_words(doc[138]))]
+    got = by_field(extract_document("rhp", pages))
+    assert got["issuer.registered_office"].value.endswith("Bengaluru 560034, Karnataka, India")
+    assert got["issuer.promoters"].value == ["Ankit Kumar", "Arvind Kondangi Lakshmikumar", "Cecilia D’Souza"]
+    assert got["issue.objects"].value.startswith("achieve the benefits of listing") and got["issue.objects"].page_index == 138

@@ -246,6 +246,17 @@ def _rupee(m: re.Match) -> str | None:
     return "₹"
 
 
+def _upper_names(raw: str) -> list[str]:
+    """Names printed in capitals, "ANKIT KUMAR, ARVIND KONDANGI LAKSHMIKUMAR AND CECILIA D’SOUZA", in title case."""
+    parts = re.split(r"\s*,\s*(?:AND\s+)?|\s+AND\s+", " ".join(raw.split()))
+    return [p.title() for p in parts if p.strip()]
+
+
+def _address(raw: str) -> str:
+    """An address as printed on one line; an Indian PIN printed in two groups ("560 034") joined."""
+    return re.sub(r"\b(\d{3})\s(\d{3})\b", r"\1\2", " ".join(raw.split())).strip(" ,")
+
+
 def _pct_cell(raw: str) -> Decimal:
     """A percentage printed in a column headed "%" (no sign in the cell): 18.57 -> 0.1857."""
     return _number(raw).scaleb(-2)
@@ -304,6 +315,20 @@ RULES: tuple[Rule, ...] = (
              rf"Commencement\s+of\s+trading\s+of\s+the\s+Equity\s+Shares\s+on\s+the\s+Stock\s+Exchanges\s+"
              rf"On\s+or\s+about\s+{_WEEKDAY}(?P<listing>{DATE})", re.I),
          (Output("issue.refund_date", "refund", _date), Output("issue.listing_date", "listing", _date))),
+    # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
+    # WEBSITE" followed by the cells in that order: the first address, up to its "India", is the registered office.
+    Rule("cover.registered_office", _OFFER_DOCS, _COVER,
+         _rx(r"REGISTERED\s+OFFICE\s+CORPORATE\s+OFFICE\s+CONTACT\s+PERSON.{0,60}?WEBSITE\s+"
+             r"(?P<office>[^:]{10,300}?,\s*India)\b"),
+         (Output("issuer.registered_office", "office", _address),)),
+    Rule("cover.promoters", _OFFER_DOCS, _COVER,
+         _rx(r"OUR\s+PROMOTERS?\s*:\s*(?P<names>[A-Z][A-Z .,’'&-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER"),
+         (Output("issuer.promoters", "names", _upper_names),)),
+    # The opening sentence of Objects of the Offer, as printed (an offer for sale: "to achieve the benefits of
+    # listing ... and for the Offer for Sale ..."). A fresh issue's objects table is the LLM extractor's.
+    Rule("objects.lead", _OFFER_DOCS, frozenset({"Objects of the offer"}),
+         _rx(r"The\s+objects\s+of\s+the\s+Offer\s+are\s+to\s+(?P<objects>[^.]{10,400}?)\.(?=\s|$)"),
+         (Output("issue.objects", "objects", lambda s: " ".join(s.split())),)),
     Rule("cover.listing", _OFFER_DOCS, _COVER,
          _rx(r"proposed\s+to\s+be\s+listed\s+on\s+the\s+Stock\s+Exchanges?,?\s+being\s+"
              r"(?P<ex>.{1,200}?(?:Limited|NSE|BSE))\s*(?:\(“?\"?\w+”?\"?(?:,\s+and\s+together.{0,60}?)?\))?\s*\."),
