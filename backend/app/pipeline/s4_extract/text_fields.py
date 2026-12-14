@@ -300,6 +300,19 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.price_band_lower", "lower", _number, base_unit="INR_per_share", unit=_rupee),
           Output("issue.price_band_upper", "upper", _number, base_unit="INR_per_share", unit=_rupee),
           Output("issue.face_value", "fv", _number, cite=("fv_phrase",), base_unit="INR_per_share", unit=_rupee))),
+    # "*Offer size has been calculated considering the employee discount of ₹65 per Equity Share" (the ad; the RHP
+    # prints [●]).
+    Rule("ad.employee_discount", _AD, None,
+         _rx(rf"employee\s+discount\s+of\s+(?P<disc>{_RUPEE}\s?[\d,]+(?:\.\d+)?)\s+per\s+Equity\s+Share", re.I),
+         (Output("issue.employee_discount", "disc", _number, base_unit="INR_per_share", unit=_rupee),)),
+    # "THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE UPPER END OF
+    # THE PRICE BAND IS 78.83 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 74.89 TIMES" (the ad's risk box).
+    Rule("ad.pe_printed", _AD, None,
+         _rx(r"PRICE\s+TO\s+EARNINGS\s+\(P/E\s+RATIO\)\s+BASED\s+ON\s+DILUTED\s+EPS\s+FOR\s+FISCAL\s+\d{4}\s+FOR\s+THE\s+"
+             r"COMPANY\s+AT\s+THE\s+UPPER\s+END\s+OF\s+THE\s+PRICE\s+BAND\s+IS\s+(?P<upper>\d+(?:\.\d+)?)\s+TIMES\s+AND\s+"
+             r"AT\s+THE\s+LOWER\s+END\s+OF\s+THE\s+PRICE\s+BAND\s+IS\s+(?P<lower>\d+(?:\.\d+)?)\s+TIMES", re.I),
+         (Output("valuation.pe_printed_upper", "upper", _number, base_unit="x"),
+          Output("valuation.pe_printed_lower", "lower", _number, base_unit="x"))),
     Rule("ad.lot_size", _AD, None,
          _rx(r"BIDS\s+CAN\s+BE\s+MADE\s+FOR\s+A\s+MINIMUM\s+OF\s+(?P<lot>[\d,]+)\s+EQUITY\s+SHARES", re.I),
          (Output("issue.lot_size", "lot", _number, base_unit="shares"),)),

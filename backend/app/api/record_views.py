@@ -32,6 +32,7 @@ from app.models.extracted_field import ExtractedField
 from app.models.field_candidate import FieldCandidate
 from app.models.ic_note_section import IcNoteSection
 from app.pipeline.s6_calculate.issuer_reported import CAVEAT, LABEL, reported_only_fields
+from app.pipeline.s6_calculate.records import is_retired
 
 # Same wording as backend/scripts/make_frontend_mocks.py. TODO: a `label:` per metric in catalogue/calculations.yaml
 # so the mocks, the API and the outputs read one list (as for fields; ask Vaibhav).
@@ -64,7 +65,8 @@ class RecordContext:
 
     @cached_property
     def metrics(self) -> dict[str, CalculatedMetric]:
-        return {str(r.record_id): r for r in latest_versions(self.db, CalculatedMetric, self.case_id)}
+        return {str(r.record_id): r for r in latest_versions(self.db, CalculatedMetric, self.case_id)
+                if not is_retired(r)}
 
     @cached_property
     def rules(self) -> dict[str, ComplianceTest]:

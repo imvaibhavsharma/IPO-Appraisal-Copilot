@@ -1,5 +1,6 @@
-# Calculation catalogue (design §7). Definitions are provisional until aligned
-# cell by cell with the bank's sample IPO Working (design §14).
+# Calculation catalogue (design §7). Aligned on 14 Dec 2026 with the bank's expected IPO Working ("IPO Summary"
+# sheet) and expected IC Note where they define a metric (decisions of 14 Dec 2026, design §14.1); the rest stay
+# provisional. Every metric names its definition_source and its display rounding (results stay unrounded).
 #
 # Each metric is a pure Decimal function of the same key in s6_calculate/{financial,issue_valuation,
 # anchor_metrics,bank_metrics}.py, registered with:
@@ -19,11 +20,16 @@
 #   na_as_zero   arguments whose Not applicable value counts as zero (set by a rule: fresh issue in an OFS)
 #   params       values supplied from the policy rules YAML, never hard-coded here
 #   constants    fixed arguments for one function registered under several keys
+#   display      {unit: crore|lakh|pct|x|inr|shares|days, dp, rounding: half_up|truncate|down}: display only
+#   definition_source  where the definition comes from: "bank working <cell>", "RHP <table>", "design §7"
+#   An argument with a default in the function is optional: a missing input leaves it out and the note says so.
 # Headroom per limit (design §7.2) is computed per limit by s7_policy/limits.py with bank_metrics.headroom.
 calc_code_version: "0.2.0"
 metrics:
   # Derived from printed components where the RHP does not print the total (approved 13 Dec 2026, design §14.1).
   - key: total_borrowings_derived
+    definition_source: "design §14.1 (printed or derived, 13 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Current borrowings + Non-current borrowings"
     excel: '={current}+{non_current}'
     unit: INR
@@ -31,6 +37,8 @@ metrics:
     inputs: {current: financial.current_borrowings, non_current: financial.non_current_borrowings}
     note: "derived: sum of printed components"
   - key: pat_attributable_derived
+    definition_source: "design §14.1 (printed or derived, 13 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "PAT, when non-controlling interests are nil (all subsidiaries wholly owned)"
     excel: '=IF({wholly_owned}="yes",{pat},"NM")'
     unit: INR
@@ -41,6 +49,8 @@ metrics:
   # "not more than 50% of the Net Offer" (SEBI ICDR Reg 6(1)) and the Net Offer is the Offer less the employee
   # reservation. A maximum, rounded down; offer for sale only (a fresh issue's share count depends on the price).
   - key: qib_portion_max
+    definition_source: "SEBI ICDR Reg 6(1) as printed in the RHP and the ad (design §14.1)"
+    display: {unit: shares, dp: 0, rounding: down}
     formula: "Not more than 50% of the Net Offer: (Offer shares - Employee reservation shares) x 50%, rounded down"
     excel: '=IF({kind}="ofs",ROUNDDOWN(({offer}-{employee})*{share},0),"NM")'
     unit: shares
@@ -48,12 +58,14 @@ metrics:
     inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type}
     constants: {share: "0.5"}
     note: "derived: the most the QIB portion can be (not more than 50% of the Net Offer); the printed count wins"
-  # Decision 13 Dec 2026: the printed promoter and promoter group pre-offer % (18.57%, the shareholding pattern's
-  # total of rounded row percentages) stays the value; this computes it from the share counts as a cross-check.
+  # Decision 14 Dec 2026 (reverses 13 Dec): the computed promoter_pre_pct (share counts, as the bank's working) is
+  # the value; this checks it against the printed % (the shareholding pattern's total of rounded row percentages).
   # Tolerance (confirmed 13 Dec 2026): the printed total sums up to 4 row percentages, each printed to 2 decimals,
   # so each carries a rounding error of at most +/-0.005 percentage points: 4 x 0.005 pp = 0.02 pp = 0.0002 as a
   # ratio. Beyond it, a Conflicting value exception.
   - key: promoter_pre_pct_computed
+    definition_source: "cross-check of the RHP's shareholding pattern total (design §14.1)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Promoter and promoter group pre-offer shares / Pre-offer shares (cross-check of the printed %)"
     excel: '=IF({total}>0,IF(ABS({held}/{total}-{printed})<={tolerance},{held}/{total},"Conflict"),"NM")'
     unit: ratio
@@ -61,21 +73,27 @@ metrics:
     inputs: {held: shareholding.promoter_pre_shares, total: shareholding.pre_issue_shares,
              printed: shareholding.promoter_pre_pct}
     constants: {tolerance: "0.0002"}
-    note: "cross-check: the printed percentage is kept"
+    note: "cross-check of the computed promoter_pre_pct against the printed percentage"
   # --- 7.1 Financial metrics (each reporting basis separately) -----------------------------------------------
   - key: revenue_growth_yoy
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Revenue(t) / Revenue(t-1) - 1"
     excel: '=IF({prior}<=0,"NM",{current}/{prior}-1)'
     unit: ratio
     period: pair
     inputs: {current: financial.revenue_from_operations, prior: financial.revenue_from_operations@prior}
   - key: revenue_cagr
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "(Revenue(last) / Revenue(first))^(1/n) - 1, n = years between the two full years"
     excel: '=IF(OR({first}<=0,{last}<=0),"NM",({last}/{first})^(1/{years})-1)'
     unit: ratio
     period: span
     inputs: {last: financial.revenue_from_operations, first: financial.revenue_from_operations@first}
   - key: ebitda_margin
+    definition_source: "RHP KPI table; equals the bank's expected IC Note annexure"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "EBITDA / Revenue from operations"
     excel: '=IF({revenue}<=0,"NM",{ebitda}/{revenue})'
     unit: ratio
@@ -83,24 +101,49 @@ metrics:
     inputs: {revenue: financial.revenue_from_operations, ebitda: financial.ebitda}
     note: "EBITDA as reported in the RHP until the bank's sample defines it (with or without other income)"
   - key: pat_margin
-    formula: "PAT / Revenue from operations"
-    excel: '=IF({revenue}<=0,"NM",{pat}/{revenue})'
+    definition_source: "RHP KPI table (PAT / total income) and bank working (expected IC Note annexure)"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "PAT / Total income"
+    excel: '=IF({total_income}<=0,"NM",{pat}/{total_income})'
     unit: ratio
     period: each
-    inputs: {revenue: financial.revenue_from_operations, pat: financial.pat}
+    inputs: {total_income: financial.total_income, pat: financial.pat}
+    note: "on total income, as the RHP's KPI table and the bank's working (the Data Document defines it on revenue)"
   - key: roe
+    definition_source: "RHP KPI table (as printed), as the bank's expected IC Note (decision 14 Dec 2026)"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "ROE as printed in the RHP's KPI table (PAT / average total equity)"
+    excel: '={printed}'
+    unit: ratio
+    period: each
+    inputs: {printed: financial.roe_printed}
+  - key: roe_computed
+    definition_source: "design §7 (supplementary; not the RHP's definition)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "PAT attributable to owners / Net worth (closing)"
     excel: '=IF({net_worth}<=0,"NM",{pat}/{net_worth})'
     unit: ratio
     period: each
     inputs: {pat: financial.pat_attributable_to_owners|metric.pat_attributable_derived, net_worth: financial.net_worth}
   - key: ebit
+    definition_source: "design §7"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "PBT + Finance cost"
     excel: '={pbt}+{finance_cost}'
     unit: INR
     period: each
     inputs: {pbt: financial.pbt, finance_cost: financial.finance_cost}
   - key: roce
+    definition_source: "RHP KPI table (as printed), as the bank's expected IC Note (decision 14 Dec 2026)"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "ROCE as printed in the RHP's KPI table (EBIT / capital employed as the RHP reconciles it)"
+    excel: '={printed}'
+    unit: ratio
+    period: each
+    inputs: {printed: financial.roce_printed}
+  - key: roce_computed
+    definition_source: "design §7 (supplementary; not the RHP's capital employed)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "EBIT / (Net worth + Total borrowings)"
     excel: '=IF({net_worth}+{borrowings}<=0,"NM",{ebit}/({net_worth}+{borrowings}))'
     unit: ratio
@@ -108,24 +151,32 @@ metrics:
     inputs: {ebit: metric.ebit, net_worth: financial.net_worth,
              borrowings: financial.total_borrowings|metric.total_borrowings_derived}
   - key: debt_to_equity
+    definition_source: "design §7 (provisional)"
+    display: {unit: x, dp: 2, rounding: half_up}
     formula: "Total borrowings / Net worth"
     excel: '=IF({net_worth}<=0,"NM",{borrowings}/{net_worth})'
     unit: x
     period: each
     inputs: {borrowings: financial.total_borrowings|metric.total_borrowings_derived, net_worth: financial.net_worth}
   - key: interest_coverage
+    definition_source: "design §7 (provisional)"
+    display: {unit: x, dp: 2, rounding: half_up}
     formula: "EBIT / Finance cost"
     excel: '=IF({finance_cost}=0,"No finance cost",IF({finance_cost}<0,"NM",{ebit}/{finance_cost}))'
     unit: x
     period: each
     inputs: {ebit: metric.ebit, finance_cost: financial.finance_cost}
   - key: receivable_days
+    definition_source: "design §7 (provisional)"
+    display: {unit: days, dp: 0, rounding: half_up}
     formula: "Trade receivables / Revenue from operations x days in period"
     excel: '=IF({revenue}<=0,"NM",{receivables}/{revenue}*{days})'
     unit: days
     period: each
     inputs: {revenue: financial.revenue_from_operations, receivables: financial.trade_receivables}
   - key: inventory_days
+    definition_source: "design §7 (provisional)"
+    display: {unit: days, dp: 0, rounding: half_up}
     formula: "Inventories / Revenue from operations x days in period"
     excel: '=IF({revenue}<=0,"NM",{inventories}/{revenue}*{days})'
     unit: days
@@ -133,6 +184,8 @@ metrics:
     inputs: {revenue: financial.revenue_from_operations, inventories: financial.inventories}
     note: "On revenue until the bank's sample says COGS"
   - key: payable_days
+    definition_source: "design §7 (provisional)"
+    display: {unit: days, dp: 0, rounding: half_up}
     formula: "Trade payables / Revenue from operations x days in period"
     excel: '=IF({revenue}<=0,"NM",{payables}/{revenue}*{days})'
     unit: days
@@ -140,12 +193,16 @@ metrics:
     inputs: {revenue: financial.revenue_from_operations, payables: financial.trade_payables}
     note: "On revenue until the bank's sample says COGS"
   - key: cash_conversion
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Cash flow from operations / EBITDA"
     excel: '=IF({ebitda}<=0,"NM",{cfo}/{ebitda})'
     unit: ratio
     period: each
     inputs: {ebitda: financial.ebitda, cfo: financial.cfo}
   - key: other_income_share
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Other income / PBT"
     excel: '=IF({pbt}<=0,"NM",{other_income}/{pbt})'
     unit: ratio
@@ -154,6 +211,8 @@ metrics:
 
   # --- 7.2 Issue, valuation and allocation metrics -----------------------------------------------------------
   - key: fresh_issue_shares
+    definition_source: "design §7 (provisional)"
+    display: {unit: shares, dp: 0, rounding: down}
     formula: "Fresh issue amount / Price"
     excel: '=IF({fresh_amount}=0,0,{fresh_amount}/{price})'
     unit: shares
@@ -162,20 +221,35 @@ metrics:
     inputs: {fresh_amount: issue.fresh_issue_amount, price: case.price}
     na_as_zero: [fresh_amount]
   - key: post_issue_shares
+    definition_source: "design §7 (provisional)"
+    display: {unit: shares, dp: 0, rounding: down}
     formula: "Pre-issue shares + Fresh issue shares"
     excel: '={pre_issue_shares}+{fresh_shares}'
     unit: shares
     period: none
     inputs: {pre_issue_shares: shareholding.pre_issue_shares, fresh_shares: metric.fresh_issue_shares}
   - key: issue_size
-    formula: "Fresh issue amount + OFS shares x Price"
-    excel: '={fresh_amount}+{ofs_shares}*{price}'
+    definition_source: "bank working IPO Summary B5 (net of employee discount); price band ad offer size"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Fresh issue amount + OFS shares x Price - Employee reservation shares x Employee discount"
+    excel: '={fresh_amount}+{ofs_shares}*{price}-N({employee_shares})*N({discount})'
     unit: INR
     price_basis: both
     period: none
-    inputs: {fresh_amount: issue.fresh_issue_amount, ofs_shares: issue.ofs_shares, price: case.price}
-    na_as_zero: [fresh_amount]
+    inputs: {fresh_amount: issue.fresh_issue_amount, ofs_shares: issue.ofs_shares, price: case.price,
+             employee_shares: issue.employee_reservation_shares, discount: issue.employee_discount}
+    na_as_zero: [fresh_amount, ofs_shares]
+  - key: employee_discount_amount
+    definition_source: "bank working IPO Summary J20"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Employee reservation shares x Employee discount per share"
+    excel: '={employee_shares}*{discount}'
+    unit: INR
+    period: none
+    inputs: {employee_shares: issue.employee_reservation_shares, discount: issue.employee_discount}
   - key: market_cap_post_issue
+    definition_source: "bank working IPO Summary B41"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Post-issue shares x Price"
     excel: '={post_issue_shares}*{price}'
     unit: INR
@@ -183,6 +257,8 @@ metrics:
     period: none
     inputs: {post_issue_shares: metric.post_issue_shares, price: case.price}
   - key: post_issue_net_worth
+    definition_source: "design §7 (provisional)"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Pre-issue net worth + Fresh issue amount - Fresh issue expenses"
     excel: '={net_worth}+{fresh_amount}-{fresh_expenses}'
     unit: INR
@@ -190,14 +266,39 @@ metrics:
     inputs: {net_worth: financial.net_worth, fresh_amount: issue.fresh_issue_amount,
              fresh_expenses: issue.fresh_issue_expenses}
     na_as_zero: [fresh_amount, fresh_expenses]
+  - key: eps_annualised
+    definition_source: "bank working IPO Summary B20"
+    display: {unit: inr, dp: 2, rounding: half_up}
+    formula: "Latest full-year PAT / 12 x 12 / Post-issue shares"
+    excel: '=IF({shares}<=0,"NM",{pat}/{shares})'
+    unit: INR_per_share
+    period: latest_fy
+    inputs: {pat: financial.pat, shares: metric.post_issue_shares}
   - key: pe
-    formula: "Price / Diluted EPS (latest full year)"
+    definition_source: "bank working IPO Summary B21:B22"
+    display: {unit: x, dp: 2, rounding: half_up}
+    formula: "Price / EPS (latest full-year PAT annualised / post-issue shares)"
     excel: '=IF({eps}<=0,"NM",{price}/{eps})'
     unit: x
     price_basis: both
     period: latest_fy
-    inputs: {eps: financial.diluted_eps, price: case.price}
+    inputs: {eps: metric.eps_annualised, price: case.price}
+  # The printed P/E (price band ad, on diluted EPS) is a cited reference: within its rounding it agrees; beyond, a
+  # Conflicting value exception the reviewer closes with a reason (decision 14 Dec 2026: the bank method is used).
+  - key: pe_printed_check
+    definition_source: "price band ad (P/E on diluted EPS), a cited cross-check"
+    display: {unit: x, dp: 2, rounding: half_up}
+    formula: "Printed P/E at this band, checked against the computed P/E (half a unit of the printed 2 dp)"
+    excel: '=IF(ABS({pe}-IF({price}={lower},{printed_lower},{printed_upper}))<={tolerance},IF({price}={lower},{printed_lower},{printed_upper}),"Conflict")'
+    unit: x
+    price_basis: both
+    period: latest_fy
+    inputs: {pe: metric.pe, price: case.price, lower: issue.price_band_lower,
+             printed_lower: valuation.pe_printed_lower, printed_upper: valuation.pe_printed_upper}
+    constants: {tolerance: "0.005"}
   - key: ev_ebitda
+    definition_source: "Data Document §4.3 (EV with components); design §7"
+    display: {unit: x, dp: 2, rounding: half_up}
     formula: "(Market cap + Total borrowings - Cash and equivalents - Fresh issue amount) / EBITDA"
     excel: '=IF({ebitda}<=0,"NM",({market_cap}+{borrowings}-{cash}-{fresh_amount})/{ebitda})'
     unit: x
@@ -208,6 +309,8 @@ metrics:
              fresh_amount: issue.fresh_issue_amount}
     na_as_zero: [fresh_amount]
   - key: pb
+    definition_source: "Data Document §4.3 (price / book value per share); the bank working's P/B is not followed"
+    display: {unit: x, dp: 2, rounding: half_up}
     formula: "Market cap / Post-issue net worth"
     excel: '=IF({post_net_worth}<=0,"NM",{market_cap}/{post_net_worth})'
     unit: x
@@ -216,42 +319,106 @@ metrics:
   # Decision 13 Dec 2026: the RHP's printed average peer P/E is shown as a cited field (valuation.peer_pe_average);
   # the median is calculated here, and the premium is measured against it.
   - key: peer_median_pe
+    definition_source: "RHP basis for offer price peer table (design §14.1)"
+    display: {unit: x, dp: 2, rounding: half_up}
     formula: "Median P/E of the listed peers (peers with NM excluded and listed)"
     excel: '=IFERROR(MEDIAN({peers.pe}),"NM")'
     unit: x
     period: none
     inputs: {peers: valuation.peers}
   - key: pe_premium_to_peer_median
+    definition_source: "design §14.1"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Issuer P/E / Median peer P/E - 1 (peers with NM excluded and listed)"
     excel: '=IFERROR({pe}/MEDIAN({peers.pe})-1,"NM")'
     unit: ratio
     period: latest_fy
     inputs: {pe: metric.pe, peers: valuation.peers}
   - key: free_float_post_issue
-    formula: "1 - Promoter and promoter group shares / Post-issue shares"
+    definition_source: "investment policy extract (free float excludes promoter and lock-in shares); bank working M67"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "(OFS shares + Fresh issue shares) / Post-issue shares (excluding promoter holding and lock-in shares)"
+    excel: '=IF({post_issue_shares}<=0,"NM",({ofs_shares}+{fresh_shares})/{post_issue_shares})'
+    unit: ratio
+    period: none
+    inputs: {ofs_shares: issue.ofs_shares, fresh_shares: metric.fresh_issue_shares,
+             post_issue_shares: metric.post_issue_shares}
+    na_as_zero: [ofs_shares]
+  - key: public_holding_post_issue
+    definition_source: "bank working IPO Summary C68 (supplementary)"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "1 - Promoter and promoter group shares / Post-issue shares (supplementary to free float)"
     excel: '=IF({post_issue_shares}<=0,"NM",1-{promoter_shares}/{post_issue_shares})'
     unit: ratio
     period: none
     inputs: {promoter_shares: shareholding.promoter_post_shares, post_issue_shares: metric.post_issue_shares}
+  - key: public_holding_pre_issue
+    definition_source: "bank working IPO Summary C67"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "1 - Promoter and promoter group pre-offer shares / Pre-offer shares"
+    excel: '=IF({pre_issue_shares}<=0,"NM",1-{promoter_shares}/{pre_issue_shares})'
+    unit: ratio
+    period: none
+    inputs: {promoter_shares: shareholding.promoter_pre_shares, pre_issue_shares: shareholding.pre_issue_shares}
+  - key: promoter_pre_pct
+    definition_source: "bank working IPO Summary C63"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Promoter and promoter group pre-offer shares / Pre-offer shares"
+    excel: '=IF({total}<=0,"NM",{held}/{total})'
+    unit: ratio
+    period: none
+    inputs: {held: shareholding.promoter_pre_shares, total: shareholding.pre_issue_shares}
+  - key: promoter_post_pct
+    definition_source: "bank working IPO Summary C64"
+    display: {unit: pct, dp: 2, rounding: half_up}
+    formula: "Promoter and promoter group post-offer shares / Post-issue shares"
+    excel: '=IF({post_issue_shares}<=0,"NM",{held}/{post_issue_shares})'
+    unit: ratio
+    period: none
+    inputs: {held: shareholding.promoter_post_shares, post_issue_shares: metric.post_issue_shares}
+  - key: share_capital_pre_issue
+    definition_source: "bank working IPO Summary G38"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Pre-offer shares x Face value"
+    excel: '={shares}*{face_value}'
+    unit: INR
+    period: none
+    inputs: {shares: shareholding.pre_issue_shares, face_value: issue.face_value}
+  - key: share_capital_post_issue
+    definition_source: "bank working IPO Summary G39"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Post-issue shares x Face value"
+    excel: '={shares}*{face_value}'
+    unit: INR
+    period: none
+    inputs: {shares: metric.post_issue_shares, face_value: issue.face_value}
   - key: anchor_share_of_issue
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Anchor amount / Issue size"
     excel: '=IF({issue_size}<=0,"NM",{anchor_amount}/{issue_size})'
     unit: ratio
     period: none
     inputs: {anchor_amount: anchor.total_amount, issue_size: metric.issue_size}
   - key: anchor_share_of_qib
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Anchor shares / QIB portion shares"
     excel: '=IF({qib_shares}<=0,"NM",{anchor_shares}/{qib_shares})'
     unit: ratio
     period: none
     inputs: {anchor_shares: anchor.total_shares, qib_shares: issue.qib_portion_shares|metric.qib_portion_max}
   - key: anchor_top5_concentration
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Sum of the 5 largest anchor amounts / Total anchor amount"
     excel: '=IFERROR(SUMPRODUCT(LARGE({allocations.amount},ROW(INDIRECT("1:"&MIN(5,COUNT({allocations.amount}))))))/SUM({allocations.amount}),"NM")'
     unit: ratio
     period: none
     inputs: {allocations: anchor.allocations}
   - key: anchor_mix_mf
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Mutual fund anchor amount / Total anchor amount"
     excel: '=IFERROR(SUMIF({allocations.category},"{category}",{allocations.amount})/SUM({allocations.amount}),"NM")'
     unit: ratio
@@ -259,6 +426,8 @@ metrics:
     inputs: {allocations: anchor.allocations}
     constants: {category: MF}
   - key: anchor_mix_insurer
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Insurer anchor amount / Total anchor amount"
     excel: '=IFERROR(SUMIF({allocations.category},"{category}",{allocations.amount})/SUM({allocations.amount}),"NM")'
     unit: ratio
@@ -266,6 +435,8 @@ metrics:
     inputs: {allocations: anchor.allocations}
     constants: {category: Insurer}
   - key: anchor_mix_fpi
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "FPI anchor amount / Total anchor amount"
     excel: '=IFERROR(SUMIF({allocations.category},"{category}",{allocations.amount})/SUM({allocations.amount}),"NM")'
     unit: ratio
@@ -273,6 +444,8 @@ metrics:
     inputs: {allocations: anchor.allocations}
     constants: {category: FPI}
   - key: anchor_mix_other
+    definition_source: "design §7 (provisional)"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "Other anchor amount (unknown category included) / Total anchor amount"
     excel: '=IFERROR(SUMIF({allocations.category},"{category}",{allocations.amount})/SUM({allocations.amount}),"NM")'
     unit: ratio
@@ -282,6 +455,8 @@ metrics:
 
   # --- 7.2 Bank metrics (amount tested is an assumption, not a recommendation) ------------------------------
   - key: bank_holding_post_allotment
+    definition_source: "problem statement Task 4 (R5); alignment step A3 moves it to the expected allotment"
+    display: {unit: pct, dp: 2, rounding: half_up}
     formula: "(Existing shares + Amount tested / Price) / Post-issue shares"
     excel: '=IF(OR({price}<=0,{post_issue_shares}<=0),"NM",({existing_shares}+{amount_tested}/{price})/{post_issue_shares})'
     unit: ratio
@@ -290,6 +465,8 @@ metrics:
     inputs: {existing_shares: bank.existing_holding_shares, amount_tested: case.amount_tested, price: case.price,
              post_issue_shares: metric.post_issue_shares}
   - key: stop_loss_trigger_price
+    definition_source: "problem statement Task 4 (R7); policy extract stop loss"
+    display: {unit: inr, dp: 2, rounding: half_up}
     formula: "Acquisition price x stop-loss factor (R7 threshold)"
     excel: '={price}*{stop_loss_factor}'
     unit: INR_per_share
@@ -298,6 +475,8 @@ metrics:
     inputs: {price: case.price}
     params: [stop_loss_factor]
   - key: industry_group_exposure_after
+    definition_source: "problem statement Task 4 (R6); alignment step A3 moves it to the expected allotment"
+    display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Larger of (industry, group): Utilisation + Pending commitments + Amount tested"
     excel: '=MAX({industry_utilisation}+{industry_pending}+{amount_tested},IF(ISBLANK({group_utilisation}),0,{group_utilisation}+{group_pending}+{amount_tested}))'
     unit: INR

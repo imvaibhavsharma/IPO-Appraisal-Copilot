@@ -120,6 +120,37 @@ def test_price_band_ad_reads_band_face_value_lot_dates_and_listing():
     assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
 
 
+def test_price_band_ad_reads_the_printed_pe_and_the_employee_discount():
+    res = extract_document("price_band_ad_en", [page(
+        "THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE UPPER END",
+        "OF THE PRICE BAND IS 78.83 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 74.89 TIMES AS COMPARED TO",
+        "*Offer size has been calculated considering the employee discount of `65 per Equity Share at Floor price",
+        section="Price band advertisement")])
+    got = by_field(res)
+    assert got["valuation.pe_printed_upper"].value == D("78.83")
+    assert got["valuation.pe_printed_lower"].value == D("74.89")
+    assert got["issue.employee_discount"].value == D("65") and got["issue.employee_discount"].raw_text == "`65"
+    assert all(c.bbox for c in res.candidates)
+    rhp = extract_document("rhp", [page("THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR "
+                                        "THE COMPANY AT THE UPPER END OF THE PRICE BAND IS 78.83 TIMES AND AT THE "
+                                        "LOWER END OF THE PRICE BAND IS 74.89 TIMES")])
+    assert "valuation.pe_printed_upper" not in by_field(rhp)                       # the ad's wording only
+
+
+@pytest.mark.skipif(not (RAW / "price_band_ad_en.pdf").exists(), reason="Tonbo ad not in data/raw (shared via Drive)")
+def test_real_price_band_ad_prints_pe_78_83_and_74_89_and_a_rs_65_employee_discount():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+
+    with pymupdf.open(RAW / "price_band_ad_en.pdf") as doc:
+        pages = [TextPage(i, "Price band advertisement", page_words(doc[i])) for i in range(len(doc))]
+    got = by_field(extract_document("price_band_ad_en", pages))
+    assert (got["valuation.pe_printed_upper"].value, got["valuation.pe_printed_upper"].page_index) == (D("78.83"), 0)
+    assert got["valuation.pe_printed_lower"].value == D("74.89")
+    assert (got["issue.employee_discount"].value, got["issue.employee_discount"].page_index) == (D("65"), 0)
+
+
 SENTENCE = ("As on the date of this RHP, our banking facilities have been assigned a long term rating of BBB+/Stable "
             "and a short term rating of A2 by Crisil Ratings Limited.")
 

@@ -38,12 +38,20 @@ def ebitda_margin(revenue: Decimal, ebitda: Decimal) -> Decimal:
 
 
 @metric("pat_margin")
-def pat_margin(revenue: Decimal, pat: Decimal) -> Decimal:
-    return div(pat, revenue)
+def pat_margin(total_income: Decimal, pat: Decimal) -> Decimal:
+    """PAT / Total income, as the RHP's KPI table and the bank's working define it (decision 14 Dec 2026)."""
+    return div(pat, total_income)
 
 
 @metric("roe")
-def roe(pat: Decimal, net_worth: Decimal) -> Decimal:
+def roe(printed: Decimal) -> tuple[Decimal, str]:
+    """As printed in the RHP's KPI table (PAT / average total equity there); decision 14 Dec 2026."""
+    return printed, "as printed in the RHP (KPI table)"
+
+
+@metric("roe_computed")
+def roe_computed(pat: Decimal, net_worth: Decimal) -> Decimal:
+    """Supplementary: PAT attributable / closing net worth (design §7); not the RHP's definition."""
     return div(pat, net_worth)
 
 
@@ -53,7 +61,14 @@ def ebit(pbt: Decimal, finance_cost: Decimal) -> Decimal:
 
 
 @metric("roce")
-def roce(ebit: Decimal, net_worth: Decimal, borrowings: Decimal) -> Decimal:
+def roce(printed: Decimal) -> tuple[Decimal, str]:
+    """As printed in the RHP's KPI table (EBIT / capital employed as the RHP reconciles it); decision 14 Dec 2026."""
+    return printed, "as printed in the RHP (KPI table)"
+
+
+@metric("roce_computed")
+def roce_computed(ebit: Decimal, net_worth: Decimal, borrowings: Decimal) -> Decimal:
+    """Supplementary: EBIT / (net worth + borrowings) (design §7); not the RHP's capital employed."""
     return div(ebit, net_worth + borrowings)
 
 

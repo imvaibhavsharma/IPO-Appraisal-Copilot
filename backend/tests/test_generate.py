@@ -165,6 +165,54 @@ def test_printed_and_derived_borrowings_that_differ_raise_one_conflict(session, 
     assert calculate_case(session, case.id).exceptions == []                        # not raised twice
 
 
+def test_a_metric_no_longer_produced_is_retired_and_never_read_as_latest(session, case):
+    from sqlalchemy import select
+
+    from app.models.calculated_metric import CalculatedMetric
+    from app.models.enums import PriceBasis
+    from app.models.extracted_field import ExtractedField
+    from app.pipeline.s6_calculate.records import RETIRED_NOTE, calculate_case, latest_metrics
+    from app.pipeline.s8_generate.freeze import build_manifest
+
+    def set_type(value):
+        prev = session.scalars(select(ExtractedField).where(ExtractedField.case_id == case.id,
+                                                            ExtractedField.field_name == "issue.type")
+                               .order_by(ExtractedField.version.desc())).first()
+        f = ExtractedField(record_id=prev.record_id, version=prev.version + 1, case_id=case.id,
+                           field_name="issue.type", unit=None, reporting_basis=prev.reporting_basis,
+                           availability=prev.availability, validation_status=prev.validation_status,
+                           confidence=prev.confidence, created_by="test", page_index=5, page_label="1")
+        f.value = value
+        session.add(f)
+        session.flush()
+
+    def banded():
+        return [m for m in latest_metrics(session, case.id)
+                if m.metric == "fresh_issue_shares" and m.price_basis != PriceBasis.NONE]
+
+    set_type("fresh")                                    # per band: fresh issue shares depend on the price
+    calculate_case(session, case.id)
+    first = banded()
+    assert {m.price_basis for m in first} == {PriceBasis.LOWER, PriceBasis.UPPER}
+    set_type("ofs")
+    out = calculate_case(session, case.id)
+    assert not banded() and not [m for m in out.records if m.metric == "fresh_issue_shares"
+                                 and m.price_basis != PriceBasis.NONE]
+    retired = [m for m in latest_metrics(session, case.id, include_retired=True) if m.note == RETIRED_NOTE]
+    assert {m.record_id for m in first} <= {m.record_id for m in retired}
+    assert all(m.result is None and m.version == 2 for m in retired if m.record_id in {f.record_id for f in first})
+    ids = {r for r, _ in build_manifest(session, case.id)["calculated_metrics"]}
+    assert not ids & {str(m.record_id) for m in retired}                          # never frozen into outputs
+    assert session.scalars(select(CalculatedMetric).where(
+        CalculatedMetric.record_id == first[0].record_id, CalculatedMetric.version == 1)).one()  # history kept
+    set_type("fresh")                                    # produced again: the same record, next version
+    calculate_case(session, case.id)
+    revived = {m.record_id: m.version for m in banded()}
+    assert revived == {m.record_id: 3 for m in first}
+    calculate_case(session, case.id)
+    assert {m.record_id: m.version for m in banded()} == revived                  # unchanged: nothing written
+
+
 def test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it(session, case, tmp_path,
                                                                                     monkeypatch):
     from openpyxl import load_workbook

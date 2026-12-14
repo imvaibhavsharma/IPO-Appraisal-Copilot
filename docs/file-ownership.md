@@ -94,10 +94,10 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules |  | draft | ✓ |
 | 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
 | 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |
-| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations | Vaibhav | draft |  |
+| 89 | `backend/app/catalogue/calculations.yaml` | Catalogue | Config: calculations; every metric names its definition_source and display rule (aligned to the bank's working, 14 Dec 2026) | Vaibhav | done | ✓ |
 | 90 | `backend/app/catalogue/sections.yaml` | Catalogue | Config: sections and the headings that start them | Vaibhav | done | ✓ |
 | 144 | `backend/app/catalogue/row_labels.yaml` + `backend/tests/test_table_reader.py` | Catalogue | Config: which statement and printed row label carry each financial field (method A) | Vaibhav | done | ✓ |
-| 145 | `backend/app/pipeline/s6_calculate/records.py` | 6 Calculate | Stores engine results as Calculated Metric Records (append-only, unchanged results not rewritten, inputs cited by record and argument); calculate_case | Vaibhav | done | ✓ |
+| 145 | `backend/app/pipeline/s6_calculate/records.py` | 6 Calculate | Stores engine results as Calculated Metric Records (append-only, unchanged results not rewritten, inputs cited by record and argument, keys no longer produced retired); calculate_case | Vaibhav | done | ✓ |
 | 146 | `backend/app/pipeline/s7_policy/records.py` | 7 Policy | Stores rule results as Compliance Test Records (append-only, reviewer notes and deviations carried); evaluate_case | Vaibhav | done | ✓ |
 | 147 | `backend/tests/test_generate.py` + `backend/migrations/versions/0003_metric_note.py` | Tests | Generate stage: both files from one frozen version, live formulas on input cells, DRAFT while critical open, recommendation empty, rerun gives the same version | Vaibhav | done | ✓ |
 | 148 | `backend/app/pipeline/s8_generate/narrative.py` | 8 Generate | Strengths and Key risks from the RHP's own pages: public-source placeholders only, guarded, cited; Narrative guard exception when a sentence is blocked; locked sections kept | Vaibhav | done | ✓ |
@@ -159,3 +159,4 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 141 | `backend/tests/test_classify_rules.py` | Tests | Contents parsing, heading matching, section mapping; real RHP matches gold and contents; DRHP | Vaibhav | done | ✓ |
 | 142 | `backend/app/pipeline/s4_extract/period_basis.py` + `backend/tests/test_period_basis.py` | 4 Extract | Reporting basis per period from the RHP's own words; basis per table column with page evidence | Vaibhav | done | ✓ |
 | 143 | `backend/app/pipeline/s6_calculate/issuer_reported.py` | 6 Calculate | Issuer's own printed figure beside a Non-comparable metric, labelled and cited; never a calculation input | Vaibhav | done | ✓ |
+| 154 | `backend/app/pipeline/s4_extract/kpi_table.py` + `backend/tests/test_kpi_table.py` | 4 Extract | The RHP's printed KPIs (ROE, ROCE) from its KPI tables, per period and basis, cited by cell; units guard | Vaibhav | done | ✓ |

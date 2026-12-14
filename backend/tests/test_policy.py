@@ -247,17 +247,19 @@ def test_r3_stub_loss_is_a_note_and_standalone_difference_is_shown():
 
 
 def test_r4_free_float():
-    assert run(case_values())["R4"].status == PASS                       # 1 - 40.0m / 57.28m = 30.2%
-    promoters = Value("shareholding.promoter_post_shares", D("54000000"))
-    assert run(case_values(**{"shareholding.promoter_post_shares": promoters}))["R4"].status == FAIL
+    """Free float = offered shares / post-issue shares (policy definition; decision 14 Dec 2026)."""
+    r4 = run(case_values())["R4"]
+    assert r4.status == PASS                                             # 12,174,046 / 57,282,100 = 21.25%
+    small = Value("issue.ofs_shares", D("5000000"))                      # 8.7%
+    assert run(case_values(**{"issue.ofs_shares": small}))["R4"].status == FAIL
 
 
 def test_r4_differs_between_bands_with_a_fresh_issue():
-    over = {"issue.type": Value("issue.type", "both"),
-            "issue.fresh_issue_amount": Value("issue.fresh_issue_amount", D("5000000000")),
-            "shareholding.pre_issue_shares": Value("shareholding.pre_issue_shares", D("50000000")),
-            "shareholding.promoter_post_shares": Value("shareholding.promoter_post_shares", D("51450000"))}
-    # post-issue shares: 57.52m at 665 (free float 10.6%), 57.14m at 700 (free float 9.96%)
+    over = {"issue.type": Value("issue.type", "fresh"),
+            "issue.ofs_shares": Value("issue.ofs_shares", None, not_applicable=True),
+            "issue.fresh_issue_amount": Value("issue.fresh_issue_amount", D("3800000000")),
+            "shareholding.pre_issue_shares": Value("shareholding.pre_issue_shares", D("50000000"))}
+    # fresh shares 5.714m at 665 (free float 10.26%), 5.429m at 700 (9.79%)
     r4 = run(case_values(**over))["R4"]
     assert r4.status == COND and set(r4.actual_value) == {"Lower band", "Upper band"}
 

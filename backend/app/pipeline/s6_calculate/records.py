@@ -4,6 +4,10 @@ Stores the engine's results as Calculated Metric Records, append-only (design §
 - One record per metric x reporting basis x price basis x period. A run whose result for that key is the same as
   the latest version (value, status, formula, inputs and note) writes nothing; a different one writes the next
   version of the same record. Earlier versions are never changed.
+- A key the latest run no longer produces (its inputs changed: an issue type resolved to offer for sale leaves no
+  per-band post-issue share count) gets a retired version (no value, note RETIRED_NOTE), so a stale result is never
+  read as the case's latest: latest_metrics, the freeze manifest and the API views skip retired records. Produced
+  again, the key continues the same record with the next version.
 - Inputs are stored as references, each with the formula argument it fills: a field's Extracted Field Record
   (record ID, version), another metric's Calculated Metric Record as stored in this run, or an assumption such as
   the amount tested by its key (no record).
@@ -17,7 +21,8 @@ Stores the engine's results as Calculated Metric Records, append-only (design §
 Inputs:   case ID; the case's latest Extracted Field Records; catalogue/policy_rules.yaml (parameters)
 Outputs:  Calculated Metric Records; audit event metrics.calculated; the engine Results; Conflicting value
           exceptions (printed and derived differ)
-Tests:    tests/test_generate.py: stored once, a changed input gives a new version, references point to records
+Tests:    tests/test_generate.py: stored once, a changed input gives a new version, references point to records,
+          a key no longer produced is retired and revived
 Design:   docs/design.md §4.7, §5.2
 Status:   done (see docs/file-ownership.md)
 """
@@ -43,6 +48,7 @@ from app.pipeline.s6_calculate.bank_metrics import params_from_policy
 from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT, MetricResult, Results, Value, compute
 
 ACTOR = "system:s6_calculate"
+RETIRED_NOTE = "retired: not produced by the latest calculation run (its inputs changed)"
 _POLICY = Path(__file__).resolve().parents[2] / "catalogue" / "policy_rules.yaml"
 
 
@@ -91,18 +97,23 @@ def _stored_content(rec: CalculatedMetric) -> tuple:
             rec.excel_formula, rec.note, tuple(tuple(sorted(i.items())) for i in rec.inputs or []))
 
 
-def latest_metrics(session: Session, case_id: Any) -> list[CalculatedMetric]:
+def is_retired(rec: CalculatedMetric) -> bool:
+    return rec.note == RETIRED_NOTE and rec.result is None
+
+
+def latest_metrics(session: Session, case_id: Any, *, include_retired: bool = False) -> list[CalculatedMetric]:
     latest = (select(CalculatedMetric.record_id, func.max(CalculatedMetric.version).label("v"))
               .where(CalculatedMetric.case_id == case_id).group_by(CalculatedMetric.record_id).subquery())
-    return list(session.scalars(select(CalculatedMetric).join(
-        latest, (CalculatedMetric.record_id == latest.c.record_id) & (CalculatedMetric.version == latest.c.v))))
+    found = session.scalars(select(CalculatedMetric).join(
+        latest, (CalculatedMetric.record_id == latest.c.record_id) & (CalculatedMetric.version == latest.c.v)))
+    return [r for r in found if include_retired or not is_retired(r)]
 
 
 def store_results(session: Session, case_id: Any, results: Iterable[MetricResult], *,
                   actor: str = ACTOR) -> StoredMetrics:
     results = list(results)
     out = StoredMetrics(Results(results))
-    current = {_record_key(r): r for r in latest_metrics(session, case_id)}
+    current = {_record_key(r): r for r in latest_metrics(session, case_id, include_retired=True)}
     stored: dict[tuple, CalculatedMetric] = {}
     for r in results:
         key = _key(r.metric, r.reporting_basis, r.price_basis, r.period.label if r.period else None)
@@ -124,8 +135,19 @@ def store_results(session: Session, case_id: Any, results: Iterable[MetricResult
         session.add(rec)                                  # IDs set now: later results in this run cite them
         stored[key] = rec
         out.written += 1
+    for key, prev in current.items():                    # no longer produced: retired, never read as latest
+        if key in stored or is_retired(prev):
+            continue
+        session.add(CalculatedMetric(
+            record_id=prev.record_id, version=prev.version + 1, case_id=case_id, metric=prev.metric, result=None,
+            is_nm=False, formula=prev.formula, excel_formula=prev.excel_formula, inputs=[], unit=prev.unit,
+            exception_status=MS.UNSUPPORTED, reporting_basis=prev.reporting_basis, price_basis=prev.price_basis,
+            calc_code_version=prev.calc_code_version, note=RETIRED_NOTE, created_by=actor,
+            period_type=prev.period_type, period_start=prev.period_start, period_end=prev.period_end,
+            period_months=prev.period_months, period_label=prev.period_label))
+        out.written += 1
     session.flush()
-    out.records = list({**current, **stored}.values())
+    out.records = list(stored.values())
     if out.written:
         append_event(session, actor=actor, action="metrics.calculated", record_type="case", record_id=case_id,
                      after_value={"results": len(results), "written": out.written})

@@ -15,7 +15,7 @@ fields:
   - {key: issue.type, label: "Issue type", group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
   - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
   - {key: issue.fresh_issue_expenses, label: "Fresh issue expenses", group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
-  - {key: issue.ofs_shares, label: "Offer for sale shares", group: issue, type: count, critical: true, slice: true}
+  - {key: issue.ofs_shares, label: "Offer for sale shares", group: issue, type: count, critical: true, slice: true, na_rule: "issue.type == fresh"}
   - {key: issue.face_value, label: "Face value", group: issue, type: per_share, critical: true, slice: true}
   - {key: issue.price_band_lower, label: "Price band (lower)", group: issue, type: per_share, critical: true, slice: true}
   - {key: issue.price_band_upper, label: "Price band (upper)", group: issue, type: per_share, critical: true, slice: true}
@@ -26,6 +26,9 @@ fields:
   - {key: issue.qib_portion_shares, label: "QIB portion shares", group: issue, type: count, critical: true, slice: false,
      derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares], when: "issue.type == ofs"}}
   - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false}
+  # The employee discount per share (the RHP prints [●]; the price band ad prints it). Issue size is net of it
+  # (decision 14 Dec 2026); none printed: the gross size, noted.
+  - {key: issue.employee_discount, label: "Employee discount per share", group: issue, type: per_share, critical: false, slice: false}
   - {key: issue.brlms, label: "Book running lead managers", group: issue, type: list, critical: false, slice: true}
   - {key: issue.registrar, label: "Registrar", group: issue, type: text, critical: false, slice: true}
   - {key: issue.listing_exchanges, label: "Listing exchanges", group: issue, type: list, critical: false, slice: true}
@@ -50,6 +53,10 @@ fields:
   - {key: financial.current_borrowings, label: "Current borrowings", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.non_current_borrowings, label: "Non-current borrowings", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cash_and_equivalents, label: "Cash and cash equivalents", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
+  # The RHP's printed KPIs the bank's IC Note quotes as printed (decision 14 Dec 2026): read from the KPI tables
+  # (s4_extract/kpi_table.py) as ratios, per period and basis; the metrics roe and roce take them as is.
+  - {key: financial.roe_printed, label: "ROE (as printed, KPI table)", group: financial, type: ratio, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.roce_printed, label: "ROCE (as printed, KPI table)", group: financial, type: ratio, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.diluted_eps, label: "Diluted EPS", group: financial, type: per_share, critical: true, slice: true, per_basis: true, per_period: true}
   # Issuer-reported figures: the issuer's own printed number, shown beside a calculated metric that is
   # Non-comparable period (labelled "as presented by the issuer; bases differ"). Never a calculation or rule input.
@@ -78,6 +85,10 @@ fields:
   # The RHP's printed average P/E of the peer set (Basis for offer price summary sentence), shown beside the
   # calculated median (calculations.yaml peer_median_pe); stored only when it matches the table.
   - {key: valuation.peer_pe_average, label: "Peer average P/E (as printed)", group: valuation, type: multiple, critical: false, slice: false}
+  # The issuer's P/E as the price band ad prints it (on diluted EPS), at each end of the band: a cited reference
+  # for the computed P/E (calculations.yaml pe_printed_check), never its input.
+  - {key: valuation.pe_printed_lower, label: "P/E at the lower band (as printed)", group: valuation, type: multiple, critical: false, slice: false}
+  - {key: valuation.pe_printed_upper, label: "P/E at the upper band (as printed)", group: valuation, type: multiple, critical: false, slice: false}
   - {key: anchor.total_amount, label: "Anchor amount", group: anchor, type: currency, critical: true, slice: true}
   - {key: anchor.total_shares, label: "Anchor shares", group: anchor, type: count, critical: true, slice: false}
   - {key: anchor.allocations, label: "Anchor allocations", group: anchor, type: list, critical: true, slice: false}

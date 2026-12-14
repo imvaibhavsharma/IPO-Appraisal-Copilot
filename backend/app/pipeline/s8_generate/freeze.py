@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from app.core.audit_chain import append_event
 from app.core.hashing import manifest_hash
 from app.models.calculated_metric import CalculatedMetric
+from app.pipeline.s6_calculate.records import is_retired
 from app.models.case import Case
 from app.models.case_version import CaseVersion
 from app.models.compliance_test import ComplianceTest
@@ -64,7 +65,8 @@ def build_manifest(session: Session, case_id: Any) -> dict[str, Any]:
                                 .where(CaseDocument.case_id == case_id))),
     }
     for name, model in RECORDS.items():
-        manifest[name] = sorted([str(r.record_id), r.version] for r in _latest(session, model, case_id))
+        manifest[name] = sorted([str(r.record_id), r.version] for r in _latest(session, model, case_id)
+                                if not (model is CalculatedMetric and is_retired(r)))
     return manifest
 
 

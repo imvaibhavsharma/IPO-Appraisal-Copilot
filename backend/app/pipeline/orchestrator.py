@@ -42,7 +42,16 @@ from app.models.enums import DocumentType, ExtractionMethod
 from app.pipeline.s2_parse.tables import extract_tables
 from app.pipeline.s2_parse.text_layer import parse_document
 from app.pipeline.s3_classify.rules import classify_document
-from app.pipeline.s4_extract import anchor, exposure, industry_map, peers, table_reader, text_fields, vision_reader
+from app.pipeline.s4_extract import (
+    anchor,
+    exposure,
+    industry_map,
+    kpi_table,
+    peers,
+    table_reader,
+    text_fields,
+    vision_reader,
+)
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate import confidence
@@ -146,6 +155,12 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
             read_pages.update({c.page_index: only for c in read.candidates})
+        kpi_pages = [p.page_index for p in pages if p.section in kpi_table.SECTIONS]
+        if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
+            read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found)
+            out.table_candidates += len(table_reader.store_candidates(
+                session, case_id, doc, read, code_version=kpi_table.CODE_VERSION, action="document.kpis_read"))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
         if doc.doc_type == DocumentType.RHP and read_pages:
             _read_vision(session, storage, case_id, doc, data, text_pages, found, read_pages, out,
                          llm_provider=llm_provider, record_llm=record_llm)
