@@ -38,7 +38,12 @@ fields:
   financial.total_income: {statement: profit_and_loss, labels: ["total income"]}
   financial.finance_cost: {statement: profit_and_loss, labels: ["finance costs", "finance cost"]}
   financial.total_expenses: {statement: profit_and_loss, labels: ["total expenses"]}
-  financial.exceptional_items: {statement: profit_and_loss, labels: ["exceptional items"]}
+  financial.exceptional_items: {statement: profit_and_loss, labels: ["exceptional items", "exceptional item",
+                                "exceptional items, net", "exceptional income", "exceptional gain", "exceptional gains",
+                                "exceptional expense", "exceptional expenses", "exceptional loss",
+                                "exceptional income/(expense)", "exceptional gain/(loss)", "exceptional (gain)/loss",
+                                "exceptional (income)/expense", "exceptional items - income/(expense)",
+                                "exceptional items - (income)/expense"]}   # the check's direction follows the label
   financial.pbt: {statement: profit_and_loss,
                   labels: ["restated profit before tax", "restated profit / (loss) before tax", "profit before tax"]}
   financial.total_tax_expense: {statement: profit_and_loss, labels: ["total tax expense", "total tax expenses"]}

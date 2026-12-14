@@ -105,6 +105,18 @@ def _open_checks(session: Session, case_id: Any) -> list[ExceptionRecord]:
         if e.status == ExceptionStatus.OPEN]
 
 
+def printed_labels(session: Session, records: list[ExtractedField]) -> dict[str, str]:
+    """Record ID -> the printed row label of its chosen candidate (a table reading's first header), for the
+    financial lines whose check direction follows their label."""
+    out = {}
+    for rec in records:
+        if rec.field_name == "financial.exceptional_items" and rec.chosen_candidate_id is not None:
+            cand = session.get(FieldCandidate, rec.chosen_candidate_id)
+            if cand is not None and cand.table_header_path:
+                out[str(rec.record_id)] = str(cand.table_header_path[0])
+    return out
+
+
 def apply_checks(session: Session, case_id: Any) -> ConfidenceSummary:
     """Run the accounting checks on the resolved values; lower, restore and raise. The caller commits."""
     out = ConfidenceSummary()
@@ -113,7 +125,8 @@ def apply_checks(session: Session, case_id: Any) -> ConfidenceSummary:
     if out.rounding_unit is None:
         out.note = "no financial amount with a printed unit and decimals: accounting checks not run"
         return out
-    out.results = run_accounting_checks(field_values(records), rounding_unit=out.rounding_unit)
+    out.results = run_accounting_checks(field_values(records), rounding_unit=out.rounding_unit,
+                                        labels=printed_labels(session, records))
     lower = fields_to_lower(out.results)
 
     for rec in records:

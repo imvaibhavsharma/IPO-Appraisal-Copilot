@@ -6,8 +6,11 @@ Resolves each field from its candidates by the source hierarchy; raises a Confli
 - Left out, never deleted, and listed on the record (`left_out`: candidate, kind, reason) and in the audit event:
   a candidate from a document another document of the case replaces (`replaces_id`), a DRHP's once the case has
   the RHP (the later version of the same offer document; kept for the DRHP-to-RHP changes view, design §4.1), a
-  document dated after the appraisal as-of date (point-in-time), and anything from a previous IC note, working
-  or template (`never_a_fact_source`).
+  document dated after the appraisal as-of date (point-in-time), anything from a previous IC note, working
+  or template (`never_a_fact_source`), and a bank figure read for another industry or group than the case's
+  current one (`other_scope`: the reviewer picked a different bank industry category; the scope is the
+  candidate's `industry: <name>` or `group: <name>` header item, compared with bank.industry_category and
+  issuer.group after case and spacing).
 - Rank: the field's override list in catalogue/source_hierarchy.yaml (keys match the field exactly or as a glob),
   else the default order. A document type not named there ranks as its family (`document_families`: an addendum
   or DRHP as the RHP, a price band ad or rating rationale as an official filing); a known type the field's list
@@ -170,6 +173,7 @@ class Cand:
     page_index: int | None = None
     page_label: str | None = None
     section: str | None = None
+    scope: tuple[str, str] | None = None        # ("industry" | "group", name) a bank figure was read for
 
     def cite(self) -> str:
         page = f"printed page {self.page_label} (PDF page index {self.page_index})" if self.page_label else \
@@ -223,13 +227,27 @@ def _rating_key(entries: Any) -> Any:
                               e.get("term")]) if isinstance(e, dict) else _text(e) for e in entries)
 
 
+_POSITION = frozenset({"page_index", "bbox"})       # where a row is printed, not what it says
+
+
+def _row_key(e: Any) -> str:
+    """A table row (anchor allocation, listed peer) as compared across readings: every printed column, text
+    normalised; never its position on the page."""
+    if not isinstance(e, dict):
+        return _text(e)
+    return json.dumps({k: _text(v) if isinstance(v, str) else str(v) for k, v in sorted(e.items())
+                       if k not in _POSITION}, sort_keys=True)
+
+
 def agree(a: Cand, b: Cand) -> bool:
     x, y = a.value, b.value
     if isinstance(x, Decimal) and isinstance(y, Decimal):
         return abs(x - y) <= max(_precision(a), _precision(b)) / 2
     if isinstance(x, list) and isinstance(y, list):
-        if any(isinstance(e, dict) for e in x + y):
+        if any(isinstance(e, dict) and "agency" in e for e in x + y):
             return _rating_key(x) == _rating_key(y)
+        if any(isinstance(e, dict) for e in x + y):
+            return sorted(map(_row_key, x)) == sorted(map(_row_key, y))
         return {_text(e) for e in x} == {_text(e) for e in y}
     if isinstance(x, date) and isinstance(y, date):
         return x == y
@@ -271,8 +289,10 @@ def _validation_basis(live: list[Cand]) -> ValidationBasis | None:
 
 
 def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozenset = frozenset(),
-                  case_doc_types: frozenset = frozenset(), as_of: date | None = None) -> Resolution:
-    """One field, basis and period. Never picks between candidates that disagree."""
+                  case_doc_types: frozenset = frozenset(), as_of: date | None = None,
+                  scopes: dict[str, str] | None = None) -> Resolution:
+    """One field, basis and period. Never picks between candidates that disagree. scopes: the case's current
+    industry category and group by dimension; a bank figure read for another one is left out."""
     first = cands[0]
     live: list[Cand] = []
     left_out: list[tuple[Cand, str, str]] = []
@@ -280,6 +300,9 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
     for c in cands:
         if c.doc_type in hierarchy.never:
             left_out.append((c, "never_a_source", f"{c.doc_type} is never a source for facts"))
+        elif c.scope and scopes and c.scope[0] in scopes and _text(c.scope[1]) != _text(scopes[c.scope[0]]):
+            left_out.append((c, "other_scope", f"read for {c.scope[0]} {c.scope[1]!r}; the case's {c.scope[0]} "
+                                               f"is now {scopes[c.scope[0]]!r}"))
         elif c.document_id in replaced:
             left_out.append((c, "replaced", "superseded: a later version of this document is in the case"))
         elif c.doc_type == "drhp" and later_offer:
@@ -349,8 +372,26 @@ def load_candidates(session: Session, case_id: Any) -> tuple[list[Cand], dict[An
         d = by_id.get(fc.source_document_id)
         cands.append(Cand(fc.id, fc.field_name, fc.reporting_basis, _period(fc), fc.value, fc.raw_text, fc.method,
                           d.doc_type.value if d else "unknown", fc.source_document_id, d.file_name if d else "",
-                          d.document_date if d else None, fc.page_index, fc.page_label, fc.section))
+                          d.document_date if d else None, fc.page_index, fc.page_label, fc.section,
+                          _scope(fc.table_header_path)))
     return cands, {fc.id: fc for fc in rows}, list(by_id.values())
+
+
+_SCOPES = {"bank.industry_category": "industry", "issuer.group": "group"}
+
+
+def _scope(path: Any) -> tuple[str, str] | None:
+    for item in path or ():
+        dim, sep, name = str(item).partition(": ")
+        if sep and dim in _SCOPES.values() and name:
+            return dim, name
+    return None
+
+
+def _current_scopes(session: Session, case_id: Any) -> dict[str, str]:
+    """The case's bank industry category and group as resolved now (a reviewer's pick included)."""
+    return {_SCOPES[f.field_name]: f.value for f in latest_fields(session, case_id)
+            if f.field_name in _SCOPES and f.availability == Availability.AVAILABLE and isinstance(f.value, str)}
 
 
 @dataclass
@@ -421,7 +462,7 @@ def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None 
     as_of = case.appraisal_as_of.date() if case is not None and case.appraisal_as_of else None
     out = ResolveSummary()
     for r in resolve(cands, hierarchy, replaced=replaced, case_doc_types=frozenset(d.doc_type.value for d in docs),
-                     as_of=as_of):
+                     as_of=as_of, scopes=_current_scopes(session, case_id)):
         if not r.live:
             continue                                      # availability.py marks the field missing
         prev = _latest(session, case_id, r)

@@ -112,6 +112,7 @@ class BankCandidate:
     cells: tuple[Cell, ...]                     # the cells the value is read or summed from
     section: str
     rule: str
+    scope: str | None = None                    # "industry: <name>" or "group: <name>": what the row was read for
 
 
 @dataclass
@@ -276,13 +277,13 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
         found = [r for r in summary.rows if r.category == category and _norm(r.name) == _norm(name)]
         return found[0] if len(found) == 1 else None
 
-    def add(field_name: str, r: ExposureRow, unit: str) -> None:
+    def add(field_name: str, r: ExposureRow, unit: str, scope: str | None = None) -> None:
         if r.utilisation is None or r.utilisation_cell is None:
             out.issues.append(f"{field_name}: row {r.row} ({r.category}, {r.name}) has no utilisation")
             return
         out.candidates.append(BankCandidate(field_name, r.utilisation, r.utilisation_cell.raw, unit,
                                             (r.utilisation_cell,), f"{label}: {r.category}, {r.name}"[:80],
-                                            f"exposure.{r.category}"))
+                                            f"exposure.{r.category}", scope))
 
     holding = row("holding_shares", issuer)
     if holding is None:
@@ -326,7 +327,7 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
         if r is None:
             out.issues.append(f"{util_field}: no {dim} row named {name!r} in the exposure summary")
         else:
-            add(util_field, r, "INR")
+            add(util_field, r, "INR", f"{dim}: {name}")
         if commitments is not None:
             kw = {"industry": name} if dim == "industry" else {"group": name}
             total = pending_commitments_total(commitments, snapshot_as_on=summary.as_on, as_of=as_of, **kw)
@@ -336,7 +337,7 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
             sim = f" ({SIMULATED})" if ledger and ledger.simulated else ""
             out.candidates.append(BankCandidate(
                 pending_field, total, raw, "INR", tuple(c.cell for c in counted),
-                f"Pending commitments{sim}: {dim} {name}"[:80], "exposure.pending"))
+                f"Pending commitments{sim}: {dim} {name}"[:80], "exposure.pending", f"{dim}: {name}"))
     return out
 
 
@@ -367,7 +368,8 @@ def store_candidates(session: Session, case_id: Any, document: Document, found: 
         fc = FieldCandidate(
             case_id=case_id, field_name=c.field_name, reporting_basis=ReportingBasis.NOT_APPLICABLE,
             raw_text=c.raw_text, base_unit=c.base_unit, unit_as_printed=c.base_unit,
-            table_header_path=[c.rule, *[f"{x.sheet}!{x.ref}" for x in c.cells]], method=ExtractionMethod.PARSER,
+            table_header_path=[c.rule, *[f"{x.sheet}!{x.ref}" for x in c.cells], *([c.scope] if c.scope else [])],
+            method=ExtractionMethod.PARSER,
             code_version=CODE_VERSION, dedupe_key=key, created_by=ACTOR, source_document_id=source.id,
             page_index=first.sheet_index if first else 0, page_label=first.ref if first else None,
             section=c.section, bbox=None)

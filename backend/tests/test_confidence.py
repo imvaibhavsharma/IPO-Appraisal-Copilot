@@ -37,7 +37,7 @@ def case(session):
     return c
 
 
-def add(session, case, key, raw, *, status=ValidationStatus.AUTO_VALIDATED):
+def add(session, case, key, raw, *, status=ValidationStatus.AUTO_VALIDATED, label=None):
     from app.models.extracted_field import ExtractedField
     from app.models.field_candidate import FieldCandidate
 
@@ -45,7 +45,8 @@ def add(session, case, key, raw, *, status=ValidationStatus.AUTO_VALIDATED):
     fc = FieldCandidate(case_id=case.id, field_name=key, reporting_basis=C, raw_text=raw, unit_as_printed="₹ million",
                         base_unit="INR", method=ExtractionMethod.PARSER, dedupe_key=uuid.uuid4().hex, created_by="test",
                         period_type=PeriodType.FULL_YEAR, period_start=date(2025, 4, 1), period_end=date(2026, 3, 31),
-                        period_months=12, period_label="FY26", page_index=333)
+                        period_months=12, period_label="FY26", page_index=333,
+                        table_header_path=[label, "FY26"] if label else None)
     fc.value = value
     session.add(fc)
     session.flush()
@@ -60,10 +61,11 @@ def add(session, case, key, raw, *, status=ValidationStatus.AUTO_VALIDATED):
     return f
 
 
-def statement(session, case, pbt="669.60", income_status=ValidationStatus.AUTO_VALIDATED):
+def statement(session, case, pbt="669.60", income_status=ValidationStatus.AUTO_VALIDATED,
+              exceptional_label="Exceptional items"):
     add(session, case, "financial.total_income", "3,700.00", status=income_status)
     add(session, case, "financial.total_expenses", "3,020.40")
-    add(session, case, "financial.exceptional_items", "10.00")
+    add(session, case, "financial.exceptional_items", "10.00", label=exceptional_label)
     add(session, case, "financial.pbt", pbt)
     add(session, case, "financial.revenue_from_operations", "3,626.48")
 
@@ -128,6 +130,13 @@ def test_a_failed_check_lowers_every_field_it_involves_raises_once_and_restores_
                                                                    "exceptional_items"}
     assert all(r.confidence == Confidence.HIGH and r.note is None for r in done.restored)
     assert done.resolved == 1 and not open_checks(session, case)
+
+
+def test_the_printed_label_of_the_exceptional_line_decides_its_direction(session, case):
+    statement(session, case, pbt="689.60", exceptional_label="Exceptional income")      # a gain: added
+    out = apply_checks(session, case.id)
+    assert any(r.check_id == "income_to_pbt" and r.status.value == "Pass" for r in out.results)
+    assert not out.lowered and not out.raised
 
 
 def test_a_reviewer_confirmed_value_is_never_lowered(session, case):

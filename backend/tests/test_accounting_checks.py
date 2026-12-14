@@ -112,6 +112,50 @@ def test_exceptional_items_are_deducted_as_schedule_iii_prints_them():
     assert status(gain, "income_to_pbt") == CheckStatus.PASS
 
 
+EXC_REF = "Cons-exceptional_items"               # the record ID v() gives the consolidated exceptional line
+
+
+def pbt_check(label: str | None, exceptional: str, pbt: str):
+    """Check 2 alone on 3700.00 income and 3020.40 expenses (profit before exceptional items 679.60)."""
+    values = statement(exceptional_items=mn(exceptional), pbt=mn(pbt))
+    labels = {EXC_REF: label} if label is not None else None
+    [r] = [r for r in run_accounting_checks(values, rounding_unit=UNIT, labels=labels) if r.check_id == "income_to_pbt"]
+    return r
+
+
+@pytest.mark.parametrize("label", ["Exceptional items", "Exceptional items (refer note 34)", "Exceptional expense",
+                                   "Exceptional (gain)/loss", None])
+def test_a_charge_label_deducts_the_line_positive_or_negative(label):
+    # positive: a charge, deducted (Tonbo FY25: 1,000.41 - 7.76 = 992.65)
+    assert pbt_check(label, "10.00", "669.60").status == CheckStatus.PASS
+    # negative: a gain printed in brackets under the same label, deducting it adds it back
+    assert pbt_check(label, "-10.00", "689.60").status == CheckStatus.PASS
+
+
+@pytest.mark.parametrize("label", ["Exceptional income", "Exceptional gain/(loss)",
+                                   "Exceptional items - income/(expense)"])
+def test_a_gain_label_adds_the_line_positive_or_negative(label):
+    assert pbt_check(label, "10.00", "689.60").status == CheckStatus.PASS        # a gain, added
+    assert pbt_check(label, "-10.00", "669.60").status == CheckStatus.PASS       # a loss printed (10.00)
+
+
+@pytest.mark.parametrize("label,exceptional,wrong_pbt", [
+    ("Exceptional items", "10.00", "689.60"),          # the charge added instead of deducted: off by twice it
+    ("Exceptional items", "-10.00", "669.60"),         # a bracketed gain deducted again
+    ("Exceptional income", "10.00", "669.60"),         # the gain deducted instead of added
+    ("Exceptional items", "10.00", "668.60"),          # a misread PBT (669.60 read as 668.60)
+])
+def test_a_planted_mismatch_still_fails_whatever_the_label(label, exceptional, wrong_pbt):
+    r = pbt_check(label, exceptional, wrong_pbt)
+    assert r.status == CheckStatus.FAIL
+    assert EXC_REF in {ref for ref, _ in r.refs}       # the exceptional line is among the fields lowered
+
+
+def test_a_label_naming_both_sides_is_not_checked():
+    r = pbt_check("Exceptional income and expense", "10.00", "669.60")
+    assert r.status == CheckStatus.NOT_CHECKED and "does not say whether a positive figure" in r.reason
+
+
 def test_absent_optional_lines_are_taken_as_nil_and_said_so():
     results = run_accounting_checks(statement(exceptional_items=None, pbt=mn("679.60"), pat=mn("518.80"),
                                               pat_attributable_to_owners=mn("518.80"), basic_eps=Decimal("9.06"),

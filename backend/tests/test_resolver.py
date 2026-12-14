@@ -2,6 +2,7 @@
 dependents of a conflict are Unsupported (Conflict in input)."""
 
 import uuid
+from dataclasses import replace
 from datetime import date, datetime, UTC
 from decimal import Decimal
 from itertools import count
@@ -144,12 +145,40 @@ def test_superseded_post_as_of_and_previous_notes_are_left_out_with_the_reason()
     assert r.chosen is None and not r.live and "never a source" in r.note
 
 
+def test_a_bank_figure_read_for_another_industry_is_left_out_not_a_conflict():
+    defence = replace(cand("bank.industry_utilisation", D("180000000"), doc="approved_snapshot", raw="180000000"),
+                      scope=("industry", "Defence and Aerospace"))
+    electronics = replace(cand("bank.industry_utilisation", D("310000000"), doc="approved_snapshot",
+                               raw="310000000"), scope=("industry", "Electronics and Electrical Equipment"))
+    r = resolve_group([defence, electronics], H, scopes={"industry": "electronics and  electrical equipment"})
+    assert r.chosen is electronics and not r.conflict
+    assert [(c, kind) for c, kind, _ in r.left_out] == [(defence, "other_scope")]
+    assert "read for industry 'Defence and Aerospace'" in r.left_out[0][2]
+    assert resolve_group([defence, electronics], H).conflict                 # no current category: never a pick
+    other = resolve_group([defence, electronics], H, scopes={"group": "Northbridge Group"})
+    assert other.conflict                                                     # another dimension leaves none out
+
+
 def test_groups_are_per_field_basis_and_period():
     res = resolve([cand("financial.pat", D("727570000"), raw="727.57", method=PARSER, basis=C, period=FY25),
                    cand("financial.pat", D("508800000"), raw="508.80", method=PARSER, basis=C,
                         period=fiscal_year(2026)),
                    cand("issuer.cin", "U26700KA2003PLC033043")], H)
     assert len(res) == 3 and not any(r.conflict for r in res)
+
+
+def test_table_rows_agree_only_when_every_printed_column_does():
+    row = {"name": "SBI INFRASTRUCTURE FUND", "category": "Mutual fund", "shares": "249690", "price": "700.00",
+           "amount": "174783000.00", "page_index": 0, "bbox": [74.4, 440.7, 532.4, 450.7]}
+    text = cand("anchor.allocations", [row], doc="anchor_filing")
+    moved = cand("anchor.allocations", [{**row, "page_index": 3, "bbox": [1, 2, 3, 4]}], doc="anchor_filing",
+                 method=ExtractionMethod.OCR)
+    misread = cand("anchor.allocations", [{**row, "name": "SBIINFRASTRUCTURE FUND"}], doc="anchor_filing",
+                   method=ExtractionMethod.OCR)
+    other_shares = cand("anchor.allocations", [{**row, "shares": "249609"}], doc="anchor_filing")
+    no_category = cand("anchor.allocations", [{**row, "category": None}], doc="anchor_filing")
+    assert agree(text, moved)                                   # a row printed elsewhere is the same row
+    assert not agree(text, misread) and not agree(text, other_shares) and not agree(text, no_category)
 
 
 def test_ratings_agree_on_agency_grade_outlook_and_term():

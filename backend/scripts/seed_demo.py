@@ -1,0 +1,218 @@
+"""
+Loads the frozen Tonbo demo case: the demo users, the case, its documents and one full pipeline run, through the
+API's own endpoints (in-process), so the case is exactly what an analyst would get from the review workspace.
+
+- Frozen and reproducible: the Tonbo PDFs (data/raw/tonbo, never in git; see data/sources.yaml) and the simulated
+  bank files (data/simulated, labelled Simulated data); appraisal as-of 14 Oct 2026 09:00 IST; amount tested
+  ₹15 crore; LLM provider forced to mock, so the vision reader and the narrative replay the recorded answers in
+  tests/fixtures/llm (no network, same answers every run). OCR needs Tesseract and the Excel check LibreOffice:
+  run it in the API image (make demo). The run prints a fingerprint of the case's results (fields, metrics,
+  policy checks, exception counts); two loads of the same inputs give the same fingerprint (FINGERPRINT below
+  is the one this commit produces; a different one means an input or the code changed).
+- Pre-processed: the run is done when the command ends (about eight minutes: OCR of the scans, 15 vision pages
+  replayed, LibreOffice recalculation). The demo opens the case in review; it does not wait for the pipeline.
+- Idempotent: the case has a fixed ID (DEMO_CASE_ID); a second load finds it and only prints its fingerprint.
+  To rebuild from scratch, drop the database (docker compose down -v) and load again.
+- Users: fixed IDs (the same as the frontend mocks), for X-Demo-User / VITE_DEMO_USER: Demo Analyst (maker),
+  Demo Reviewer and Second Reviewer (checkers), IC Member, Demo Viewer. Created if absent, never changed.
+- Documents: RHP, DRHP, English price band ad, the Jansatta ad (a scan, read by OCR), the anchor allocation letter
+  (text layer) and its scanned copy (OCR). The two anchor copies are both filed so the review shows a real
+  disagreement: the scan misreads some investor names, so the allocation list is a Conflict the reviewer
+  confirms (the text letter); nothing is picked silently.
+
+Usage:    make demo
+          docker compose run --rm -v ./data:/data:ro api sh -c "alembic upgrade head && python scripts/seed_demo.py --data /data"
+Tests:    tests/test_seed_demo.py: missing sources, fixed IDs, fingerprint stable for the same records
+Design:   docs/design.md §13, docs/demo-script.md
+Status:   done (see docs/file-ownership.md)
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+os.environ["LLM_PROVIDER"] = "mock"                  # before app.config is imported: recorded answers only
+
+NS = uuid.UUID("6f1c2b7e-0000-4000-8000-1c1633b84e1a")   # the namespace of make_frontend_mocks.py (same IDs)
+
+
+def uid(*parts: str) -> uuid.UUID:
+    return uuid.uuid5(NS, ":".join(parts))
+
+
+DEMO_CASE_ID = uid("case", "tonbo")
+FINGERPRINT = "5ab12be311128741"                     # what this commit's code gives on the Tonbo inputs
+USERS = {   # key: (name, role, clearance)
+    "analyst": ("Demo Analyst", "Analyst", "Internal"),
+    "reviewer": ("Demo Reviewer", "Reviewer", "Confidential"),
+    "reviewer2": ("Second Reviewer", "Reviewer", "Confidential"),
+    "ic": ("IC Member", "IC member", "Confidential"),
+    "viewer": ("Demo Viewer", "Demo viewer", "Public"),
+}
+IST = timezone(timedelta(hours=5, minutes=30))
+AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
+AMOUNT_TESTED = "150000000"
+DOCS = [    # (file, doc_type, source owner, version or date, confidentiality, simulated)
+    ("raw/tonbo/rhp.pdf", "rhp", "Tonbo Imaging India Ltd (SEBI filing)", "RHP", "Public", False),
+    ("raw/tonbo/drhp.pdf", "drhp", "Tonbo Imaging India Ltd (SEBI filing)", "DRHP", "Public", False),
+    ("raw/tonbo/price_band_ad_en.pdf", "price_band_ad_en", "Business Standard e-paper", None, "Public", False),
+    ("raw/tonbo/price_band_ad_jansatta.pdf", "price_band_ad_hi", "Jansatta e-paper (scan)", None, "Public", False),
+    ("raw/tonbo/anchor_letter.pdf", "anchor_filing", "Issuer's filing to the exchanges", "text copy", "Public",
+     False),
+    ("raw/tonbo/anchor_letter_scanned.pdf", "anchor_filing", "Issuer's filing to the exchanges", "scanned copy",
+     "Public", False),
+    ("simulated/exposure_summary.csv", "exposure_summary", "Treasury MIS (simulated)", None, "Confidential", True),
+    ("simulated/pending_commitments.csv", "exposure_summary", "Treasury MIS (simulated)", None, "Confidential",
+     True),
+]
+DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data"     # repo/data locally, /data in the container
+
+
+def missing_sources(data: Path) -> list[str]:
+    return [str(data / f) for f, *_ in DOCS if not (data / f).is_file()]
+
+
+def ensure_users(session) -> dict[str, str]:
+    from app.models.enums import Confidentiality, Role
+    from app.models.user import User
+
+    out = {}
+    for key, (name, role, clearance) in USERS.items():
+        user_id = uid("user", key)
+        if session.get(User, user_id) is None:
+            session.add(User(id=user_id, name=name, role=Role(role), clearance=Confidentiality(clearance),
+                             active=True))
+        out[key] = str(user_id)
+    session.commit()
+    return out
+
+
+def _latest(session, model, case_id) -> list:
+    rows: dict = {}
+    for r in session.query(model).filter(model.case_id == case_id):
+        if r.record_id not in rows or r.version > rows[r.record_id].version:
+            rows[r.record_id] = r
+    return list(rows.values())
+
+
+def _matches(fp: str) -> str:
+    return "as expected" if fp == FINGERPRINT else f"EXPECTED {FINGERPRINT}: an input or the code changed"
+
+
+def fingerprint(session, case_id) -> tuple[str, dict]:
+    """A hash of the case's results, free of IDs and timestamps: two loads of the same inputs give the same."""
+    from collections import Counter
+
+    from app.models.calculated_metric import CalculatedMetric
+    from app.models.compliance_test import ComplianceTest
+    from app.models.exception import ExceptionRecord
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    fields = sorted((f.field_name, f.reporting_basis.value, f.period_label or "", repr(f.value),
+                     f.availability.value, f.confidence.value if f.confidence else "", f.validation_status.value)
+                    for f in latest_fields(session, case_id))
+    metrics = sorted(json.dumps({k: str(v) for k, v in vars(m).items() if k in
+                                 ("metric_name", "reporting_basis", "price_band", "value", "status", "period_label")},
+                                sort_keys=True) for m in _latest(session, CalculatedMetric, case_id))
+    tests = sorted((t.rule_id, t.status.value, t.reporting_basis.value) for t in _latest(session, ComplianceTest,
+                                                                                            case_id))
+    exc = Counter((e.type.value, e.severity.value, e.status.value) for e in _latest(session, ExceptionRecord, case_id))
+    body = json.dumps({"fields": fields, "metrics": metrics, "tests": tests,
+                       "exceptions": sorted([*k, n] for k, n in exc.items())}, default=str)
+    summary = {"fields": len(fields), "available": sum(1 for f in fields if f[4] == "Available"),
+               "high": sum(1 for f in fields if f[5] == "High"), "metrics": len(metrics),
+               "policy_checks": {t[0]: t[1] for t in tests},
+               "open_exceptions": dict(Counter(k[1] for k, n in exc.items() for _ in range(n) if k[2] == "Open"))}
+    return hashlib.sha256(body.encode()).hexdigest()[:16], summary
+
+
+def load(data: Path) -> int:
+    import app.models  # noqa: F401
+    from fastapi.testclient import TestClient
+
+    from app.api import jobs
+    from app.core import db as db_mod
+    from app.main import app
+    from app.models.case import Case
+
+    with db_mod.SessionLocal() as s:
+        users = ensure_users(s)
+        if s.get(Case, DEMO_CASE_ID) is not None:
+            fp, summary = fingerprint(s, DEMO_CASE_ID)
+            print(f"seed-demo: the Tonbo demo case is already loaded ({DEMO_CASE_ID}); fingerprint {fp}"
+                  f" ({_matches(fp)})")
+            print(json.dumps(summary, indent=1))
+            return 0
+
+    analyst = {"X-Demo-User": users["analyst"]}
+    client = TestClient(app)
+    started = time.monotonic()
+    with db_mod.SessionLocal() as s:                  # as POST /cases does, with the fixed demo ID
+        create_case(s, users["analyst"])
+    case_id = str(DEMO_CASE_ID)
+    r = client.put(f"/api/v1/cases/{case_id}/amount-tested", headers=analyst,
+                   json={"amount": AMOUNT_TESTED, "reason": "Demo: ₹15 crore tested against headroom (Simulated data)"})
+    r.raise_for_status()
+    for file, doc_type, owner, version, conf, simulated in DOCS:
+        path = data / file
+        form = {"doc_type": doc_type, "source_owner": owner, "confidentiality": conf, "simulated": str(simulated)}
+        if version:
+            form["version_or_date"] = version
+        with path.open("rb") as fh:
+            r = client.post(f"/api/v1/cases/{case_id}/documents", headers=analyst, data=form,
+                            files={"file": (path.name, fh, "text/csv" if path.suffix == ".csv" else "application/pdf")})
+        r.raise_for_status()
+        print(f"seed-demo: uploaded {path.name} ({doc_type})", flush=True)
+    r = client.post(f"/api/v1/cases/{case_id}/run", headers=analyst, json={"from_stage": "Extraction"})
+    r.raise_for_status()                              # TestClient runs the background job before returning
+    job = jobs.JOBS.get(r.json()["job_id"])
+    if job is None or job.status != "done":
+        print(f"seed-demo: the run did not finish: {job and job.status}: {job and job.error}")
+        return 1
+    print(f"seed-demo: run done in {time.monotonic() - started:.0f} s; notes: {job.notes[-6:]}")
+    with db_mod.SessionLocal() as s:
+        fp, summary = fingerprint(s, DEMO_CASE_ID)
+    print(f"seed-demo: Tonbo demo case {case_id} loaded; fingerprint {fp} ({_matches(fp)})")
+    print(json.dumps(summary, indent=1))
+    print("seed-demo: users (X-Demo-User):", json.dumps(users, indent=1))
+    return 0
+
+
+def create_case(session, analyst_id: str) -> None:
+    """The case row and its case.created event, exactly as POST /cases writes them, with the fixed demo ID (the API
+    assigns a random one). Everything after this goes through the API."""
+    from app.core.audit_chain import append_event
+    from app.models.case import Case
+    from app.models.enums import IpoType, IssueType
+
+    actor = f"user:{analyst_id}"
+    case = Case(id=DEMO_CASE_ID, issuer_name="Tonbo Imaging India Ltd", ipo_type=IpoType("Mainboard"),
+                issue_type=IssueType("ofs"), appraisal_as_of=AS_OF, created_by=actor)
+    session.add(case)
+    session.flush()
+    append_event(session, actor=actor, action="case.created", record_type="case", record_id=case.id,
+                 case_id=case.id, version=1,
+                 after_value={"issuer_name": case.issuer_name, "ipo_type": "Mainboard", "issue_type": "ofs",
+                              "appraisal_as_of": AS_OF.isoformat(), "note": "Tonbo demo case (scripts/seed_demo.py)"})
+    session.commit()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    args = parser.parse_args(argv)
+    missing = missing_sources(args.data)
+    if missing:
+        print("seed-demo: source files missing (see data/sources.yaml):\n  " + "\n  ".join(missing))
+        return 2
+    return load(args.data)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -140,3 +140,55 @@ def test_store_cites_cells_once_and_refuses_simulated_data_not_marked_simulated(
     assert util.section.startswith("Exposure summary as on 30-Sep-2026 (Simulated data)")
     assert util.source_document_id == summary.id and util.bbox is None
     assert store_candidates(session, case.id, summary, found, ledger_document=ledger) == []   # stored once
+    assert util.table_header_path == ["exposure.industry", "exposure_summary.csv!E8", "industry: Defence and Aerospace"]
+
+
+def test_a_new_industry_pick_reads_its_own_row_and_leaves_the_old_one_out(session, tmp_path, files):
+    """R6 both ways on the simulated data: Defence ₹18 cr + ₹10 cr pending; Electronics ₹31 cr + ₹8 cr. The figures
+    read for the first pick stay stored but never compete with the new pick's (no false Conflict)."""
+    from app.core.storage import LocalStorage
+    from app.models.case import Case
+    from app.models.enums import (
+        Availability,
+        Confidence,
+        Confidentiality,
+        DocumentType,
+        IpoType,
+        ReportingBasis,
+        ValidationStatus,
+    )
+    from app.models.extracted_field import ExtractedField
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s5_validate.resolver import latest_fields, resolve_case
+
+    store = LocalStorage(tmp_path)
+    case = Case(issuer_name=TONBO, ipo_type=IpoType.MAINBOARD, created_by="test", appraisal_as_of=AS_OF)
+    session.add(case)
+    session.flush()
+    docs = [ingest(session, store, (SIM / n).read_bytes(), DocumentMeta(n, DocumentType.EXPOSURE_SUMMARY,
+                                                                         Confidentiality.CONFIDENTIAL, simulated=True),
+                   uploaded_by="test").document for n in ("exposure_summary.csv", "pending_commitments.csv")]
+    pick = None
+    for industry in ("Defence and Aerospace", "Electronics and Electrical Equipment"):
+        rec = ExtractedField(case_id=case.id, field_name="bank.industry_category",
+                             reporting_basis=ReportingBasis.NOT_APPLICABLE, availability=Availability.AVAILABLE,
+                             validation_status=ValidationStatus.REVIEWER_CONFIRMED, confidence=Confidence.HIGH,
+                             created_by="user:test")
+        if pick is not None:
+            rec.record_id, rec.version = pick.record_id, pick.version + 1
+        rec.value = industry
+        session.add(rec)
+        session.flush()
+        pick = rec
+        found = bank_fields(*files, issuer=TONBO, industry=None, group=None, as_of=AS_OF, industry_category=industry)
+        store_candidates(session, case.id, docs[0], found, ledger_document=docs[1])
+        resolve_case(session, case.id)
+        got = {f.field_name: f for f in latest_fields(session, case.id)}
+        util, pending = got["bank.industry_utilisation"], got["bank.industry_pending_commitments"]
+        assert util.validation_status != ValidationStatus.CONFLICT and pending.validation_status != \
+            ValidationStatus.CONFLICT
+        if industry.startswith("Defence"):
+            assert (util.value, pending.value) == (D("180000000"), D("100000000"))      # + ₹15 cr = ₹43 cr: Pass
+        else:
+            assert (util.value, pending.value) == (D("310000000"), D("80000000"))       # + ₹15 cr = ₹54 cr: Fail
+            assert [x["kind"] for x in util.left_out] == ["other_scope"]
