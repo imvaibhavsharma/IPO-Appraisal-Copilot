@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 100                # file safety size limit (design §4.1)
     queue_backend: str = "inline"           # inline | sqs
     sqs_queue_url: str = ""
-    llm_provider: str = "mock"              # mock | groq | bedrock | openai
+    llm_provider: str = "mock"              # local | azure_openai | none | groq | openai | bedrock | mock (decision 0004)
     llm_model_id: str = ""                  # bedrock / openai
     # Groq (decision 0002): Public documents only, enforced in llm/router.py. Model IDs come from .env.
     groq_api_key: SecretStr = SecretStr("")
@@ -40,6 +40,19 @@ class Settings(BaseSettings):
     llm_text_model: str = ""                # strict json_schema
     llm_vision_model: str = ""              # json_object, max 3 images per request
     openai_api_key: SecretStr = SecretStr("")   # Public documents only (enforced in llm/router.py)
+    # Local (decision 0004): a self-hosted open-weight model behind an OpenAI-compatible endpoint (Ollama, vLLM).
+    local_llm_base_url: str = "http://localhost:11434/v1"   # Ollama's default
+    local_llm_api_key: SecretStr = SecretStr("")            # optional (vLLM --api-key)
+    local_llm_text_model: str = ""
+    local_llm_vision_model: str = ""                         # empty: no vision cross-check
+    local_llm_timeout: float = 600.0                         # seconds: a small model on a CPU is slow
+    # Azure OpenAI in the bank's own tenant (decision 0004): configuration only in the prototype.
+    azure_openai_endpoint: str = ""                          # https://<resource>.openai.azure.com
+    azure_openai_api_key: SecretStr = SecretStr("")
+    azure_openai_api_version: str = "2024-10-21"             # structured outputs
+    azure_openai_text_deployment: str = ""
+    azure_openai_vision_deployment: str = ""                 # empty: no vision cross-check
+    azure_openai_timeout: float = 120.0
     llm_price_in_per_mtok: str = ""         # USD per million input tokens, for the call log; empty: not priced
     llm_price_out_per_mtok: str = ""        # USD per million output tokens
     aws_region: str = "ap-south-1"

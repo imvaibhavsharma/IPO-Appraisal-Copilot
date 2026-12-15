@@ -83,10 +83,10 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
 | 161 | `backend/app/pipeline/s8_generate/approval.py` | 8 Generate | What still blocks a case's approval (the list the screen shows); section approvals carried into a new case version only when the cited record versions, the printed text and the template version are unchanged, otherwise "Changes since approval" | Kushagra | done |  |
 | 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) | Vaibhav | done | ✓ |
-| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API | Vaibhav | done |  |
+| 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality (decision 0004): `local` and `azure_openai` see every level; Groq (prototype only) and the ChatGPT API Public only; `none` calls no model | Vaibhav | done |  |
 | 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version | Vaibhav | done |  |
 | 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ | Vaibhav | done | ✓ |
-| 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider (Claude family), temperature 0, pinned model ID |  | stub |  |
+| 78 | `backend/app/llm/providers/bedrock.py` | LLM | Amazon Bedrock provider: optional adapter for a deployment on AWS, not the default (decision 0004) |  | stub |  |
 | 79 | `backend/app/llm/providers/openai_api.py` | LLM | ChatGPT API provider, Public documents only |  | stub |  |
 | 80 | `backend/app/llm/prompts/classify_page.v1.md` | LLM | Prompt: Label an RHP page with one of the 13 sections, or 'unknown'. |  | stub |  |
 | 81 | `backend/app/llm/prompts/extract_field_group.v1.md` | LLM | Prompt: Extract one field group as strict JSON with raw text, unit as printed, period, page, box. |  | stub |  |
@@ -138,7 +138,11 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 115 | `backend/app/pipeline/s5_validate/sanity_checks.py` | 5 Validate | SEBI structural checks on issue terms (band cap ≤ 120% floor, lot × price, issue size = shares × price) | Vaibhav | done | ✓ |
 | 116 | `backend/app/pipeline/s4_extract/exposure.py` + `backend/tests/test_exposure.py` | 4 Extract | Parses the Capital Market Exposure summary (CSV/XLSX) and the commitment ledger into holding, industry/group utilisation and pending commitments, cited to cells, each industry/group figure tagged with the name it was read for; Simulated data enforced; equivalent industries shown with the reason; `bank.group_rows` (no group rows: group fields Not applicable by rule) | Vaibhav | done | ✓ |
 | 117 | `backend/app/pipeline/s4_extract/policy_extract.py` | 4 Extract | Reads policy version, effective date and clause refs from the scanned policy; human confirms |  | stub |  |
-| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype phase), Public documents only; 429 backoff; decision 0002 | Vaibhav | done | ✓ |
+| 118 | `backend/app/llm/providers/groq.py` | LLM | Groq provider (prototype only), Public documents only; 429 backoff; decision 0002; on the shared OpenAI-compatible client | Vaibhav | done | ✓ |
+| 164 | `backend/app/llm/providers/openai_compat.py` | LLM | Shared OpenAI-compatible client (Groq, local, Azure OpenAI): temperature 0, strict json_schema, 429/5xx backoff, no key in errors | Vaibhav | done |  |
+| 165 | `backend/app/llm/providers/local.py` | LLM | Self-hosted open-weight model (Ollama, vLLM): the production default, every confidentiality level (decision 0004) | Vaibhav | done |  |
+| 166 | `backend/app/llm/providers/azure_openai.py` | LLM | Azure OpenAI in the bank's own tenant: configuration only, tested against a mocked transport (decision 0004) | Vaibhav | done |  |
+| 167 | `backend/tests/test_llm_routing.py` | Tests | Routing matrix, `none` mode (full run, vision skipped), local and Azure providers without network, Confidential RHP never sent to Groq, bank files never in a narrative | Vaibhav | done |  |
 | 119 | `backend/app/models/enums.py` | Data model | Every enumerated value, stored with the design's wording | Vaibhav | done | ✓ |
 | 120 | `backend/alembic.ini` + `backend/migrations/env.py` | Data model | Alembic setup for SQLite and PostgreSQL | Vaibhav | done | ✓ |
 | 121 | `backend/migrations/versions/0001_initial_schema.py` | Data model | First migration: all 16 tables | Vaibhav | done | ✓ |

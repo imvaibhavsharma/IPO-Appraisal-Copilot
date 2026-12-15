@@ -30,7 +30,7 @@ The IPO Appraisal Copilot turns a bank's IPO documents into a cited, policy-chec
 
 > Architecture diagram: see `docs/references/architecture.pdf` (8 pipeline stages, review loop, shared services).
 
-Documents enter once, pass through eight stages that each write versioned records, and reach the reviewer as a draft. A correction re-runs only validation, calculation, policy checks and generation; outputs leave the system only after approval. Confidential bank files are processed by Bedrock alone.
+Documents enter once, pass through eight stages that each write versioned records, and reach the reviewer as a draft. A correction re-runs only validation, calculation, policy checks and generation; outputs leave the system only after approval. Internal and Confidential documents go only to a model inside the bank's boundary (a self-hosted open-weight model, or Azure OpenAI in the bank's own tenant), or to no model at all (§10.3).
 
 ## 3. End-to-end flow
 
@@ -69,7 +69,7 @@ Ten modules, each with one job and a clear contract. Modules talk through the da
 - Pages are processed one at a time in a streaming loop, so memory use stays flat on a 554-page RHP.
 - Per page: try the PDF text layer (PyMuPDF), keeping word coordinates. Page rotation is normalised so landscape tables highlight correctly.
 - Each page stores both its PDF page index and its printed page label (RHPs number pages differently from the PDF). Citations show the printed label.
-- No usable text layer, or a scanned page: OCR with word-level boxes. English pages through Amazon Textract, with Tesseract as fallback if Textract is unavailable. Hindi pages (the Jansatta ad) through a Bedrock vision model, extracting only numbers and key fields. Hindi OCR quality is tested on Day 1.
+- No usable text layer, or a scanned page: OCR with word-level boxes. English pages through Amazon Textract, with Tesseract as fallback if Textract is unavailable. Hindi pages (the Jansatta ad) through a vision model routed by confidentiality (§10.3), extracting only numbers and key fields. Hindi OCR quality is tested on Day 1.
 - Tables: pdfplumber or Camelot for ruled tables; Textract tables for scanned ones. Each cell keeps its row and column header text and its box. Tables that continue on the next page are joined by matching column headers.
 - Page images are rendered on demand at a fixed resolution and cached, not all at once.
 
@@ -431,10 +431,23 @@ A maker cannot approve their own case or their own rule change. Every access to 
 
 ### 10.3 LLM routing
 
-- Default: every document is processed by models on Amazon Bedrock inside the sandbox account.
-- The ChatGPT API is an optional switch for Public documents only. Internal and Confidential documents are blocked from it in code, not by convention.
+The bank does not send its data to external AI APIs (AU Small Finance Bank, hackathon webinar, 14 Dec 2026), and its own platform is Microsoft. So the model goes to the data, never the data to an outside model. Providers, in production order ([decision 0004](decisions/0004-llm-routing-inside-the-bank.md)):
+
+| Provider (`LLM_PROVIDER`) | Where it runs | Documents allowed |
+| --- | --- | --- |
+| `local` | A self-hosted open-weight model behind an OpenAI-compatible endpoint (Ollama or vLLM) on the bank's own servers | Public, Internal, Confidential |
+| `azure_openai` | Azure OpenAI in the bank's own Azure tenant. Configuration only in the prototype (no tenant available) | Public, Internal, Confidential |
+| `none` | No model. The AI narrative sections print "Not available" and the vision cross-check is skipped; every extracted, calculated and policy value is unaffected | none sent |
+| `groq` | Groq's hosted API. **Prototype only** | Public only |
+| `openai` | OpenAI's API. Optional | Public only |
+| `bedrock` | Amazon Bedrock. Optional adapter, for a deployment on AWS | Public, Internal, Confidential |
+| `mock` | Recorded answers, no network. Tests and the offline demo | as recorded |
+
+- The documents a provider may see are enforced in code (`llm/router.py`), not by convention. A refused request is logged and the section stays "Not available".
+- The AI narrative is given only the issuer documents the provider may see, never the bank's own files (exposure summary, investment policy), templates or previous notes; the request carries the most restricted level among its inputs, so the router refuses it for a provider that may not see it.
 - Each LLM call logs model ID, prompt version, input hash, token count, cost and the routing decision.
 - Text from documents and snapshots is treated as data. It is passed inside clearly marked data blocks, and it cannot change rules, prompts or system behaviour.
+- The LLM never computes, decides or writes a number (§1), so a smaller self-hosted model is enough: it extracts and drafts prose with placeholders, and code does the rest.
 
 ### 10.4 Determinism and reproducibility
 
@@ -444,7 +457,7 @@ A maker cannot approve their own case or their own rule change. Every access to 
 
 ## 11. Tech stack
 
-The stack is Python on the backend, React on the frontend and managed AWS services in the sandbox. Services marked "to confirm" depend on what the sandbox allows.
+The stack is Python on the backend, React on the frontend, and containers that run on the bank's own servers or cloud tenant. The AWS rows below describe the hackathon finale deployment (AWS credits are a finale perk, not the bank's platform); the bank's own platform is Microsoft, so each has an Azure equivalent. Services marked "to confirm" depend on what the deployment allows.
 
 | Layer | Choice | Why |
 | --- | --- | --- |
@@ -452,8 +465,8 @@ The stack is Python on the backend, React on the frontend and managed AWS servic
 | API | FastAPI (Python) | Same language as parsing and calculation code |
 | Workers | Python workers on SQS: idempotent jobs, visibility-timeout heartbeat, dead-letter queue | Long OCR and extraction jobs run off the request path |
 | PDF and tables | PyMuPDF, pdfplumber, Camelot | Text with coordinates, ruled tables |
-| OCR | Amazon Textract (to confirm) with Tesseract fallback; Bedrock vision model for Hindi | Tables from scans; Hindi ad numbers |
-| LLM | Amazon Bedrock (Claude family) by default; ChatGPT API optional, Public documents only | Structured extraction, page classification, narrative |
+| OCR | Tesseract (English and Hindi) in the container; Amazon Textract or Azure AI Document Intelligence where the deployment allows; a vision model routed as in §10.3 for Hindi figures | Tables from scans; Hindi ad numbers |
+| LLM | One adapter, providers routed by confidentiality (§10.3): self-hosted open-weight model (`local`), then Azure OpenAI in the bank's tenant, or none; Groq for Public documents in the prototype only; Bedrock an optional adapter | Structured extraction, page classification, narrative |
 | Calculations | Python `Decimal`, pure functions | Exact, testable, reproducible |
 | Policy rules | YAML rules file + small evaluator | Configurable, versioned, readable by judges |
 | Database | PostgreSQL on Amazon RDS | Versioned records, JSON fields, audit log |
@@ -532,7 +545,7 @@ Public sources show useful test material: the offer size changed between the DRH
 
 - [ ] The same SQS message delivered twice creates no duplicate records or audit events
 - [ ] Killing a worker mid-OCR leaves the case in Failed: OCR and a retry resumes from the last finished page
-- [ ] Bedrock throttling or a timeout pauses the case without losing completed work
+- [ ] LLM provider throttling or a timeout pauses the case without losing completed work
 - [ ] Malformed LLM JSON is retried once, then raised as an exception, never guessed
 - [ ] A 554-page RHP processes with flat memory use
 - [ ] Two reviewers editing the same field: the second save is refused with the current value shown
@@ -555,7 +568,7 @@ Public sources show useful test material: the offer size changed between the DRH
 - A snapshot is stale if its data is more than 24 hours older than the appraisal as-of time; conflict tolerance defaults to the source's rounding precision. Both are configurable.
 - **No data package (confirmed 12 Dec 2026).** HackerEarth has provided only the problem statement. We use the public Tonbo RHP (`data/raw/tonbo/rhp.pdf`) and synthetic bank files in `data/simulated/` (`exposure_summary.csv`, `pending_commitments.csv`, `investment_policy_extract.md`) built from the problem statement's thresholds. Every output built from them is labelled **Simulated data**.
 - **No sample IPO Working.** Metric definitions stay as in Section 7 and are marked *provisional until aligned with the bank's sample*. Numerical accuracy is measured against the Python engine and the recalculated Excel until a sample exists.
-- **LLM.** Groq (OpenAI-compatible), Public documents only, until Bedrock is available ([decision 0002](decisions/0002-groq-llm-for-prototype.md)).
+- **LLM.** Groq (OpenAI-compatible), Public documents only, prototype only ([decision 0002](decisions/0002-groq-llm-for-prototype.md)). Internal and Confidential documents go to a self-hosted model or Azure OpenAI in the bank's tenant, or to none ([decision 0004](decisions/0004-llm-routing-inside-the-bank.md)).
 - **Frontend.** New build, not a port of the Lovable prototype ([decision 0003](decisions/0003-new-frontend.md)).
 - **Local database.** SQLite for local dev and tests, PostgreSQL in Docker and AWS. Models use only portable types (Decimals stored exactly, never as float, on both).
 - **Provisional calculation choices** (`catalogue/calculations.yaml`, until the bank's sample IPO Working): EBITDA as reported in the RHP; EBIT = PBT + finance cost; ROE and ROCE on closing balances; receivable, inventory and payable days on revenue from operations; post-issue net worth and P/B on the latest fiscal year-end balance sheet; stubs reported separately, never annualised; values unrounded (fresh issue shares are not rounded to whole shares).
@@ -677,7 +690,7 @@ These are the ways the system could crash, corrupt data or mislead a reviewer, a
 | Reliability | The same queue message delivered twice | Duplicate records and audit events | Idempotency key per job; unique constraints in the database |
 | Reliability | OCR of 554 pages outlasts the queue visibility timeout | Job re-delivered and run twice in parallel | Work split per page batch; heartbeat extends the timeout; dead-letter queue |
 | Reliability | Rendering all pages at once | Worker runs out of memory | Streaming page loop; page images rendered on demand |
-| Reliability | Bedrock throttling or outage | Case stuck or half-written | Backoff, circuit breaker, resumable Failed state |
+| Reliability | LLM provider throttling or outage | Case stuck or half-written | Backoff, circuit breaker, resumable Failed state |
 | Reliability | Malformed JSON from the LLM | Parser crash or silent wrong value | Schema validation; one retry with the error; then an exception |
 | Reliability | LibreOffice hangs or two conversions collide | Export pipeline freezes | Dedicated single-job worker, isolated profile, timeout and restart |
 | Reliability | Cache served after extractor code changed | Old bugs reappear in new runs | Code version is part of the cache key |

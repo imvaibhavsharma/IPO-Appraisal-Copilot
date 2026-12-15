@@ -6,7 +6,10 @@ adapter and the narrative guard (design §4.9).
   field record from a Public document (slice fields of the issue and the financials, primary basis), and a
   metric whose inputs all trace back to such records (no assumption such as the amount tested, nothing from the
   bank's Confidential exposure or policy files). Each shows its label, basis, period and the display value code
-  formats. Confidential data never reaches Groq: the request is Public only when every input is.
+  formats. Only the documents the model may see are used (llm/router.allowed_levels: Public only for Groq; every
+  level for a model inside the bank, decision 0004), never the bank's own files (exposure summary, investment
+  policy), templates or previous notes; the request carries the most restricted level among them, so the router
+  refuses it for a provider that may not see it.
 - Passages (data, never instructions): Key risks get the first sentence of each numbered risk factor in the
   RHP's Risk factors section; Strengths get the text under "Our strengths" in Our business, up to "Our
   strategies", at most three pages. Each passage carries its PDF page index and printed page.
@@ -16,8 +19,8 @@ adapter and the narrative guard (design §4.9).
   the only dates and period phrases the guard lets through. Blocked sentences are never printed: one
   Narrative guard exception per section lists them (High, blocking, clear before final), raised once per blocked
   text: a reviewer's resolution of that text holds on later runs.
-- No answer (no fixture, provider refused, error): the section says the narrative is not available and why; the
-  reviewer writes it.
+- No answer (no fixture, provider refused, error, LLM_PROVIDER=none): the section says the narrative is not
+  available and why; the reviewer writes it.
 - A section a reviewer has edited (IcNoteSection.locked) is never regenerated or refreshed: it is printed as
   written. Its facts name the record versions it was written on (ic_note.store_sections stores the placeholders
   each printed sentence used). When any of those values has changed in the frozen version, or is no longer in
@@ -51,7 +54,7 @@ from app.core.storage import Storage
 from app.models.base import utcnow
 from app.llm.adapter import LLMError, LLMRequest, call_llm
 from app.llm.cache import StorageCache
-from app.models.enums import (Availability, Confidentiality, DocumentType, ExceptionStatus, ExceptionType,
+from app.models.enums import (Availability, DocumentType, ExceptionStatus, ExceptionType,
                               PeriodType, Severity)
 from app.models.exception import ExceptionRecord
 from app.models.extracted_field import ExtractedField
@@ -65,6 +68,21 @@ from app.pipeline.s8_generate.narrative_guard import GuardedSentence, KnownDates
 
 ACTOR = "system:s8_generate"
 PROMPT = ("narrative_section", "v2")
+PUBLIC = frozenset({"Public"})
+NOT_ISSUER = frozenset({DocumentType.EXPOSURE_SUMMARY, DocumentType.INVESTMENT_POLICY, DocumentType.TEMPLATE,
+                        DocumentType.PREVIOUS_NOTE})    # the bank's own files and format references: never sent
+LEVEL_ORDER = ("Public", "Internal", "Confidential")
+
+
+def usable(documents: Iterable[Any], levels: Iterable[str] = PUBLIC) -> list[Any]:
+    """The issuer documents a model that may see these confidentiality levels may be given."""
+    levels = set(levels)
+    return [d for d in documents if d.confidentiality.value in levels and d.doc_type not in NOT_ISSUER]
+
+
+def most_restricted(documents: Iterable[Any]) -> str:
+    seen = {d.confidentiality.value for d in documents}
+    return next((lvl for lvl in reversed(LEVEL_ORDER) if lvl in seen), "Public")
 SECTIONS = ("Strengths", "Key risks")
 MAX_RISKS = 15
 MAX_PAGE_CHARS = 2500
@@ -115,12 +133,12 @@ def _slice_fields() -> set[str]:
             ("issue", "issuer", "shareholding", "financial", "anchor") and not f.get("reported_only")}
 
 
-def placeholders(frozen: Frozen, documents: Iterable[Any]) -> dict[str, Placeholder]:
-    """Verified values from Public documents only, numbered in a stable order."""
+def placeholders(frozen: Frozen, documents: Iterable[Any], levels: Iterable[str] = PUBLIC) -> dict[str, Placeholder]:
+    """Verified values from the issuer documents a model may see (Public by default), numbered in a stable order."""
     from app.pipeline.s8_generate.excel_working import label
     from app.pipeline.s8_generate.ic_note import display
 
-    public = {d.id for d in documents if d.confidentiality == Confidentiality.PUBLIC}
+    public = {d.id for d in usable(documents, levels)}
     basis = primary_basis(frozen.fields)
     wanted = _slice_fields()
     fields = {str(f.record_id): f for f in frozen.fields}
@@ -186,9 +204,9 @@ class Passage:
         return f"[RHP, PDF page {self.page_index}{printed}, {self.section}]\n{self.text}"
 
 
-def passages(session: Session, storage: Storage, documents: Iterable[Any], section: str) -> list[Passage]:
-    rhp = next((d for d in documents if d.doc_type == DocumentType.RHP
-                and d.confidentiality == Confidentiality.PUBLIC), None)
+def passages(session: Session, storage: Storage, documents: Iterable[Any], section: str,
+             levels: Iterable[str] = PUBLIC) -> list[Passage]:
+    rhp = next((d for d in usable(documents, levels) if d.doc_type == DocumentType.RHP), None)
     if rhp is None:
         return []
     labels = {p.page_index: p.printed_label for p in session.scalars(select(Page).where(Page.document_id == rhp.id))}
@@ -241,27 +259,40 @@ def known_dates(frozen: Frozen, as_of: Any = None) -> KnownDates:
 
 # --- writing a section --------------------------------------------------------------------------------------
 def build_request(section: str, issuer: str, values: dict[str, Placeholder], found: list[Passage],
-                  known: KnownDates | None = None) -> LLMRequest:
+                  known: KnownDates | None = None, confidentiality: str = "Public") -> LLMRequest:
     table = "\n".join(f"{p.pid} | {p.label} | {p.display}" for p in values.values())
     what = ("the issuer's key risks, from its risk factors" if section == "Key risks" else
             "the issuer's strengths as the issuer states them")
     dated = [f"Known periods and dates (the only ones you may write):\n{known.describe() or 'none'}"] if known else []
     return LLMRequest(PROMPT[0], PROMPT[1], [f"Verified values (ID | value | as displayed):\n{table}", *dated,
-                                             *[p.block() for p in found]], [], SCHEMA, "Public",
+                                             *[p.block() for p in found]], [], SCHEMA, confidentiality,
                       task=f"Write the '{section}' section of the IC Note on {issuer}: {what}.")
 
 
 def write_section(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], section: str,
-                  issuer: str, *, provider: Any = None, record: bool = False, as_of: Any = None) -> SectionNarrative:
+                  issuer: str, *, provider: Any = None, record: bool = False, as_of: Any = None,
+                  llm_provider: str | None = None) -> SectionNarrative:
+    from app.config import settings
+    from app.llm import router
+
     out = SectionNarrative(section)
-    found = passages(session, storage, documents, section)
-    if not found:
-        out.note = "no RHP passage for this section in the case's Public documents"
+    name = provider.name if provider is not None else (llm_provider or settings.llm_provider)
+    if name == "none":
+        out.note = "no model: LLM_PROVIDER=none; the reviewer writes this section"
         return out
-    out.placeholders = placeholders(frozen, documents)
+    if provider is None and llm_provider:
+        provider = router.get_provider(llm_provider)
+    levels = router.allowed_levels(name)
+    found = passages(session, storage, documents, section, levels)
+    if not found:
+        out.note = (f"no RHP passage for this section in the documents {name} may see "
+                    f"({', '.join(sorted(levels)) or 'none'})")
+        return out
+    out.placeholders = placeholders(frozen, documents, levels)
     out.page_labels = {p.page_index: p.page_label or str(p.page_index) for p in found}
     known = known_dates(frozen, as_of)
-    req = build_request(section, issuer, out.placeholders, found, known)
+    req = build_request(section, issuer, out.placeholders, found, known,
+                        confidentiality=most_restricted(usable(documents, levels)))
     try:
         result = call_llm(req, provider=provider, cache=StorageCache(storage))
     except LLMError as e:
@@ -291,7 +322,8 @@ def _locked(session: Session, case_id: Any, section: str) -> IcNoteSection | Non
 
 def write_sections(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], issuer: str, *,
                    provider: Any = None, record: bool = False, as_of: Any = None,
-                   section_names: dict[str, str] | None = None) -> dict[str, SectionNarrative]:
+                   section_names: dict[str, str] | None = None,
+                   llm_provider: str | None = None) -> dict[str, SectionNarrative]:
     """Strengths and Key risks for one frozen version, guarded; Narrative guard exceptions for blocked text.
     section_names: the IC Note section each narrative is printed in (Strengths -> Competitive strengths), whose
     reviewer-edited (locked) text is kept."""
@@ -305,7 +337,7 @@ def write_sections(session: Session, storage: Storage, frozen: Frozen, documents
             out[section] = n
             continue
         out[section] = write_section(session, storage, frozen, documents, section, issuer, provider=provider,
-                                     record=record, as_of=as_of)
+                                     record=record, as_of=as_of, llm_provider=llm_provider)
         _raise_blocked(session, frozen.version.case_id, out[section])
     return out
 

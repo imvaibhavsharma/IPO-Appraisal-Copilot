@@ -104,9 +104,13 @@ def _read_vision(session: Session, storage: Storage, case_id: Any, doc: Document
                  statements: list, read_pages: dict[int, tuple[str, ...]], out: "ExtractionSummary", *,
                  llm_provider: str | None, record_llm: bool) -> None:
     """Method B on the RHP pages method A read: the vision model's transcription, mapped by method A's rules."""
+    from app.config import settings
     from app.llm.cache import StorageCache
     from app.llm.router import get_provider
 
+    if (llm_provider or settings.llm_provider) == "none":
+        out.vision_notes.append(f"{doc.file_name}: vision cross-check skipped: no model (LLM_PROVIDER=none)")
+        return
     provider = get_provider(llm_provider) if llm_provider else None
     words = {p.page_index: p.words for p in text_pages}
     read = vision_reader.read_document(data, read_pages, words, statements, confidentiality=doc.confidentiality.value,
@@ -401,15 +405,12 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
                                                       expected=expected, metric_cells=metric_cells,
                                                       version_changes=changes)}
-    from app.llm.router import get_provider
-
     from app.pipeline.s7_policy.records import evidence_pages
 
     template = ic_note.load_sections()
     with timed(timings, "s8_narrative"):
         narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
-                                              provider=get_provider(llm_provider) if llm_provider else None,
-                                              record=record_llm, as_of=case.appraisal_as_of,
+                                              llm_provider=llm_provider, record=record_llm, as_of=case.appraisal_as_of,
                                               section_names={s["narrative"]: s["name"] for s in template
                                                              if s.get("narrative")})
     with timed(timings, "s8_ic_note"):
