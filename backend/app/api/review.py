@@ -10,11 +10,15 @@ Section writes, each a new version of the section of the current case version, w
   the section shows; a later change to one of them marks it Changes since approval (writes.withdraw_sections).
 - request-changes (Reviewer or IC member, with a note): Changes requested.
 
+POST /cases/{id}/approve approves the case version the user saw (Reviewer, not the case's maker), and the case is then
+read-only. It is refused with the full list of what still blocks it (pipeline/s8_generate/approval.py).
+
 Inputs:   HTTP requests, DB session
 Outputs:  { case_id, case_version, template_version, simulated, simulated_label, sections: IcNoteSection[] }
-Tests:    tests/test_api_read.py; tests/test_api_writes.py (edit, approve, maker-checker, withdrawn by a correction)
+Tests:    tests/test_api_read.py; tests/test_api_writes.py (edit, approve, maker-checker, withdrawn by a correction);
+          tests/test_case_approval.py
 Design:   docs/design.md §4.9, §4.10, §5.4
-Status:   in progress (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
 
 import uuid
@@ -25,17 +29,19 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api import deps, writes
-from app.api.case_view import CaseReader
-from app.api.errors import bad_request, not_found, validation_error
+from app.api.case_view import CaseReader, case_detail
+from app.api.errors import approval_blocked, bad_request, not_found, validation_error
 from app.api.record_views import RECOMMENDATION, RecordContext, paragraph_id, ic_note_section, latest_sections
 from app.api.serializers import CaseContext, actor_display, users_by_id
 from app.core.audit_chain import append_event
 from app.models.base import utcnow
 from app.models.case import Case
 from app.models.case_version import CaseVersion
-from app.models.enums import Role, SectionReviewStatus
+from app.models.enums import ApprovalStatus, Role, SectionReviewStatus
 from app.models.ic_note_section import IcNoteSection
 from app.models.user import User
+from app.pipeline.s8_generate import approval
+from app.pipeline.states import CaseState
 
 router = APIRouter()
 Editor = Annotated[User, Depends(deps.require_role(Role.ANALYST, Role.REVIEWER))]
@@ -162,3 +168,36 @@ def request_changes(case_id: str, section_id: str, body: SectionChanges, user: C
     return _write(db, case, s, deps.actor_of(user), "ic_note.changes_requested", note,
                   reviewer_status=SectionReviewStatus.CHANGES_REQUESTED, approved_by=None, approved_at=None,
                   approved_record_versions=None)
+
+
+# --- case approval ---------------------------------------------------------------------------------------------
+class CaseApprove(BaseModel):
+    base_version: int                                 # the case version number the user saw
+    note: str | None = None
+
+
+@router.post("/cases/{case_id}/approve")
+def approve_case(case_id: str, body: CaseApprove, user: Reviewer, db: deps.DB) -> dict:
+    case = deps.get_case(db, case_id)
+    db.refresh(case, with_for_update=True)            # two approvals at once: the second finds it locked
+    deps.ensure_case_writable(case)
+    deps.ensure_not_running(case)
+    deps.ensure_not_maker(user, case.created_by, "this case")
+    cv = approval.current_version(db, case.id)
+    if cv is not None:
+        deps.check_base_version(cv.version_number, body.base_version)
+    if blocking := approval.blockers(db, case):
+        raise approval_blocked(blocking)
+    before = {"state": case.state.value, "approval_status": cv.approval_status.value}
+    case.state = CaseState.APPROVED
+    cv.approval_status, cv.approved_by, cv.approved_at = ApprovalStatus.APPROVED, deps.actor_of(user), utcnow()
+    append_event(db, actor=deps.actor_of(user), action="case.approved", record_type="case", record_id=case.id,
+                 version=cv.version_number, case_id=case.id, reason=(body.note or "").strip() or None,
+                 before_value=before,
+                 after_value={"state": case.state.value, "approval_status": cv.approval_status.value,
+                              "version_number": cv.version_number, "manifest_hash": cv.manifest_hash,
+                              "sections": [{"section": s.section_name, "record_id": str(s.record_id),
+                                            "version": s.version} for s in approval.sections_of(db, cv)
+                                           if s.section_name != RECOMMENDATION]})
+    db.commit()
+    return case_detail(db, case)

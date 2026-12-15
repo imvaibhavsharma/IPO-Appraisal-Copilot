@@ -48,7 +48,7 @@ from app.models.case import Case
 from app.models.enums import Role
 from app.models.user import User
 from app.pipeline import orchestrator
-from app.pipeline.s8_generate import audit_export, exception_report
+from app.pipeline.s8_generate import approval, audit_export, exception_report
 from app.pipeline.states import CaseState
 
 router = APIRouter()
@@ -174,6 +174,7 @@ def execute(job: Job, factory: sessionmaker, storage: Storage) -> None:
         try:
             with factory() as s:
                 gen = orchestrator.run_generate(s, storage, case_id)
+                approvals = approval.settle(s, storage, case_id)               # section approvals that still hold
                 report = exception_report.generate(s, storage, case_id)        # also when the export is blocked
                 trail = audit_export.generate(s, storage, case_id)             # last: it lists the events above
                 _move(s, s.get(Case, case_id), CaseState.IN_REVIEW, job=job)
@@ -187,6 +188,7 @@ def execute(job: Job, factory: sessionmaker, storage: Storage) -> None:
                                   "metrics_written": gen.metrics_written, "conclusion": gen.conclusion,
                                   "outputs": sorted(gen.outputs), "export_blocked": not gen.outputs,
                                   "exception_report": sorted(report.files), "audit_trail": sorted(trail.files),
+                                  "approvals": approvals,
                                   "timings": gen.timings}                  # stage -> seconds
         job.notes += gen.notes + report.notes + trail.notes
         JOBS.end(job, "done")

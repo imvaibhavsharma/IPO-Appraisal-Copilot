@@ -43,6 +43,7 @@ for a change to this file first, then both sides follow it.
 | 404 | `not_found` | Unknown ID |
 | 409 | `version_conflict` | `base_version` is stale |
 | 409 | `case_locked` | Case is Approved or Archived (read-only) |
+| 409 | `approval_blocked` | The case cannot be approved yet; `details.blockers` lists everything that stops it |
 | 422 | `reason_required`, `validation_error` | Missing reason, bad value |
 | 503 | `pipeline_busy` | A stage is running; retry after `details.retry_after_seconds` |
 
@@ -295,6 +296,21 @@ allowed only where design §9.2 allows it (Reviewer).
 | `PUT /cases/{case_id}/ic-note/sections/{section_id}` | `{ base_version, paragraphs: [{ paragraph_id, text }], reason }` | `IcNoteSection` (`locked: true`) | none |
 | `POST /cases/{case_id}/ic-note/sections/{section_id}/approve` | `{ base_version, note? }` (Reviewer, not the maker) | `IcNoteSection` | none |
 | `POST /cases/{case_id}/ic-note/sections/{section_id}/request-changes` | `{ base_version, note }` | `IcNoteSection` | none |
+| `POST /cases/{case_id}/approve` | `{ base_version, note? }` (Reviewer, not the case's maker); `base_version` is the case version number shown | `Case` (`state: "Approved"`, read-only from then on) | none |
+
+Approving the case is refused with 409 `approval_blocked` until nothing blocks it. Every blocker is returned at once:
+`details.blockers: ApprovalBlocker[]`, each `{ code, message, items: [{ id, label }] }`:
+
+| `code` | Meaning | `items` |
+| --- | --- | --- |
+| `outputs_out_of_date` | No outputs yet, the last export was blocked, or a record, a section's text or the policy confirmation changed after the outputs were generated | none |
+| `exceptions_open` | Open exceptions that keep the outputs in Draft (Critical, blocking or `clear_before_final`) | the exceptions |
+| `policy_unconfirmed` | The policy version is not confirmed for the rules in use | none |
+| `sections_not_approved` | Sections not `Approved` (the `Recommendation` is exempt: a human signs it outside the system) | the sections |
+| `not_in_review` | The case is in another state, for example Failed | none |
+
+When the outputs are generated again, a section keeps its approval (first approver and time) only if it cites the same
+record versions, prints the same text and uses the same template version; otherwise it is `Changes since approval`.
 
 `IcNoteSection`:
 

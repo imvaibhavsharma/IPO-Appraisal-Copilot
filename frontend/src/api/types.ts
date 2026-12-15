@@ -78,6 +78,13 @@ export interface ApiErrorBody {
   error: { code: string; message: string; details?: Record<string, unknown> };
 }
 
+/** 409 approval_blocked: one reason the case cannot be approved yet (details.blockers lists them all). */
+export interface ApprovalBlocker {
+  code: "outputs_out_of_date" | "exceptions_open" | "policy_unconfirmed" | "sections_not_approved" | "not_in_review";
+  message: string;
+  items: { id: Uuid; label: string }[];
+}
+
 // --- session and cases ------------------------------------------------------------------------------------------
 export interface User {
   user_id: Uuid;

@@ -146,6 +146,8 @@ export const api = {
     request<IcNoteSection>("POST", `/cases/${enc(caseId)}/ic-note/sections/${enc(sectionId)}/approve`, { base_version: baseVersion, note }),
   requestSectionChanges: (caseId: string, sectionId: string, baseVersion: number, note: string) =>
     request<IcNoteSection>("POST", `/cases/${enc(caseId)}/ic-note/sections/${enc(sectionId)}/request-changes`, { base_version: baseVersion, note }),
+  approveCase: (caseId: string, caseVersion: number) =>
+    request<Case>("POST", `/cases/${enc(caseId)}/approve`, { base_version: caseVersion }),
 
   // audit and outputs
   listAuditEvents: (caseId: string, filter: { cursor?: string; record_type?: string } = {}) => {

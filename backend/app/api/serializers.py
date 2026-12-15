@@ -15,7 +15,7 @@ Outputs:  dicts matching the contract (Citation, Period, Document, Page, User, E
           AuditEvent) and `paginate`
 Tests:    tests/test_api_foundations.py (shapes match frontend/src/mocks key for key)
 Design:   docs/api-contract.md §1–3, docs/design.md §5
-Status:   in progress (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
 
 import base64

@@ -51,6 +51,7 @@ SHOWN = frozenset("""
     source_name url data_as_of retrieved_at
     version_number manifest_hash draft files report notes chain_ok first_bad_seq events_checked
     documents extracted_fields calculated_metrics compliance_tests exceptions
+    approved_by approved_at from_case_version to_case_version why
     provider model prompt request_key tokens_in tokens_out cost_usd cached attempts
 """.split())
 NESTED = frozenset({"candidates", "left_out"})      # lists of records: masked key by key
