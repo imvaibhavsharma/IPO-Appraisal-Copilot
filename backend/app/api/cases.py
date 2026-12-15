@@ -68,9 +68,9 @@ def create_case(body: CaseCreate, db: deps.DB, user: Analyst) -> dict:
                  after_value={"issuer_name": case.issuer_name, "ipo_type": body.ipo_type,
                               "issue_type": body.issue_type, "appraisal_as_of": body.appraisal_as_of.isoformat()})
     db.commit()
-    return case_detail(db, case)
+    return case_detail(db, case, user)
 
 
 @router.get("/cases/{case_id}")
-def get_case(case: CaseReader, db: deps.DB) -> dict:
-    return case_detail(db, case)
+def get_case(case: CaseReader, db: deps.DB, user: deps.CurrentUser) -> dict:
+    return case_detail(db, case, user)

@@ -27,6 +27,8 @@ export const keys = {
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useCases = () => useQuery({ queryKey: keys.cases, queryFn: api.listCases });
 export const useCase = (id: string) => useQuery({ queryKey: keys.case(id), queryFn: () => api.getCase(id) });
+/** An approved or archived case is read-only: the API refuses every write (409 case_locked). */
+export const useLocked = (id: string) => ["Approved", "Archived"].includes(useCase(id).data?.state ?? "");
 export const useDocuments = (id: string) => useQuery({ queryKey: keys.documents(id), queryFn: () => api.listDocuments(id) });
 export const usePage = (docId: string, pageIndex: number) =>
   useQuery({ queryKey: keys.page(docId, pageIndex), queryFn: () => api.getPage(docId, pageIndex) });
@@ -111,6 +113,14 @@ export function useSetAmountTested(id: string) {
   const invalidate = useInvalidateCase(id);
   return useMutation({
     mutationFn: ({ amount, reason }: { amount: string; reason: string }) => api.setAmountTested(id, amount, reason),
+    onSuccess: invalidate,
+  });
+}
+
+export function useConfirmPolicyVersion(id: string) {
+  const invalidate = useInvalidateCase(id);
+  return useMutation({
+    mutationFn: (body: Parameters<typeof api.confirmPolicyVersion>[1]) => api.confirmPolicyVersion(id, body),
     onSuccess: invalidate,
   });
 }

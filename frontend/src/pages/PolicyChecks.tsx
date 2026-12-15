@@ -4,19 +4,23 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import { usePolicyChecks, useSetAmountTested } from "@/api/hooks";
+import { useConfirmPolicyVersion, useLocked, usePolicyChecks, useSetAmountTested } from "@/api/hooks";
 import type { ActualEntry, ComplianceTest } from "@/api/types";
 import { ActionDialog, PageHeader, Pending } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 export default function PolicyChecks() {
   const { caseId = "" } = useParams();
   const qc = useQueryClient();
   const q = usePolicyChecks(caseId);
   const setAmount = useSetAmountTested(caseId);
+  const confirmPolicy = useConfirmPolicyVersion(caseId);
+  const locked = useLocked(caseId);
+  const [confirming, setConfirming] = useState(false);
   const [amountOpen, setAmountOpen] = useState(false);
   const [deviating, setDeviating] = useState<ComplianceTest | null>(null);
   const deviate = useMutation({
@@ -27,16 +31,26 @@ export default function PolicyChecks() {
   const data = q.data;
   if (!data) return <Pending q={q} />;
 
-  const entry = (v: ActualEntry) => {
+  const confirmed = data.policy_confirmation;
+
+  const entry = (v: ActualEntry | string) => {
+    if (typeof v === "string") return v;
     const text = v.display_value ?? v.status ?? "—";
     return v.record_id ? <Link className="underline decoration-dotted" to={`/cases/${caseId}/metrics?metric=${v.record_id}`}>{text}</Link> : text;
   };
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Policy checks" sub={`rules ${data.rules_version} · policy ${data.policy_version}${data.policy_confirmed ? "" : " (not confirmed)"}`}>
+      <PageHeader title="Policy checks" sub={`rules ${data.rules_version} · policy ${data.policy_confirmed && data.policy_confirmation ? `${data.policy_confirmation.version_label} (confirmed)` : `${data.policy_version} (not confirmed)`}`}>
         <SimulatedBadge show={data.simulated} />
+        {!data.policy_confirmed && <Button disabled={locked} onClick={() => setConfirming(true)}>Confirm policy version</Button>}
       </PageHeader>
+      {confirmed && (
+        <p className={cn("rounded-md border px-3 py-2 text-sm", confirmed.applies ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50")}>
+          {confirmed.applies ? "Policy version confirmed" : "The rules changed after this confirmation, so it no longer applies"}:{" "}
+          {confirmed.version_label}{confirmed.effective_date ? `, effective ${confirmed.effective_date}` : ""}, by {confirmed.confirmed_by}. {confirmed.reason}
+        </p>
+      )}
       <div className="rounded-md border border-brand-accent/40 bg-card p-4">
         <p className="font-heading text-lg">{data.conclusion.text}</p>
         <ul className="list-disc pl-5 text-sm text-muted-foreground">{data.conclusion.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
@@ -59,7 +73,7 @@ export default function PolicyChecks() {
                   {r.deviation_reference && <div className="text-xs text-brand-accent">Deviation {r.deviation_reference}, approved by {r.deviation_approved_by}</div>}
                   <SimulatedBadge show={r.simulated} />
                 </TableCell>
-                <TableCell className="align-top">{r.threshold.display_value ?? "—"}</TableCell>
+                <TableCell className="max-w-48 whitespace-normal align-top">{r.threshold.display_value ?? "—"}</TableCell>
                 {lower && upper && !Array.isArray(lower) && !Array.isArray(upper) ? (
                   <>
                     <TableCell className="align-top">{entry(lower)}</TableCell>
@@ -68,14 +82,14 @@ export default function PolicyChecks() {
                 ) : (
                   <TableCell colSpan={2} className="align-top whitespace-normal">
                     {others.map(([k, v]) => (
-                      <div key={k}>{k === "value" ? "" : `${k === "ratings" ? "Ratings tested" : k === "not_tested" ? "Listed, not tested" : k}: `}{Array.isArray(v) ? v.join(", ") || "none" : entry(v)}</div>
+                      <div key={k}>{k === "value" ? "" : `${k === "ratings" ? "Ratings tested" : k === "not_tested" ? "Listed, not tested" : k === "applied" ? "Rating applied" : k}: `}{Array.isArray(v) ? v.join(", ") || "none" : entry(v)}</div>
                     ))}
                   </TableCell>
                 )}
                 <TableCell className="space-y-1 align-top">
                   <StatusBadge status={r.status} />
                   {r.status === "Fail" && !r.deviation_reference && (
-                    <Button size="xs" variant="outline" className="block" onClick={() => setDeviating(r)}>Record deviation</Button>
+                    <Button size="xs" variant="outline" className="block" disabled={locked} onClick={() => setDeviating(r)}>Record deviation</Button>
                   )}
                 </TableCell>
               </TableRow>
@@ -86,7 +100,7 @@ export default function PolicyChecks() {
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-xl font-semibold">Limits and headroom</h2>
         <span className="text-sm">Amount tested: {data.amount_tested?.display_value ?? "not set"}</span>
-        <Button size="sm" variant="outline" onClick={() => setAmountOpen(true)}>Change amount</Button>
+        <Button size="sm" variant="outline" disabled={locked} onClick={() => setAmountOpen(true)}>Change amount</Button>
         <SimulatedBadge show={data.simulated} />
       </div>
       <Table>
@@ -103,6 +117,7 @@ export default function PolicyChecks() {
           ))}
         </TableBody>
       </Table>
+      {data.limits.length === 0 && <p className="text-sm text-muted-foreground">Headroom per limit is not calculated yet.</p>}
       {amountOpen && (
         <ActionDialog title="Change amount tested" description="A test input for the limits, not a recommendation."
           fields={[
@@ -113,6 +128,18 @@ export default function PolicyChecks() {
           onSubmit={({ amount, reason }) => /^\d+$/.test(amount.trim())
             ? setAmount.mutateAsync({ amount: amount.trim(), reason })
             : Promise.reject(new Error("Enter digits only, with no commas or symbols."))} />
+      )}
+      {confirming && (
+        <ActionDialog title="Confirm policy version"
+          description="Records that these rules match the bank's policy. No check changes its status. Outputs already generated must be generated again. The person who made the case cannot confirm it."
+          fields={[
+            { name: "version", label: "Policy version" },
+            { name: "effective", label: "Effective date (if printed)", hint: "YYYY-MM-DD", optional: true },
+            { name: "reason", label: "Reason", multiline: true },
+          ]}
+          submitLabel="Confirm" onClose={() => setConfirming(false)}
+          onSubmit={({ version, effective, reason }) =>
+            confirmPolicy.mutateAsync({ version_label: version.trim(), effective_date: effective.trim() || null, reason })} />
       )}
       {deviating && (
         <ActionDialog title={`Record a deviation for ${deviating.rule_id}`}

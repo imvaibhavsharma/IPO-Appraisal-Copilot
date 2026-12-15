@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import { useApproveCase, useApproveSection, useCase, useIcNote, useRequestSectionChanges } from "@/api/hooks";
+import { useApproveCase, useApproveSection, useCase, useIcNote, useLocked, useRequestSectionChanges } from "@/api/hooks";
 import type { Citation, IcNoteSection, Paragraph } from "@/api/types";
 import { ActionDialog, ist, pageName, PageHeader, Pending, SourceDialog } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
@@ -24,6 +24,7 @@ export default function IcNotePreview() {
   const [approving, setApproving] = useState(false);
   const q = useIcNote(caseId);
   const appraisal = useCase(caseId).data;
+  const locked = useLocked(caseId);
   const approveCase = useApproveCase(caseId);
   const approve = useApproveSection(caseId);
   const requestChanges = useRequestSectionChanges(caseId);
@@ -82,7 +83,7 @@ export default function IcNotePreview() {
                 ? <button key={i} className="rounded bg-brand-accent/10 px-0.5 underline decoration-dotted" title="Show source"
                     onClick={() => openFact(s, seg.fact_id!)}>{seg.text}</button>
                 : <span key={i}>{seg.text}</span>)}
-              {p.tag === "AI narrative" && (
+              {p.tag === "AI narrative" && !locked && (
                 <Button size="xs" variant="ghost" className="ml-2" onClick={() => setAction({ kind: "edit", section: s, paragraph: p })}>Edit</Button>
               )}
             </div>
@@ -96,7 +97,7 @@ export default function IcNotePreview() {
             </div>
           )}
           {s.approval && <p className="text-xs text-muted-foreground">Approved by {s.approval.approved_by}, {ist(s.approval.approved_at)}</p>}
-          {!s.requires_human && (
+          {!s.requires_human && !locked && (
             <div className="flex gap-2">
               <Button size="sm" disabled={s.reviewer_status === "Approved"} onClick={() => setAction({ kind: "approve", section: s })}>Approve</Button>
               <Button size="sm" variant="outline" onClick={() => setAction({ kind: "changes", section: s })}>Request changes</Button>

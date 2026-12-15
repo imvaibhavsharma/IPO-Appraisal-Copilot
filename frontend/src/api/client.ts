@@ -108,6 +108,8 @@ export const api = {
   getCase: (caseId: string) => request<Case>("GET", `/cases/${enc(caseId)}`),
   setAmountTested: (caseId: string, amount: string, reason: string) =>
     request<PolicyChecks>("PUT", `/cases/${enc(caseId)}/amount-tested`, { amount, reason }),
+  confirmPolicyVersion: (caseId: string, body: { version_label: string; effective_date: string | null; reason: string }) =>
+    request<PolicyChecks>("POST", `/cases/${enc(caseId)}/policy-version/confirm`, body),
 
   // documents and pages
   listDocuments: (caseId: string) => request<ListResponse<DocumentRecord>>("GET", `/cases/${enc(caseId)}/documents`),

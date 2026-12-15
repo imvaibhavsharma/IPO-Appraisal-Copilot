@@ -27,7 +27,7 @@ export function PdfViewer({ citation }: { citation: Citation | null }) {
     return () => observer.disconnect();
   }, []);
 
-  const scale = citation ? width / citation.page_width : 1;
+  const scale = citation?.page_width ? width / citation.page_width : 1;
   const [x0, y0, x1, y1] = citation?.bbox ?? [0, 0, 0, 0];
   const isPdf = !!fileName?.toLowerCase().endsWith(".pdf");
 

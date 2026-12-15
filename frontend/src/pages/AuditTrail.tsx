@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-const RECORD_TYPES = ["case", "case_version", "document", "extracted_field", "exception", "ic_note_section"];
+const RECORD_TYPES = ["case", "case_version", "compliance_test", "document", "exception", "field", "ic_note_section", "output", "snapshot"];
 
 export default function AuditTrail() {
   const { caseId = "" } = useParams();

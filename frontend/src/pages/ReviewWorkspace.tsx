@@ -4,8 +4,8 @@
 import { useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
-import { useCandidates, useCorrectField, useExceptions, useFields, useHistory } from "@/api/hooks";
-import type { Citation, Correction, ExtractedField, FieldCandidate, FinancialBasis } from "@/api/types";
+import { useCandidates, useCorrectField, useExceptions, useFields, useHistory, useLocked } from "@/api/hooks";
+import type { Citation, Correction, ExtractedField, FieldCandidate, FieldValue, FinancialBasis } from "@/api/types";
 import { BasisToggle } from "@/components/BasisToggle";
 import { ActionDialog, inputClass, ist, PageHeader, pageName, Pending } from "@/components/common";
 import { PdfViewer } from "@/components/PdfViewer";
@@ -23,6 +23,9 @@ const agreement = {
 const needsAttention = (f: ExtractedField) =>
   f.validation_status === "Conflict" || f.open_exception_ids.length > 0 || f.confidence === "Low" ||
   f.availability === "Not available critical";
+
+/** Rows with named columns (directors, ratings, peers): typed text cannot replace them, so a reading is chosen. */
+const isTable = (v: FieldValue) => Array.isArray(v) && v.some((x) => typeof x === "object");
 
 type Action = { kind: "confirm" } | { kind: "correct" } | { kind: "select"; candidate: FieldCandidate };
 
@@ -42,6 +45,7 @@ export default function ReviewWorkspace() {
   const candidates = useCandidates(caseId, selected?.record_id ?? null);
   const history = useHistory(caseId, selected?.record_id ?? null);
   const exceptions = useExceptions(caseId);
+  const locked = useLocked(caseId);
   const correct = useCorrectField(caseId);
 
   if (!fields.data) return <Pending q={fields} />;
@@ -53,6 +57,8 @@ export default function ReviewWorkspace() {
   const ordered = groups.flatMap((g) => visible.filter((f) => f.group === g));
   const citation = selected && shown?.recordId === selected.record_id ? shown.citation : selected?.source ?? null;
   const open = selected ? (exceptions.data?.items ?? []).filter((e) => selected.open_exception_ids.includes(e.exception_id)) : [];
+
+  const table = !!selected && [selected.value, ...(candidates.data?.items ?? []).map((c) => c.value)].some(isTable);
 
   const pick = (f: ExtractedField) => { setNotice(""); setParams({ field: f.record_id }, { replace: true }); };
   const move = (step: number) => {
@@ -132,9 +138,10 @@ export default function ReviewWorkspace() {
               ))}
               {notice && <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs">{notice}</p>}
               <div className="flex gap-2">
-                <Button size="sm" disabled={selected.value === null} onClick={() => setAction({ kind: "confirm" })}>Confirm</Button>
-                <Button size="sm" variant="outline" onClick={() => setAction({ kind: "correct" })}>Correct value</Button>
+                <Button size="sm" disabled={locked || selected.value === null} onClick={() => setAction({ kind: "confirm" })}>Confirm</Button>
+                <Button size="sm" variant="outline" disabled={locked || table} onClick={() => setAction({ kind: "correct" })}>Correct value</Button>
               </div>
+              {table && <p className="text-xs text-muted-foreground">This value is a table of rows. Choose one of its readings instead of typing it.</p>}
 
               <h3 className="pt-2 font-semibold">Readings ({candidates.data?.items.length ?? 0})</h3>
               <ul className="space-y-2">
@@ -148,7 +155,7 @@ export default function ReviewWorkspace() {
                       <div className="text-xs text-muted-foreground">“{c.raw_text}” · {c.source.file_name}, {pageName(c.source)}</div>
                       {c.left_out_reason && <div className="text-xs text-brand-accent">Not used: {c.left_out_reason}</div>}
                     </button>
-                    {!c.chosen && !c.left_out_reason && (
+                    {!locked && !c.chosen && !c.left_out_reason && (
                       <Button size="xs" variant="outline" className="mt-1" onClick={() => setAction({ kind: "select", candidate: c })}>Use this reading</Button>
                     )}
                   </li>

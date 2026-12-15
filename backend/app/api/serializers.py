@@ -52,6 +52,7 @@ GROUPS = {"issuer": "Issuer", "issue": "Issue", "shareholding": "Shareholding", 
           "bank": "Bank internal"}
 # Catalogue type -> contract value_kind (used when a field has no value, so the UI still knows what it would be).
 VALUE_KINDS = {"text": "text", "date": "date", "rating": "list", "list": "list"}
+TYPE_UNITS = {"currency": "INR", "per_share": "INR_per_share", "ratio": "ratio", "multiple": "x", "count": "shares"}
 # Model ValueKind -> contract value_kind.
 _MODEL_KINDS = {"decimal": "decimal", "text": "text", "date": "date", "json": "list"}
 
@@ -185,6 +186,11 @@ class Catalogue:
     def value_kind(self, field_name: str) -> str:
         t = str(self.entry(field_name).get("type", ""))
         return "text" if t.startswith("enum") else VALUE_KINDS.get(t, "decimal")
+
+
+    def unit(self, field_name: str) -> str | None:
+        """The base unit the extractors store for this type of field; None for text, dates and lists."""
+        return TYPE_UNITS.get(str(self.entry(field_name).get("type", "")))
 
 
 # --- per-case context ------------------------------------------------------------------------------------------
@@ -330,7 +336,8 @@ def extracted_field(rec: ExtractedField, ctx: CaseContext) -> dict:
         "value": _value(value),
         "value_kind": _MODEL_KINDS[rec.value_kind.value] if rec.value_kind else cat.value_kind(rec.field_name),
         "display_value": display_value(value, rec.unit),
-        "unit": rec.unit, "unit_as_printed": rec.unit_as_printed, "period": period(rec),
+        "unit": rec.unit or (cat.unit(rec.field_name) if value is None else None),
+        "unit_as_printed": rec.unit_as_printed, "period": period(rec),
         "reporting_basis": rec.reporting_basis.value, "availability": rec.availability.value,
         "validation_status": rec.validation_status.value,
         "confidence": rec.confidence.value if rec.confidence else None,
