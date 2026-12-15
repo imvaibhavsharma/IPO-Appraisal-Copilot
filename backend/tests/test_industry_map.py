@@ -1,5 +1,7 @@
 """Issuer industry (RHP wording) to the bank's industry category (s4_extract/industry_map.py, catalogue/industry_map.yaml)."""
 
+import uuid
+from types import SimpleNamespace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -108,4 +110,8 @@ def test_an_equivalent_ambiguity_resolves_the_open_exception_with_its_note_and_i
     assert last.resolution["action"] == "equivalent"
     record_outcome(session, case.id, out, industry_record=None)                 # nothing new is raised
     assert len(session.query(ExceptionRecord).all()) == len(versions)
-    assert session.query(AuditEvent).filter_by(action="industry.equivalent").count() == 2
+    field = SimpleNamespace(record_id=uuid.uuid4(), version=1)                   # linked to the industry record
+    record_outcome(session, case.id, out, industry_record=field)
+    session.flush()
+    events = session.query(AuditEvent).filter_by(action="industry.equivalent").all()
+    assert len(events) == 3 and events[-1].record_id == field.record_id

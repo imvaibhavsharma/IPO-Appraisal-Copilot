@@ -142,7 +142,7 @@ def record_outcome(session: Session, case_id: Any, mapping: Mapping | None, *, i
                      after_value={"status": closed.status.value, "rationale": closed.rationale})
     if equivalent:
         append_event(session, actor=ACTOR, case_id=case_id, record_type="field",
-                     record_id=str(industry_record.record_id) if industry_record is not None else None,
+                     record_id=industry_record.record_id if industry_record is not None else None,
                      action="industry.equivalent", after_value={"reason": mapping.reason,
                                                                 "candidates": [r.category for r in mapping.matches]})
     if desc is None:
