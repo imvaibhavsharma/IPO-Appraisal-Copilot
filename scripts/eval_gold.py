@@ -279,8 +279,13 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
                            f"{got_status} {shown(got_value, e.get('display')) if e.get('display') else got_value}",
                            e.get("status", "scored"), t is not None, ok, ok and bool(t.inputs_used)))
     for e in key.get("limits", []):
-        rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"), None, e.get("status", "scored"),
-                           False, False, False))
+        status = e.get("status", "scored")
+        m = _pick(by_metric.get(e["metric"], []), None, None, None) if e.get("metric") else None
+        got = None if m is None or m.is_nm else m.result               # a limit the engine computes (its metric)
+        ok = status == "scored" and got is not None and matches(got, e.get("expected_limit"), e.get("display"))
+        rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"),
+                           shown(got, e.get("display")) if got is not None else None, status, got is not None, ok,
+                           ok and bool(m.inputs)))
     have = {s.casefold() for s in sections}
     sec = key.get("sections", {})
     for name in list(sec.get("expected_order", [])) + list(sec.get("policy_required", [])):

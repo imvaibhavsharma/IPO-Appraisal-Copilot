@@ -113,3 +113,13 @@ def test_deviation_line_is_no_deviation_unless_a_test_records_one():
     (row,) = eval_gold.score_expected([], [], deviated, [], key)
     assert (row.got, row.correct) == ("DEV-1", False)
     assert not eval_gold.score_expected([], [], [], [], key)[0].correct              # nothing evaluated
+
+
+def test_a_limit_the_engine_computes_is_scored_on_its_metric():
+    key = {"limits": [{"limit": "cap", "metric": "statutory_cap_issuer_fv", "expected_limit": "3.44",
+                       "display": ["crore", 2, "half_up"]},
+                      {"limit": "bank", "expected_limit": "9", "status": "to_confirm"}]}
+    metrics = [metric("statutory_cap_issuer_fv", "34369260")]
+    cap, bank = eval_gold.score_expected([], metrics, [], [], key)
+    assert cap.correct and cap.traced and cap.got == "3.44"
+    assert not bank.found and not bank.correct
