@@ -112,7 +112,7 @@ function updateSection(id: string, body: { base_version: number; note?: string }
   const s = store.icNote.sections.find((x) => x.section_id === id);
   if (!s) throw new MockHttpError(404, "not_found", "Unknown section");
   if (body.base_version !== s.version) conflict(s.version);
-  Object.assign(s, { version: s.version + 1, reviewer_status: status, changes_since_approval: [],
+  Object.assign(s, { version: s.version + 1, reviewer_status: status, changes_since_approval: [], withdrawn_because: [],
     approval: status === "Approved" ? { approved_by: "you (mock)", approved_at: now(), bound_versions: [] } : null });
   return structuredClone(s);
 }

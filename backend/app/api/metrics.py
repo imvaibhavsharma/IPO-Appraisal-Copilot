@@ -24,10 +24,11 @@ router = APIRouter()
 
 
 @router.get("/cases/{case_id}/metrics")
-def list_metrics(case: CaseReader, db: deps.DB, basis: Literal["Consolidated", "Standalone"] = "Consolidated",
+def list_metrics(case: CaseReader, db: deps.DB, user: deps.CurrentUser,
+                 basis: Literal["Consolidated", "Standalone"] = "Consolidated",
                  metric: str | None = None,
                  price_basis: Literal["Lower band", "Upper band", "None"] | None = None) -> dict:
-    rc = RecordContext(CaseContext(db, case.id))
+    rc = RecordContext(CaseContext(db, case.id), user)
     wanted = {ReportingBasis(basis), ReportingBasis.NOT_APPLICABLE}
     rows = [m for m in rc.metrics.values() if m.reporting_basis in wanted
             and (metric is None or m.metric == metric)

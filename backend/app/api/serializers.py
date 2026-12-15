@@ -50,6 +50,7 @@ CATALOGUE = Path(__file__).resolve().parents[1] / "catalogue"
 GROUPS = {"issuer": "Issuer", "issue": "Issue", "shareholding": "Shareholding", "financial": "Financial",
           "valuation": "Valuation", "market": "Market", "risk": "Risk", "objects": "Objects", "anchor": "Anchor",
           "bank": "Bank internal"}
+MASKED = "Restricted (Confidential)"           # a value above the user's clearance, on every screen
 # Catalogue type -> contract value_kind (used when a field has no value, so the UI still knows what it would be).
 VALUE_KINDS = {"text": "text", "date": "date", "rating": "list", "list": "list"}
 TYPE_UNITS = {"currency": "INR", "per_share": "INR_per_share", "ratio": "ratio", "multiple": "x", "count": "shares"}

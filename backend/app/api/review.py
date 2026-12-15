@@ -51,7 +51,7 @@ SIMULATED_LABEL = "Simulated data"
 
 
 @router.get("/cases/{case_id}/ic-note")
-def get_ic_note(case: CaseReader, db: deps.DB) -> dict:
+def get_ic_note(case: CaseReader, db: deps.DB, user: deps.CurrentUser) -> dict:
     from app.pipeline.s8_generate.ic_note import TEMPLATE_VERSION
 
     ctx = CaseContext(db, case.id)
@@ -59,7 +59,7 @@ def get_ic_note(case: CaseReader, db: deps.DB) -> dict:
     cv = db.scalars(select(CaseVersion).where(CaseVersion.case_id == case.id)
                     .order_by(CaseVersion.version_number.desc()).limit(1)).first()
     users = users_by_id(db)
-    rc = RecordContext(ctx)
+    rc = RecordContext(ctx, user)
     sections = [] if cv is None else [ic_note_section(s, rc, lambda a: actor_display(a, users)[0])
                                       for s in latest_sections(db, case.id, cv.id)]
     return {"case_id": str(case.id), "case_version": cv.version_number if cv else None,
@@ -109,7 +109,7 @@ def _section(db: deps.DB, case_id: str, section_id: str, base_version: int) -> t
 
 
 def _write(db: deps.DB, case: Case, prev: IcNoteSection, actor: str, action: str, reason: str | None,
-           **changes) -> dict:
+           user: User | None = None, **changes) -> dict:
     row = writes.new_version(prev, actor, **changes)
     db.add(row)
     db.flush()
@@ -121,7 +121,7 @@ def _write(db: deps.DB, case: Case, prev: IcNoteSection, actor: str, action: str
                               "approved_record_versions": row.approved_record_versions})
     db.commit()
     users = users_by_id(db)
-    return ic_note_section(row, RecordContext(CaseContext(db, case.id)), lambda a: actor_display(a, users)[0])
+    return ic_note_section(row, RecordContext(CaseContext(db, case.id), user), lambda a: actor_display(a, users)[0])
 
 
 @router.put("/cases/{case_id}/ic-note/sections/{section_id}")
@@ -141,7 +141,7 @@ def edit_section(case_id: str, section_id: str, body: SectionEdit, user: Editor,
                                    paragraph_id=p.paragraph_id)
     if len(body.paragraphs) != 1 or not body.paragraphs[0].text.strip():
         raise validation_error("Send the narrative paragraph once, with its new text", field="paragraphs")
-    return _write(db, case, s, deps.actor_of(user), "ic_note.section_edited", reason,
+    return _write(db, case, s, deps.actor_of(user), "ic_note.section_edited", reason, user,
                   narrative=body.paragraphs[0].text.strip(), narrative_template=None, locked=True,
                   reviewer_status=SectionReviewStatus.IN_REVIEW, approved_by=None, approved_at=None,
                   approved_record_versions=None)
@@ -157,6 +157,7 @@ def approve_section(case_id: str, section_id: str, body: SectionApprove, user: R
     bound = [{"record_id": str(r["record_id"]), "version": r["version"]}
              for r in [*(s.verified_facts or ()), *(s.calculated_facts or ())]]
     return _write(db, case, s, deps.actor_of(user), "ic_note.section_approved", (body.note or "").strip() or None,
+                  user,
                   reviewer_status=SectionReviewStatus.APPROVED, approved_by=deps.actor_of(user), approved_at=utcnow(),
                   approved_record_versions=bound)
 
@@ -165,7 +166,7 @@ def approve_section(case_id: str, section_id: str, body: SectionApprove, user: R
 def request_changes(case_id: str, section_id: str, body: SectionChanges, user: Commenter, db: deps.DB) -> dict:
     case, s = _section(db, case_id, section_id, body.base_version)
     note = deps.require_reason(body.note, "note")
-    return _write(db, case, s, deps.actor_of(user), "ic_note.changes_requested", note,
+    return _write(db, case, s, deps.actor_of(user), "ic_note.changes_requested", note, user,
                   reviewer_status=SectionReviewStatus.CHANGES_REQUESTED, approved_by=None, approved_at=None,
                   approved_record_versions=None)
 

@@ -39,11 +39,12 @@ _SEVERITY = {s.value: i for i, s in enumerate(Severity)}          # Critical fir
 
 
 @router.get("/cases/{case_id}/exceptions")
-def list_exceptions(case: CaseReader, db: deps.DB, status: str | None = None, severity: str | None = None,
+def list_exceptions(case: CaseReader, db: deps.DB, user: deps.CurrentUser, status: str | None = None,
+                    severity: str | None = None,
                     type: str | None = None) -> dict:  # noqa: A002  (contract parameter name)
     excs = latest_versions(db, ExceptionRecord, case.id)
     users = users_by_id(db)
-    rc = RecordContext(CaseContext(db, case.id))
+    rc = RecordContext(CaseContext(db, case.id), user)
     shown = [e for e in excs if (status is None or e.status.value == status)
              and (severity is None or e.severity.value == severity) and (type is None or e.type.value == type)]
     shown.sort(key=lambda e: (e.status.value != "Open", _SEVERITY[e.severity.value], e.created_at))
@@ -96,4 +97,4 @@ def resolve_exception(case_id: str, exception_id: str, body: Resolve, user: Revi
                  after_value={"status": new.status.value, "type": exc.type.value, "blocking": exc.blocking})
     db.commit()
     users = users_by_id(db)
-    return exception_record(new, RecordContext(CaseContext(db, case.id)), lambda a: actor_display(a, users)[0])
+    return exception_record(new, RecordContext(CaseContext(db, case.id), user), lambda a: actor_display(a, users)[0])

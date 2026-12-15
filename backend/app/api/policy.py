@@ -68,7 +68,7 @@ def policy_checks(db: Session, case: Case, user: User) -> dict:
     rules = rules_for(case)
     users = users_by_id(db)
     ctx = CaseContext(db, case.id)
-    rc = RecordContext(ctx)
+    rc = RecordContext(ctx, user)
     tests = sorted(latest_versions(db, ComplianceTest, case.id), key=lambda t: t.rule_id)
     items = [_test_json(t, rc, users, rules) for t in tests]
     simulated = any(i["simulated"] for i in items)
@@ -192,4 +192,4 @@ def record_deviation(case_id: str, rule_id: str, body: Deviation, user: IcMember
                  before_value={"deviation_reference": t.deviation_reference},
                  after_value={"rule_id": rule_id, "status": row.status.value, "deviation_reference": ref})
     db.commit()
-    return _test_json(row, RecordContext(CaseContext(db, case.id)), users_by_id(db), rules_for(case))
+    return _test_json(row, RecordContext(CaseContext(db, case.id), user), users_by_id(db), rules_for(case))

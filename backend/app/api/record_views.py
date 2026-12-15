@@ -22,11 +22,12 @@ from typing import Any
 
 from sqlalchemy import select
 
-from app.api.serializers import (CaseContext, citation, dec, display_value, idstr, iso, jsonable, key_label, label,
+from app.api.serializers import (MASKED, CaseContext, citation, dec, display_value, idstr, iso, jsonable, key_label, label,
                                  latest_versions, period)
+from app.models.audit_event import AuditEvent
 from app.models.calculated_metric import CalculatedMetric
 from app.models.compliance_test import ComplianceTest
-from app.models.enums import MetricExceptionStatus, PriceBasis, ReportingBasis
+from app.models.enums import MetricExceptionStatus, PriceBasis, ReportingBasis, SectionReviewStatus
 from app.models.exception import ExceptionRecord
 from app.models.extracted_field import ExtractedField
 from app.models.field_candidate import FieldCandidate
@@ -56,8 +57,20 @@ def metric_label(metric: str) -> str:
 class RecordContext:
     """Latest fields, metrics and rules of one case, by record ID, for labels, versions and lineage."""
 
-    def __init__(self, ctx: CaseContext):
-        self.ctx, self.db, self.case_id = ctx, ctx.db, ctx.case_id
+    def __init__(self, ctx: CaseContext, user: Any = None):
+        """user: whose clearance decides what is hidden (None: nothing is, for internal callers)."""
+        self.ctx, self.db, self.case_id, self.user = ctx, ctx.db, ctx.case_id, user
+
+    @cached_property
+    def _mask(self) -> Any:
+        from app.api.audit_masking import AuditMask        # imports this module
+
+        return AuditMask(self.ctx, self.user)
+
+    def hidden(self, kind: str, record_id: Any) -> bool:
+        """Whether this record rests on a document above the user's clearance (as on the Fields page)."""
+        kind = {"candidate": "field_candidate"}.get(kind, kind)          # an exception's link names it so
+        return self.user is not None and record_id is not None and self._mask.restricted(kind, record_id)
 
     @cached_property
     def fields(self) -> dict[str, ExtractedField]:
@@ -133,12 +146,15 @@ def _uuid(v: Any) -> uuid.UUID | None:
 
 # --- metrics ---------------------------------------------------------------------------------------------------
 def calculated_metric(m: CalculatedMetric, rc: RecordContext) -> dict:
+    hide = rc.hidden("metric", m.record_id)
     return {"record_id": str(m.record_id), "version": m.version, "metric": m.metric, "label": metric_label(m.metric),
-            "result": dec(m.result), "display_value": display_value(m.result, m.unit), "is_nm": m.is_nm,
+            "result": None if hide else dec(m.result),
+            "display_value": MASKED if hide else display_value(m.result, m.unit), "is_nm": m.is_nm,
             "exception_status": m.exception_status.value, "unit": m.unit, "formula": m.formula,
             "excel_formula": m.excel_formula, "inputs": jsonable(m.inputs or []), "period": period(m),
             "reporting_basis": m.reporting_basis.value, "price_basis": m.price_basis.value,
-            "calc_code_version": m.calc_code_version, "note": m.note, "issuer_reported": rc.issuer_reported(m),
+            "calc_code_version": m.calc_code_version, "note": MASKED if hide and m.note else m.note,
+            "issuer_reported": rc.issuer_reported(m),
             "simulated": rc.simulated_metric(m), "created_at": iso(m.created_at)}
 
 
@@ -167,11 +183,14 @@ def exception_record(exc: ExceptionRecord, rc: RecordContext, actor_name) -> dic
     links = [{"record_type": link.get("record_type"), "record_id": idstr(link.get("record_id")),
               "version": link.get("version"), "label": rc.link_label(link)}
              for link in exc.linked_records or () if isinstance(link, dict)]
+    hide = any(rc.hidden(str(link.get("record_type")), link.get("record_id"))       # its text may quote them
+               for link in exc.linked_records or () if isinstance(link, dict))
     return {"exception_id": str(exc.record_id), "version": exc.version, "type": exc.type.value,
             "severity": exc.severity.value, "blocking": exc.blocking, "clear_before_final": exc.clear_before_final,
-            "status": exc.status.value, "description": exc.description, "linked_records": links,
+            "status": exc.status.value, "description": MASKED if hide else exc.description, "linked_records": links,
             "source": _exception_source(exc, rc), "resolution": jsonable(exc.resolution),
-            "rationale": exc.rationale, "resolved_by": actor_name(exc.resolved_by) if exc.resolved_by else None,
+            "rationale": MASKED if hide and exc.rationale else exc.rationale,
+            "resolved_by": actor_name(exc.resolved_by) if exc.resolved_by else None,
             "resolved_at": iso(exc.resolved_at), "created_at": iso(exc.created_at)}
 
 
@@ -206,13 +225,15 @@ def ic_note_section(s: IcNoteSection, rc: RecordContext, actor_name) -> dict:
     for ref in s.verified_facts or ():
         f = rc.fields.get(str(ref.get("record_id")))
         if f is not None:
+            shown = MASKED if rc.hidden("field", f.record_id) else display_value(f.value, f.unit)
             verified.append({"record_id": str(f.record_id), "version": ref.get("version"), "key": f.field_name,
-                             "display_value": display_value(f.value, f.unit), "source": citation(f, rc.ctx)})
+                             "display_value": shown, "source": citation(f, rc.ctx)})
     for ref in s.calculated_facts or ():
         m = rc.metrics.get(str(ref.get("record_id")))
         if m is not None:
+            shown = MASKED if rc.hidden("metric", m.record_id) else display_value(m.result, m.unit)
             calculated.append({"record_id": str(m.record_id), "version": ref.get("version"), "key": m.metric,
-                               "display_value": display_value(m.result, m.unit), "price_basis": m.price_basis.value})
+                               "display_value": shown, "price_basis": m.price_basis.value})
     human = s.section_name == RECOMMENDATION
     if not human:
         if verified:
@@ -240,8 +261,20 @@ def ic_note_section(s: IcNoteSection, rc: RecordContext, actor_name) -> dict:
             "approval": None if not s.approved_by else {"approved_by": actor_name(s.approved_by),
                                                         "approved_at": iso(s.approved_at), "bound_versions": bound},
             "changes_since_approval": _changes(bound, rc) if s.approved_by else [],
+            "withdrawn_because": _withdrawn_because(s, rc),
             "requires_human": human,
             "empty_reason": HUMAN_ONLY if human else (None if paragraphs else NO_FACTS)}
+
+
+def _withdrawn_because(s: IcNoteSection, rc: RecordContext) -> list[str]:
+    """Why a regeneration withdrew this section's approval (printed text, template or record versions differ), from
+    its audit event; a correction's withdrawal is listed by changes_since_approval instead."""
+    if s.reviewer_status != SectionReviewStatus.CHANGES_SINCE_APPROVAL:
+        return []
+    ev = rc.db.scalars(select(AuditEvent).where(AuditEvent.record_id == s.record_id,
+                                                AuditEvent.action == "ic_note.section_withdrawn")
+                       .order_by(AuditEvent.seq.desc()).limit(1)).first()
+    return [str(x) for x in ((ev.after_value or {}).get("why") or [])] if ev is not None else []
 
 
 def _changes(bound: list[dict], rc: RecordContext) -> list[dict]:
@@ -288,6 +321,26 @@ def _threshold(t: ComplianceTest, rule: Any, unit: str | None) -> dict:
     return out
 
 
+def _input_hidden(u: dict, t: ComplianceTest, rc: RecordContext) -> bool:
+    """An input of a rule test (by record ID, or by metric key and price basis as the evaluator stores it)."""
+    kind, rid = u.get("kind"), u.get("record_id")
+    if rid is None and kind == "metric":
+        band = u.get("price_basis") or "None"
+        m = _metric_for(rc, str(u.get("key")), "value" if band == "None" else band, t.reporting_basis)
+        rid = m.record_id if m is not None else None
+    elif rid is None and kind == "field":
+        f = next((x for x in rc.fields.values() if x.field_name == u.get("key")), None)
+        rid = f.record_id if f is not None else None
+    return rid is not None and rc.hidden(str(kind), rid)
+
+
+def _masked_actual(actual: Any) -> Any:
+    if isinstance(actual, dict):
+        return {k: {**v, "value": None, "display_value": MASKED} if isinstance(v, dict) and "value" in v
+                else _masked_actual(v) if isinstance(v, dict) else MASKED for k, v in actual.items()}
+    return MASKED
+
+
 def compliance_test(t: ComplianceTest, rc: RecordContext, rule: Any) -> dict:
     """`rule` is the loaded rule definition (s7_policy.loader.Rule) for price-band handling and the input name."""
     actual, unit, simulated = {}, None, False
@@ -320,12 +373,16 @@ def compliance_test(t: ComplianceTest, rc: RecordContext, rule: Any) -> dict:
         f = rc.fields.get(str(u.get("record_id"))) if u.get("kind") == "field" else None
         doc = rc.ctx.document(f.source_document_id) if f is not None else None
         simulated = simulated or bool(doc is not None and doc.simulated)
+    inputs = jsonable(t.inputs_used or [])
+    if rc.user is not None and any(_input_hidden(u, t, rc) for u in t.inputs_used or () if isinstance(u, dict)):
+        actual = _masked_actual(actual)                          # rests on the bank's figures: status stays
+        inputs = [{**u, "value": None} if isinstance(u, dict) and "value" in u else u for u in inputs]
     return {"record_id": str(t.record_id), "version": t.version, "rule_id": t.rule_id,
             "rule_description": t.rule_description, "policy_clause": t.policy_clause,
             "policy_version": t.policy_version, "rules_version": t.rules_version,
             "threshold": _threshold(t, rule, unit), "actual_value": actual, "status": t.status.value,
             "status_reason": t.status_reason, "reviewer_note": t.reviewer_note,
-            "inputs_used": jsonable(t.inputs_used or []), "reporting_basis": t.reporting_basis.value,
+            "inputs_used": inputs, "reporting_basis": t.reporting_basis.value,
             "price_band_handling": rule.price_band if rule is not None else None,
             "deviation_reference": t.deviation_reference, "deviation_approved_by": t.deviation_approved_by,
             "simulated": simulated, "evaluated_at": iso(t.created_at)}

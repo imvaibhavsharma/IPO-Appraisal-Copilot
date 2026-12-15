@@ -51,7 +51,7 @@ from app.models.extracted_field import ExtractedField
 from app.models.user import User
 
 router = APIRouter()
-MASKED = "Restricted (Confidential)"
+MASKED = serializers.MASKED
 
 
 def _order(ctx: serializers.CaseContext):

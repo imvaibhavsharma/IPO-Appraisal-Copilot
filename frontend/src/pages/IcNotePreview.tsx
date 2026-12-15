@@ -76,6 +76,11 @@ export default function IcNotePreview() {
               ))}
             </ul>
           )}
+          {s.withdrawn_because.length > 0 && (
+            <p className="rounded-md border border-orange-200 bg-orange-50 p-2 text-xs">
+              Approval withdrawn when the outputs were generated again: {s.withdrawn_because.join("; ")}.
+            </p>
+          )}
           {s.paragraphs.map((p) => (
             <div key={p.paragraph_id} className="text-sm leading-relaxed">
               <Badge variant="secondary" className="mr-2 align-middle">{p.tag}</Badge>

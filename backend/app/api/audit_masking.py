@@ -82,7 +82,7 @@ class AuditMask:
         return {"before": mask(e.before_value), "after": mask(e.after_value), "reason": reason}
 
     def restricted(self, kind: str, record_id: Any) -> bool:
-        """Whether a record ("field", "metric", "ic_note_section", "exception", ...) rests on a document above the
+        """Whether a record ("field", "field_candidate", "metric", "document", ...) rests on a document above the
         user's clearance. The same rule as for events, for the screens that show the records themselves."""
         if deps.is_cleared(self.user, Confidentiality.CONFIDENTIAL):
             return False

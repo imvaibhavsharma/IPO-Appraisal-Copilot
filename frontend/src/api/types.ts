@@ -523,6 +523,7 @@ export interface IcNoteSection {
     to_version: number;
     reason: string;
   }[];
+  withdrawn_because: string[];         // why a regeneration withdrew the approval (text, template or records differ)
   requires_human: boolean;
   empty_reason: string | null;
 }

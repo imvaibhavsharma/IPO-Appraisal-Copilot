@@ -279,6 +279,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -380,6 +381,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -649,6 +651,7 @@
           "reason": "New Chittorgarh candidate raised a Conflict"
         }
       ],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -955,6 +958,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -971,6 +975,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": "No verified facts yet for this section"
     },
@@ -987,6 +992,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": "No verified facts yet for this section"
     },
@@ -1093,6 +1099,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -1184,6 +1191,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -1211,6 +1219,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": false,
       "empty_reason": null
     },
@@ -1227,6 +1236,7 @@
       "locked": false,
       "approval": null,
       "changes_since_approval": [],
+      "withdrawn_because": [],
       "requires_human": true,
       "empty_reason": "Written and signed by a human; the system never recommends"
     }

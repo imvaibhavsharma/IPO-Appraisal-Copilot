@@ -275,6 +275,9 @@ def test_the_same_records_with_other_printed_text_need_a_new_approval(desk, monk
     assert desk.status()[changed[0]] == "Changes since approval"
     why = desk.events("ic_note.section_withdrawn")[-1].after_value
     assert why["section"] == changed[0] and why["why"] == ["the printed text differs"]
+    shown = desk.sections()[changed[0]]                                     # the screen says why, not only the trail
+    assert shown["withdrawn_because"] == ["the printed text differs"] and shown["changes_since_approval"] == []
+    assert all(s["withdrawn_because"] == [] for n, s in desk.sections().items() if n != changed[0])
 
 
 def test_another_template_version_needs_new_approvals(desk, monkeypatch):
@@ -285,6 +288,8 @@ def test_another_template_version_needs_new_approvals(desk, monkeypatch):
     monkeypatch.setattr(ic_note, "TEMPLATE_VERSION", "bank-order.2")
     desk.generate()
     assert set(desk.status().values()) == {"Changes since approval"}
+    assert all("the template version differs" in s["withdrawn_because"]
+               for n, s in desk.sections().items() if n != RECOMMENDATION)
 
 
 def test_an_edit_approved_before_the_next_run_is_not_asked_for_twice(desk, engine, users):  # noqa: F811

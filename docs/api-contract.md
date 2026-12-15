@@ -335,6 +335,7 @@ record versions, prints the same text and uses the same template version; otherw
   "sources": [ Citation ], "locked": false,
   "approval": null | { "approved_by", "approved_at", "bound_versions": [ { "record_id", "version" } ] },
   "changes_since_approval": [ { "record_type", "record_id", "label", "from_version", "to_version", "reason" } ],
+  "withdrawn_because": [ "the printed text differs" ],
   "requires_human": false, "empty_reason": null }
 ```
 
