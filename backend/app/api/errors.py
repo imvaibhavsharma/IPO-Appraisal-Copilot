@@ -10,7 +10,7 @@ Inputs:   exceptions raised while handling a request
 Outputs:  `ApiError` + shortcuts, `install_error_handlers(app)`
 Tests:    tests/test_api_foundations.py
 Design:   docs/api-contract.md §1
-Status:   in progress (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
 
 from typing import Any
@@ -58,6 +58,11 @@ def version_conflict(latest_version: int, message: str = "The record was changed
 
 def case_locked(state: str) -> ApiError:
     return ApiError(409, "case_locked", f"Case is {state} and read-only", {"state": state})
+
+
+def approval_blocked(blockers: list[dict[str, Any]]) -> ApiError:
+    return ApiError(409, "approval_blocked", "The case cannot be approved yet: " + "; ".join(
+        b["message"] for b in blockers), {"blockers": blockers})
 
 
 def reason_required(field: str = "reason") -> ApiError:

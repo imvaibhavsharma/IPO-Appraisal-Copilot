@@ -4,7 +4,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import { useApproveSection, useIcNote, useRequestSectionChanges } from "@/api/hooks";
+import { useApproveCase, useApproveSection, useCase, useIcNote, useRequestSectionChanges } from "@/api/hooks";
 import type { Citation, IcNoteSection, Paragraph } from "@/api/types";
 import { ActionDialog, ist, pageName, PageHeader, Pending, SourceDialog } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
@@ -21,7 +21,10 @@ export default function IcNotePreview() {
   const qc = useQueryClient();
   const [source, setSource] = useState<Citation | null>(null);
   const [action, setAction] = useState<Action | null>(null);
+  const [approving, setApproving] = useState(false);
   const q = useIcNote(caseId);
+  const appraisal = useCase(caseId).data;
+  const approveCase = useApproveCase(caseId);
   const approve = useApproveSection(caseId);
   const requestChanges = useRequestSectionChanges(caseId);
   const edit = useMutation({
@@ -30,7 +33,9 @@ export default function IcNotePreview() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["case", caseId] }),
   });
   if (!q.data) return <Pending q={q} />;
-  const approved = q.data.sections.filter((s) => s.reviewer_status === "Approved").length;
+  const toApprove = q.data.sections.filter((s) => !s.requires_human);
+  const approved = toApprove.filter((s) => s.reviewer_status === "Approved").length;
+  const version = q.data.case_version;
 
   const openFact = (s: IcNoteSection, factId: string) => {
     const field = s.verified_facts.find((f) => f.record_id === factId);
@@ -50,8 +55,10 @@ export default function IcNotePreview() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <PageHeader title="IC Note (first draft)" sub={`Case version ${q.data.case_version} · ${approved} of ${q.data.sections.length} sections approved`}>
+      <PageHeader title="IC Note (first draft)" sub={`Case version ${q.data.case_version} · ${approved} of ${toApprove.length} sections approved`}>
         <SimulatedBadge show={q.data.simulated} />
+        {appraisal?.state === "Approved" && <StatusBadge status="Approved" />}
+        {appraisal?.state === "In review" && version !== null && <Button onClick={() => setApproving(true)}>Approve case</Button>}
       </PageHeader>
       {q.data.sections.map((s) => (
         <section key={s.section_id} className="space-y-3 rounded-md border bg-card p-4">
@@ -98,6 +105,11 @@ export default function IcNotePreview() {
         </section>
       ))}
       <SourceDialog citation={source} onClose={() => setSource(null)} />
+      {approving && version !== null && (
+        <ActionDialog title={`Approve case version ${version}`}
+          description="Approves this version of the note and locks the case. The person who made the case cannot approve it. This is not a recommendation to invest."
+          fields={[]} submitLabel="Approve case" onClose={() => setApproving(false)} onSubmit={() => approveCase.mutateAsync(version).catch((e) => { void q.refetch(); throw e; })} />
+      )}
       {action?.kind === "approve" && (
         <ActionDialog title={`Approve “${action.section.section_name}”`}
           description="Approval binds to the record versions shown. The person who made the case cannot approve it."

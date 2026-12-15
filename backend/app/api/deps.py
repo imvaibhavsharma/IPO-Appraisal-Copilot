@@ -13,7 +13,7 @@ Inputs:   request headers (X-Demo-User; a JWT in AWS), DB session
 Outputs:  the dependencies and guards above
 Tests:    tests/test_api_foundations.py (maker cannot approve own case; Confidential access is logged)
 Design:   docs/design.md §10.1, §4.10 (optimistic locking)
-Status:   in progress (see docs/file-ownership.md)
+Status:   done (see docs/file-ownership.md)
 """
 
 import uuid

@@ -2,7 +2,7 @@
 import { type ReactNode, useState } from "react";
 
 import { ApiError } from "@/api/client";
-import type { Citation } from "@/api/types";
+import type { ApprovalBlocker, Citation } from "@/api/types";
 import { PdfViewer } from "@/components/PdfViewer";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,7 +23,23 @@ export function errorText(e: unknown): string {
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
+  if (error instanceof ApiError && error.code === "approval_blocked") return <Blockers items={(error.details?.blockers ?? []) as ApprovalBlocker[]} />;
   return <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{errorText(error)}</p>;
+}
+
+/** Everything that stops a case from being approved, as the API lists it. */
+function Blockers({ items }: { items: ApprovalBlocker[] }) {
+  return (
+    <div role="alert" className="max-h-72 space-y-2 overflow-auto rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+      <p className="font-medium">The case cannot be approved yet</p>
+      {items.map((b) => (
+        <div key={b.code}>
+          <p>{b.message}</p>
+          {b.items.length > 0 && <ul className="list-disc pl-5 text-xs">{b.items.map((i) => <li key={i.id}>{i.label}</li>)}</ul>}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** Use before reading query data: `if (!q.data) return <Pending q={q} />`. */

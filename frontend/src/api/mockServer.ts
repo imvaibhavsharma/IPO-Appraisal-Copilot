@@ -21,6 +21,7 @@ import pages from "@/mocks/pages.json";
 import policyChecks from "@/mocks/policy-checks.json";
 
 import type {
+  ApprovalBlocker,
   Correction,
   CorrectionResponse,
   ExceptionCounts,
@@ -116,6 +117,19 @@ function updateSection(id: string, body: { base_version: number; note?: string }
   return structuredClone(s);
 }
 
+/** Refused as the API refuses it. The mock policy version is unconfirmed, so a mock case is never approved. */
+function approveCase(): never {
+  const open = store.exceptions.items.filter((e) => e.status === "Open" && (e.severity === "Critical" || e.blocking || e.clear_before_final));
+  const waiting = store.icNote.sections.filter((s) => !s.requires_human && s.reviewer_status !== "Approved");
+  const blockers: ApprovalBlocker[] = [
+    { code: "policy_unconfirmed", message: "The policy version is not confirmed for the rules in use", items: [] }];
+  if (waiting.length) blockers.push({ code: "sections_not_approved", message: `${waiting.length} IC Note section(s) are not approved`,
+    items: waiting.map((s) => ({ id: s.section_id, label: `${s.section_name}: ${s.reviewer_status}` })) });
+  if (open.length) blockers.unshift({ code: "exceptions_open", message: `${open.length} open exception(s) must be cleared first`,
+    items: open.map((e) => ({ id: e.exception_id, label: `${e.severity} ${e.type}: ${e.description}` })) });
+  throw new MockHttpError(409, "approval_blocked", "The case cannot be approved yet", { blockers });
+}
+
 function counts(items: ExceptionRecord[]): ExceptionCounts {
   const open = items.filter((e) => e.status === "Open");
   const by_type: ExceptionCounts["by_type"] = {};
@@ -162,6 +176,7 @@ const routes: [string, RegExp, (m: RegExpMatchArray, body: never) => unknown][] 
   ["GET", /^\/cases\/[^/]+\/ic-note$/, () => ({ ...clean<Json>(icNote), sections: structuredClone(store.icNote.sections) })],
   ["POST", /^\/cases\/[^/]+\/ic-note\/sections\/([^/]+)\/approve$/, (m, body: { base_version: number }) => updateSection(m[1], body, "Approved")],
   ["POST", /^\/cases\/[^/]+\/ic-note\/sections\/([^/]+)\/request-changes$/, (m, body: { base_version: number; note: string }) => updateSection(m[1], body, "Changes requested")],
+  ["POST", /^\/cases\/[^/]+\/approve$/, approveCase],
   ["GET", /^\/cases\/[^/]+\/audit-events\/verify$/, () => clean(auditVerify)],
   ["GET", /^\/cases\/[^/]+\/audit-events(\?.*)?$/, () => clean(auditEvents)],
   ["GET", /^\/cases\/[^/]+\/outputs$/, () => clean(outputs)],

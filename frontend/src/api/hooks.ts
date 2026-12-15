@@ -90,6 +90,14 @@ export function useApproveSection(id: string) {
   });
 }
 
+export function useApproveCase(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (caseVersion: number) => api.approveCase(id, caseVersion),
+    onSuccess: () => Promise.all([keys.case(id), keys.cases].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
+}
+
 export function useRequestSectionChanges(id: string) {
   const invalidate = useInvalidateCase(id);
   return useMutation({
