@@ -9,7 +9,9 @@ same records the IC Note prints, put through the module that owns the rule.
   caveat says what it includes: the portfolio tentative exposure already includes pending IPO amounts, so pending
   is 0 and nothing is counted twice). A per-issue limit (the table's available is the limit itself) has nothing used
   before this application.
-- amount tested: the case's (the analyst's assumption). Not set: 0, and the headroom is the bank's amount available.
+- amount tested: the expected allotment (metric allotment_amount_25x: the analyst's application / 25), the amount R6
+  tests, because the policy's limits are in terms of allotment; never the application itself. No application set:
+  0, and the headroom is the bank's amount available.
 - A limit or current figure the version lacks, an exposure date that is not known, or a case with no as-of time:
   Manual review with the reason, never a guess.
 - binding: the smallest headroom of the rows that have one.
@@ -41,6 +43,7 @@ from app.pipeline.s8_generate.ic_note import load_sections
 
 AMOUNTS = ("limit", "utilisation", "pending", "amount_tested", "headroom")
 NO_AMOUNT = "no amount tested: the headroom is the amount available"
+ALLOTMENT = "allotment_amount_25x"                    # the expected allotment R6 tests (calculations.yaml)
 
 
 def _tables() -> list[tuple[str, dict[str, Any]]]:
@@ -53,7 +56,8 @@ def limit_rows(db: Session, case: Case, ctx: CaseContext, user: User, rules: Any
               if f.availability == Availability.AVAILABLE and isinstance(f.value, Decimal)}
     clauses = {name: clause for name, _, clause in getattr(rules, "bank_limits", ())}
     pinned = ctx.document(case.exposure_document_id)
-    amount = case.amount_tested if case.amount_tested is not None else Decimal(0)
+    allotment = metrics.get(ALLOTMENT)
+    amount = allotment.result if allotment is not None and allotment.result is not None else None
     mask = AuditMask(ctx, user)
 
     out = []
@@ -75,16 +79,15 @@ def limit_rows(db: Session, case: Case, ctx: CaseContext, user: User, rules: Any
             status, room = RuleStatus.MANUAL_REVIEW, None
             reason = "the date of the exposure figure is not known" if as_on is None else "the case has no as-of time"
         else:
-            row = evaluate_limits([LimitInput(spec["label"], clause, limit, used)], amount, snapshot_as_on=as_on,
-                                  as_of=case.appraisal_as_of)[0]
+            row = evaluate_limits([LimitInput(spec["label"], clause, limit, used)], amount or Decimal(0),
+                                  snapshot_as_on=as_on, as_of=case.appraisal_as_of)[0]
             status, reason, room = row.status, row.status_reason, row.headroom
-            if case.amount_tested is None:
-                reason += f"; {NO_AMOUNT}"
+            reason += f"; {NO_AMOUNT}" if amount is None else "; amount tested: the expected allotment (application / 25)"
         if spec.get("caveat"):
             reason += f"; current exposure: {spec['caveat']}"
 
         values = {"limit": limit, "utilisation": used, "pending": Decimal(0) if used is not None else None,
-                  "amount_tested": amount, "headroom": room}
+                  "amount_tested": amount or Decimal(0), "headroom": room}
         hidden = (lim is not None and mask.restricted("metric", lim.record_id)) or (
             cur is not None and mask.restricted("field", cur.record_id))
         out.append({"table": table, "name": spec["label"], "clause": clause,

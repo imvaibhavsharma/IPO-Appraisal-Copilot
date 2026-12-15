@@ -58,7 +58,7 @@ def uid(*parts: str) -> uuid.UUID:
 
 
 DEMO_CASE_ID = uid("case", "tonbo")
-FINGERPRINT = "47791532f2be31a7"                     # what this commit's code gives on the Tonbo inputs
+FINGERPRINT = "4931351903f2fd45"                     # what this commit's code gives on the Tonbo inputs
 USERS = {   # key: (name, role, clearance)
     "analyst": ("Demo Analyst", "Analyst", "Internal"),
     "reviewer": ("Demo Reviewer", "Reviewer", "Confidential"),
@@ -144,6 +144,14 @@ def _matches(fp: str) -> str:
     return "as expected" if fp == FINGERPRINT else f"EXPECTED {FINGERPRINT}: an input or the code changed"
 
 
+def canonical(value) -> str:
+    """A stored value as text for the fingerprint: JSON values with sorted keys (PostgreSQL's JSONB reorders them,
+    SQLite does not), anything else by repr, so both databases give the same fingerprint."""
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True, default=str)
+    return repr(value)
+
+
 def fingerprint(session, case_id) -> tuple[str, dict]:
     """A hash of the case's results, free of IDs and timestamps: two loads of the same inputs give the same."""
     from collections import Counter
@@ -154,7 +162,7 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
     from app.pipeline.s5_validate.resolver import latest_fields
     from app.pipeline.s6_calculate.records import is_retired
 
-    fields = sorted((f.field_name, f.reporting_basis.value, f.period_label or "", repr(f.value),
+    fields = sorted((f.field_name, f.reporting_basis.value, f.period_label or "", canonical(f.value),
                      f.availability.value, f.confidence.value if f.confidence else "", f.validation_status.value)
                     for f in latest_fields(session, case_id))
     metrics = sorted(json.dumps({k: str(v) for k, v in vars(m).items() if k in

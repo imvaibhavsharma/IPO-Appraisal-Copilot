@@ -1,0 +1,14 @@
+# Simulated data: the bank's own limit percentages for the demo (the policy overlay, s7_policy/loader.py).
+# Not the bank's policy. The two capital market exposure ceilings are RBI's published regulatory ceilings
+# (Master Circular on exposure norms: aggregate 40% and direct 20% of net worth); the internal IPO limits and the
+# borrower limits are invented. The bank's real overlay is private (data/private, settings.policy_overlay).
+# Loaded by the demo through POLICY_OVERLAY (docker-compose.yml); clause labels SIM-x.y as in
+# investment_policy_extract.md.
+bank_limits:
+  direct_cme_pct: {value: "0.20", clause: "SIM-8.6(vi) Regulatory, RBI ceiling"}
+  total_cme_pct: {value: "0.40", clause: "SIM-8.6(vi) Regulatory, RBI ceiling"}
+  single_ipo_pct: {value: "0.0030", clause: "SIM-8.6(vi) Internal"}
+  mainboard_ipo_pct: {value: "0.0150", clause: "SIM-8.6(vi) Internal"}
+  sme_ipo_pct: {value: "0.0040", clause: "SIM-8.6(vii) Internal"}
+  single_borrower_pct: {value: "0.15", clause: "SIM-8.6(iv) Regulatory"}
+  group_borrower_pct: {value: "0.40", clause: "SIM-8.6(iv) Regulatory"}

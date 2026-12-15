@@ -12,3 +12,11 @@ as_on_date,category,name,limit_inr,utilisation_inr,clause,notes
 2026-09-30,industry,Pharmaceuticals,,270000000,SIM-3.6,Simulated data: limit from R6 in catalogue/policy_rules.yaml
 2026-09-30,group,Northbridge Group,,220000000,SIM-3.6,Simulated data: fictitious group; limit from R6
 2026-09-30,group,Kaveri Industries Group,,90000000,SIM-3.6,Simulated data: fictitious group; limit from R6
+2026-09-30,bank_figure,Net worth,,185000000000,SIM-4.1,Simulated data: bank net worth (the internal limits' base)
+2026-09-30,bank_figure,Paid-up capital and reserves,,190000000000,SIM-4.1,Simulated data: base of the regulatory capital market exposure limits
+2026-09-30,bank_figure,Capital funds,,210000000000,SIM-4.1,Simulated data: base of the borrower limits
+2026-09-30,cme,Portfolio tentative exposure,,32000000000,SIM-4.2,Simulated data: includes pending IPO amounts
+2026-09-30,cme,Reported exposure,,29500000000,SIM-4.2,Simulated data: capital market exposure as reported on 30 Sep 2026
+2026-09-30,cme,Reported exposure % of net worth,,0.1595,SIM-4.2,Simulated data: reported exposure / net worth
+2026-09-30,cme,Main-board IPO exposure,,1800000000,SIM-4.3,Simulated data: main-board IPO holdings
+2026-09-30,cme,SME IPO exposure,,0,SIM-4.3,Simulated data: no SME IPO holdings

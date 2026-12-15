@@ -12,12 +12,16 @@ services:
   api:
     build: ./backend
     env_file: .env
-    environment: {DATABASE_URL: "postgresql+psycopg://copilot:copilot@db:5432/copilot"}
+    environment:
+      DATABASE_URL: "postgresql+psycopg://copilot:copilot@db:5432/copilot"
+      # The demo's simulated policy overlay (the bank's limit percentages; data/simulated/policy_overlay.yaml).
+      # A private evaluation run points this at the bank's own overlay under data/private instead.
+      POLICY_OVERLAY: /data/simulated/policy_overlay.yaml
     ports: ["8000:8000"]
     depends_on:
       db: {condition: service_healthy}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
-    volumes: ["./backend:/app", "./var:/app/var"]
+    volumes: ["./backend:/app", "./var:/app/var", "./data/simulated:/data/simulated:ro"]
   # worker: same image, command: python -m app.workers.worker  (enable when implemented)
 volumes:
   pgdata:

@@ -54,11 +54,24 @@ idempotent and reproducible (mock LLM replaying recorded answers; it prints a fi
 `docker compose down -v` drops the database to start again. The walkthrough is in
 [`docs/demo-script.md`](docs/demo-script.md). `make recalc-check` runs the LibreOffice reconciliation alone.
 
+The review screens:
+
+```bash
+cd frontend && npm install && npm run dev    # http://localhost:5173, calls the API through the dev proxy
+```
+
+With no `frontend/.env` the screens call the live API; `VITE_USE_MOCKS=true` serves mock data with no backend.
+Docker Compose reads the simulated bank limits from `data/simulated/policy_overlay.yaml` (`POLICY_OVERLAY`).
+
 ## Repo guide
 
 - [`CLAUDE.md`](CLAUDE.md): project context and working rules
 - [`docs/build-plan.md`](docs/build-plan.md): day-by-day plan to 20 Dec
 - [`docs/file-ownership.md`](docs/file-ownership.md): every file, its owner and status
+- [`docs/technical-note.md`](docs/technical-note.md): what the system does and how it is built
+- [`docs/evaluation-report.md`](docs/evaluation-report.md): scores against the rubric, latency, failure cases
+- [`docs/disclosure.md`](docs/disclosure.md): models, services, libraries and AI assistance used
+- [`docs/roadmap.md`](docs/roadmap.md) and [`infra/aws-plan.md`](infra/aws-plan.md): path to production, AWS plan and cost per IPO
 - [`docs/decisions/`](docs/decisions/): design decisions
 
 ## Team

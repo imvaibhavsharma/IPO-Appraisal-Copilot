@@ -275,8 +275,9 @@ with `value: null` carries the metric `status` (for example `Unsupported (missin
 `LimitRow`: `table, name, clause, limit, utilisation, pending, amount_tested, headroom, display: { limit, utilisation,
 pending, amount_tested, headroom }, status, status_reason, binding, snapshot_as_on, simulated`. The rows are the IC
 Note's limits tables (`table`: `Limits`, `Regulatory limits`), read from the latest records (backend
-`api/limits_view.py`). Headroom = limit − utilisation − pending commitments − amount tested; with no amount tested it
-is the amount available. Exactly one row has `binding: true` (smallest headroom) when any row has a headroom. A limit
+`api/limits_view.py`). `amount_tested` is the expected allotment (application / 25, the amount R6 tests: the policy's
+limits are in terms of allotment). Headroom = limit − utilisation − pending commitments − amount tested; with no
+application set it is the amount available. Exactly one row has `binding: true` (smallest headroom) when any row has a headroom. A limit
 or current exposure the version lacks gives `Manual review` with nulls; amounts resting on a document above the
 user's clearance are null with display `Restricted (Confidential)` (status and reason stay). `snapshot_as_on` may be
 null (date not known: `Manual review`).

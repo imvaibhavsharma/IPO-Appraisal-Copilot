@@ -10,11 +10,11 @@ recommends. Every number has a source a judge can click.
 ## Before the demo (about 10 minutes, once)
 
 1. Start Docker Desktop. Put the Tonbo PDFs in `data/raw/tonbo/` (never in git; see `data/sources.yaml`).
-2. `docker compose up -d --build`, then `make demo`. It takes eight to ten minutes (546 s and 552 s measured) and
-   ends with `fingerprint 47791532f2be31a7 (as expected)` and a summary of the case. A different fingerprint means an input or the code
-   changed: stop and check before presenting.
-3. Frontend: in `frontend/.env`, set `VITE_USE_MOCKS=false`, `VITE_API_BASE_URL=/api/v1` and
-   `VITE_DEMO_USER` to the reviewer's ID below. Then `npm run dev`.
+2. `docker compose up -d --build`, then `make demo`. It takes nine to twelve minutes on PostgreSQL and ends with
+   `fingerprint 4931351903f2fd45 (as expected)` and a summary of the case (SQLite gives the same fingerprint). A
+   different fingerprint means an input or the code changed: stop and check before presenting.
+3. Frontend: `cd frontend && npm install && npm run dev`. With no `frontend/.env` it calls the live API; pick the
+   demo user in the top bar (or set `VITE_DEMO_USER` to an ID below).
 4. Keep a second browser profile (or curl) logged in as the second reviewer, for the maker-checker approval.
 
 | Who | X-Demo-User / VITE_DEMO_USER | Role in the demo |
@@ -85,8 +85,9 @@ Exceptions → **Conflicting value, High: P/E at the upper band: computed 78.81 
 full-year PAT by post-issue shares.
 
 Say: "Two sources disagree beyond tolerance, so the system does not pick. A reviewer does, with a reason, and
-the choice is audited." As the **Demo Reviewer**, resolve it with a reason (for example "bank method: computed
-P/E used; printed P/E kept as the cited reference").
+the choice is audited." As the **Demo Reviewer**, click **Use the computed value** with a reason (for example
+"bank method: computed P/E used; printed P/E kept as the cited reference"). Choosing the printed value is refused:
+the outputs use the bank's method. Resolve both band ends.
 
 ### 5. Policy-limit check: industry pick, R6 (2:30–3:20) [required]
 
@@ -102,9 +103,16 @@ categories (Defence and Aerospace; Electronics and Electrical Equipment). The sy
 Say: "The same IPO passes or fails the bank's limit depending on a classification only a human can make. The
 rule is YAML; the numbers are code; the pick is the reviewer's, and it is in the audit trail."
 
-**Timing:** a pick takes effect after a re-run from Extraction, about 3 minutes. Live: pick Electronics (a
-correction on `bank.industry_category`, with a reason), start the re-run, go on to beats 6 and 7, then come
-back to R6 Fail. Show the Pass outcome from a screenshot taken in rehearsal.
+Below the rules, the **Limits** and **Regulatory limits** tables: each limit, the current exposure, pending
+commitments, the amount tested (the expected allotment, ₹15 crore) and the headroom, dated from the exposure
+summary (30 Sep 2026). Six are **Conditional** (headroom is indicative on a dated snapshot); the binding one is
+**Single IPO (internal): ₹55.5 crore limit, ₹40.5 crore headroom**. Single and group borrower stay **Manual
+review**: the simulated summary has no borrower exposure, and the system does not assume zero.
+
+**Timing:** a pick takes effect after a re-run from Extraction, about 6 minutes (357 s measured). For a recording,
+make the pick before and show its audit event. Live: pick Electronics (a correction on `bank.industry_category`,
+with a reason), start the re-run, go on to beats 6 and 7, then come back to R6 Fail. Show the Pass outcome from a
+screenshot taken in rehearsal.
 
 ### 6. Reviewer override: confirm the policy version (3:20–3:50) [required]
 
@@ -130,16 +138,25 @@ Show the High **Narrative guard** exception. Say: "The LLM never writes a number
 
 ### 8. Approve, outputs, audit trail (4:10–5:00)
 
-- As the **Second Reviewer**, approve an IC note section. The analyst cannot approve their own work. Each
+Before recording, as the Demo Reviewer: resolve the High **Narrative guard** exception (the sentence stays left
+out) once beat 7 is shown, confirm the policy version (beat 6), then generate outputs and approve all but one or
+two IC note sections as the Second Reviewer. Every section is approved one by one: there is no "approve all".
+
+- As the **Second Reviewer**, approve the last IC note sections. The analyst cannot approve their own work. Each
   approval records the record versions approved.
-- As the analyst, regenerate outputs (`POST /cases/{id}/outputs`, about 20 seconds): a new frozen version.
+- As the **Second Reviewer**, on the IC note screen, **Approve case** (`POST /cases/{id}/approve`). It is refused with the list of what
+  blocks it while an exception that must be cleared is open, outputs are older than the records, the policy
+  version is unconfirmed or a section is not approved. With all four cleared, the case is **Approved** (measured
+  in rehearsal). The Recommendation stays empty for the IC: the system never decides.
+- As the analyst, regenerate outputs (`POST /cases/{id}/outputs`, about 25 seconds): a new frozen version.
   Download the **IPO Working (Excel)**, live formulas reconciled against Python, and the **IC Note (Word and
   PDF)**. Both are stamped **"First draft · Simulated data"** with the case version and manifest hash, and stay
   Draft while blocking exceptions are open. The Excel's **Version changes** sheet shows what the DRHP printed
   differently: the offer for sale fell from 18,085,246 shares (DRHP cover) to 12,174,046 (RHP cover), and the
   objects wording changed; 66 other DRHP readings agree with the RHP. The DRHP is never used for a value.
 - Audit trail → every action, by whom, before and after: the conflict resolution, the industry pick, the policy
-  confirmation, the approval. Click **Verify**: the hash chain checks out (442 events after the load). Export CSV.
+  confirmation, the approval. Click **Verify**: the hash chain checks out (439 events after the load). Export CSV.
+  The **Exception Report** and **Audit Trail** are listed and downloaded with the Excel and IC Note.
 
 Say: "Append-only. A correction is a new version; the original reading is kept. Change one byte of history and
 the chain breaks."
@@ -152,11 +169,7 @@ the chain breaks."
 - **Frontend not reachable:** run the same steps with curl against `http://localhost:8000/api/v1`, with the
   `X-Demo-User` header.
 
-## What is missing for this flow (15 Dec 2026)
+## What is missing for this flow (16 Dec 2026)
 
-1. **Industry pick needs a 3-minute re-run.** The bank files are re-read only in a re-run from Extraction.
-2. **Frontend against the real API** (K6, Kushagra): every screen with `VITE_USE_MOCKS=false` on this case.
-3. **Case approval** (K3, Kushagra): approving the case as a whole (maker-checker), refused while blocking
-   exceptions are open.
-4. **Exception Report and Audit Trail as outputs** (K1, K2, Kushagra): listed and downloaded with the Excel and
-   IC Note.
+1. **Industry pick needs a 6-minute re-run.** The bank files are re-read only in a re-run from Extraction.
+   Make the pick before recording.

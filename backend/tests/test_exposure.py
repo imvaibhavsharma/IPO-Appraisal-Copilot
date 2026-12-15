@@ -15,6 +15,9 @@ SIM = Path(__file__).resolve().parents[2] / "data" / "simulated"
 IST = timezone(timedelta(hours=5, minutes=30))
 AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
 TONBO = "Tonbo Imaging India Limited"
+# Bank-wide figures in the simulated summary: read for every issuer, so they never say anything about one issuer.
+BANK_WIDE = {"bank.net_worth", "bank.paid_up_capital_reserves", "bank.capital_funds", "bank.cme_portfolio_tentative",
+             "bank.cme_reported", "bank.cme_reported_pct_net_worth", "bank.cme_mainboard_ipo", "bank.cme_sme_ipo"}
 
 
 @pytest.fixture
@@ -65,10 +68,11 @@ def test_group_commitments_and_later_commitments_are_point_in_time(files):
 
 def test_missing_industry_or_rows_are_reported_never_zero(files):
     found = bank_fields(*files, issuer=TONBO, industry=None, group=None, as_of=AS_OF)
-    assert set(by_field(found)) == {"bank.existing_holding_shares", "bank.group_rows"}
+    assert set(by_field(found)) - BANK_WIDE == {"bank.existing_holding_shares", "bank.group_rows"}
+    assert BANK_WIDE <= set(by_field(found))                     # read even with no industry or group
     assert any("industry is not resolved" in i and "R6" in i for i in found.issues)
     other = bank_fields(*files, issuer="Another Issuer Limited", industry="Space", group=None, as_of=AS_OF)
-    assert by_field(other).keys() == {"bank.industry_pending_commitments", "bank.group_rows"}
+    assert by_field(other).keys() - BANK_WIDE == {"bank.industry_pending_commitments", "bank.group_rows"}
     assert any("no holding_shares row" in i for i in other.issues)
     assert any("no industry row named 'Space'" in i for i in other.issues)
     no_ledger = bank_fields(files[0], None, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
@@ -133,7 +137,7 @@ def test_store_cites_cells_once_and_refuses_simulated_data_not_marked_simulated(
     found = bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
     summary, ledger = doc("exposure_summary.csv", True), doc("pending_commitments.csv", False)
     added = store_candidates(session, case.id, summary, found, ledger_document=ledger)
-    assert {c.field_name for c in added} == {"bank.existing_holding_shares", "bank.industry_utilisation",
+    assert {c.field_name for c in added} - BANK_WIDE == {"bank.existing_holding_shares", "bank.industry_utilisation",
                                              "bank.group_rows"}
     util = next(c for c in added if c.field_name == "bank.industry_utilisation")
     assert (util.method, util.page_index, util.page_label, util.value) == (ExtractionMethod.PARSER, 0, "E8",
@@ -306,3 +310,61 @@ def test_the_case_pins_the_exposure_summary_it_read_once_and_audited(session, tm
     events = list(session.scalars(select(AuditEvent).where(AuditEvent.action == "case.exposure_pinned")))
     assert len(events) == 1 and events[0].after_value == {"exposure_document_id": str(docs[0].id),
                                                            "file_name": "exposure_summary.csv"}
+
+
+def test_an_undated_summary_takes_the_date_printed_in_it_once_and_audited(session, tmp_path):
+    """The limits check needs the exposure figure's date. A summary uploaded without one takes its single as_on_date
+    (audited, once)."""
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from app.core.storage import LocalStorage
+    from app.models.audit_event import AuditEvent
+    from app.models.case import Case
+    from app.models.enums import Confidentiality, DocumentType, IpoType
+    from app.pipeline import orchestrator
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+
+    store = LocalStorage(tmp_path)
+
+    def run(document_date):
+        case = Case(issuer_name=TONBO, ipo_type=IpoType.MAINBOARD, created_by="test", appraisal_as_of=AS_OF)
+        session.add(case)
+        session.flush()
+        meta = DocumentMeta("exposure_summary.csv", DocumentType.EXPOSURE_SUMMARY, Confidentiality.CONFIDENTIAL,
+                            simulated=True, document_date=document_date)
+        doc = ingest(session, store, (SIM / "exposure_summary.csv").read_bytes(), meta, uploaded_by="test").document
+        issues: list[str] = []
+        for _ in range(2):
+            orchestrator._read_bank_files(session, store, case.id, [doc], issues)
+        return doc, issues
+
+    doc, issues = run(None)
+    assert doc.document_date == date(2026, 9, 30)
+    events = list(session.scalars(select(AuditEvent).where(AuditEvent.action == "document.date_read")))
+    assert len(events) == 1 and events[0].before_value == {"document_date": None}
+    assert events[0].after_value == {"document_date": "2026-09-30", "from": "as_on_date column"}
+    assert not any("declared date" in i for i in issues)
+
+
+def test_a_declared_summary_date_is_kept_and_a_different_printed_date_is_reported(session, tmp_path):
+    from datetime import date
+
+    from app.core.storage import LocalStorage
+    from app.models.case import Case
+    from app.models.enums import Confidentiality, DocumentType, IpoType
+    from app.pipeline import orchestrator
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+
+    store = LocalStorage(tmp_path)
+    case = Case(issuer_name=TONBO, ipo_type=IpoType.MAINBOARD, created_by="test", appraisal_as_of=AS_OF)
+    session.add(case)
+    session.flush()
+    meta = DocumentMeta("exposure_summary.csv", DocumentType.EXPOSURE_SUMMARY, Confidentiality.CONFIDENTIAL,
+                        simulated=True, document_date=date(2026, 10, 1))
+    doc = ingest(session, store, (SIM / "exposure_summary.csv").read_bytes(), meta, uploaded_by="test").document
+    issues: list[str] = []
+    orchestrator._read_bank_files(session, store, case.id, [doc], issues)
+    assert doc.document_date == date(2026, 10, 1)
+    assert any("declared date 2026-10-01" in i and "2026-09-30" in i for i in issues)

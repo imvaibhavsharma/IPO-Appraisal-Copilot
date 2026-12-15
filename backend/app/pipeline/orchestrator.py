@@ -285,6 +285,7 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                 if f.reporting_basis == ReportingBasis.NOT_APPLICABLE and f.availability == Availability.AVAILABLE}
     doc, summary = read["summary"]
     ledger_doc, ledger = read.get("ledger", (None, None))
+    _date_summary(session, doc, summary.as_on, issues)
     if case.exposure_document_id != doc.id and not (summary.as_on and summary.as_on > case.appraisal_as_of.date()):
         _pin_exposure(session, case, doc)                        # the summary the bank fields come from
     picked = resolved.get("bank.industry_category")          # a reviewer's pick or an earlier mapping
@@ -298,6 +299,23 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                                 category=picked if isinstance(picked, str) and found.industry_mapping is None
                                 else None)                     # mapped again: the pick was not a bank row
     return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
+
+
+def _date_summary(session: Session, doc: Document, printed: Any, issues: list[str]) -> None:
+    """The limits check needs the exposure figure's date. An undated summary takes the one as_on_date printed in it
+    (audited, once); a declared date is kept, and a different printed date is reported, never picked silently."""
+    from app.core.audit_chain import append_event
+
+    if printed is None:
+        return
+    if doc.document_date is None:
+        doc.document_date = printed
+        append_event(session, actor="system:s4_bank_files", action="document.date_read", record_type="document",
+                     record_id=doc.id, source_document_id=doc.id, before_value={"document_date": None},
+                     after_value={"document_date": printed.isoformat(), "from": "as_on_date column"})
+    elif doc.document_date != printed:
+        issues.append(f"{doc.file_name}: declared date {doc.document_date} differs from the as_on_date printed in "
+                      f"the file ({printed}); the declared date is kept for the limits check")
 
 
 def _pin_exposure(session: Session, case: Any, doc: Document) -> None:

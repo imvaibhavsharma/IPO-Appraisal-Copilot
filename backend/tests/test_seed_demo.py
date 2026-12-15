@@ -60,6 +60,18 @@ def test_the_fingerprint_carries_no_ids(session):
     assert a == b and len(a) == 16 and summary["fields"] == 0
 
 
+def test_a_json_value_is_fingerprinted_the_same_on_sqlite_and_postgresql():
+    """PostgreSQL's JSONB gives a stored object back with its keys reordered; SQLite keeps them as written. The
+    fingerprint compares the content, so the same inputs give the same fingerprint on both databases."""
+    from decimal import Decimal
+
+    written = [{"name": "A", "shares": "10", "bbox": [1.0, 2.0], "category": None}]
+    reordered = [{"bbox": [1.0, 2.0], "category": None, "name": "A", "shares": "10"}]
+    assert seed_demo.canonical(written) == seed_demo.canonical(reordered)
+    assert seed_demo.canonical(Decimal("700.00")) == repr(Decimal("700.00"))      # scalars as before
+    assert seed_demo.canonical([{"a": 1}]) != seed_demo.canonical([{"a": 2}])
+
+
 def test_stage_timings_print_one_line_of_seconds_per_stage_in_run_order():
     result = {"extraction": {"timings": {"s2_parse": 12.34, "s5_validate": 0.5}},
               "generate": {"timings": {"s6_calculate": 1.0, "s8_excel": 20.06}}}

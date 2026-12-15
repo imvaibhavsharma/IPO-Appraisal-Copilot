@@ -11,7 +11,7 @@ IPO Working and IC Note are Confidential: they stay in `data/private/` and no fi
 | Run | Inputs | Scored against | Reproducible by |
 | --- | --- | --- | --- |
 | **A. Bank package** | The official input package for Tonbo (RHP, the English and Jansatta price band ads as scans, anchor intimation letter, two NSE filings, rating rationale), all filed as Confidential, and the bank's exposure summary and commitment ledger | The bank's expected IPO Working and IC Note, entered value by value as an answer key (`eval_gold.py --expected`) | Team only (the package is Confidential) |
-| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `47791532f2be31a7`) |
+| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `4931351903f2fd45`) |
 
 Both runs use the same code and the same Docker image: SQLite, the `mock` LLM provider replaying recorded
 answers (no network during the run), LibreOffice headless to recalculate the workbook, Tesseract for scanned
@@ -76,7 +76,9 @@ Run B (Public demo), 386 s end to end. The stages are the same, with these diffe
 | 8 Narrative | 17.3 | Two sections: the RHP passages for each one, the recorded answers replayed, every sentence checked by the narrative guard |
 | 8 IC Note and store | 1.5 | |
 
-The run loads the same results as the frozen demo: seed fingerprint `47791532f2be31a7` (as expected). Gold set:
+The run loaded the frozen demo of 15 Dec (seed fingerprint `47791532f2be31a7`). On 16 Dec the demo was re-frozen as
+`4931351903f2fd45`, the same on SQLite and PostgreSQL: the simulated exposure summary gained bank figures and CME
+rows, so the limits tables fill. No RHP reading changed, so the gold-set scores below still hold. Gold set:
 30 / 31 correct (97%) and 30 / 30 cited on the gold page and box (100%). The one missing value is the
 issuer-reported revenue growth (§5, case 3).
 

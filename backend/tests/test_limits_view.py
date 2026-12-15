@@ -65,14 +65,23 @@ def case(engine, tmp_path):
 
 
 def _rows(engine, case, user, amount=None):
+    """amount: the expected allotment (metric allotment_amount_25x, the amount R6 tests: the policy's limits are in
+    terms of allotment); the application is 25 times it."""
     from app.api.case_view import rules_for
     from app.api.limits_view import limit_rows
     from app.api.serializers import CaseContext
+    from app.models.calculated_metric import CalculatedMetric
     from app.models.case import Case
+    from app.models.enums import ReportingBasis
 
     with Session(engine) as s:
         c = s.get(Case, case.id)
-        c.amount_tested = amount
+        if amount is not None:
+            c.amount_tested = amount * 25
+            s.add(CalculatedMetric(case_id=c.id, metric="allotment_amount_25x", result=amount, formula="x",
+                                   unit="INR", reporting_basis=ReportingBasis.NOT_APPLICABLE, calc_code_version="t",
+                                   created_by="test", inputs=[]))
+            s.flush()
         return {(r["table"], r["name"]): r for r in limit_rows(s, c, CaseContext(s, c.id), user, rules_for(c))}
 
 
@@ -83,6 +92,7 @@ def test_each_limit_of_the_ic_note_tables_shows_its_headroom_and_the_smallest_is
         str(100 * CR), str(70 * CR), "0", str(10 * CR), str(20 * CR))
     assert direct["status"] == "Conditional" and direct["snapshot_as_on"] == "2026-09-30" and direct["simulated"]
     assert "includes pending IPO amounts" in direct["status_reason"]
+    assert "expected allotment" in direct["status_reason"]                  # not the application (25 times it)
     single = rows[("Limits", "Single IPO (internal)")]                  # per issue: nothing used before
     assert (single["utilisation"], single["headroom"]) == ("0", str(10 * CR))
     mainboard = rows[("Limits", "Total main-board IPOs (internal)")]    # 50 - 45 - 10 < 0
