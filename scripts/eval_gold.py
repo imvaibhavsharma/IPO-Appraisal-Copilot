@@ -11,6 +11,11 @@ Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and c
   policy (rule status and value), completeness (IC Note sections). A value is converted to the key's display unit
   and rounded as the key says (`display: [unit, dp, rounding]`), then compared as text. Entries marked to_confirm
   or excluded are listed, never scored.
+- The key holds only the bank's expected values, as the bank states them. Where the system records the same fact
+  in another representation, an explicit mapping (EQUIVALENT_REPRESENTATIONS) converts the system's value to the
+  key's representation before comparing, and the row shows both. One entry today: R7, where the bank states the
+  stop loss per share (₹35) and the rule records the trigger price (₹665 = price × 0.95): stop loss per share =
+  trigger × (1 − factor) / factor, the factor being R7's own threshold. Nothing else is converted.
 - `--raw DIR` runs stages 2–5 (orchestrator.run_extraction) on the case's documents in DIR in a throwaway SQLite
   database and storage; `--case-id ID` scores a case already in DATABASE_URL. With `--raw`, `--outputs DIR` also
   runs stages 6–8 (orchestrator.run_generate) and writes the IPO Working and the IC Note (.docx, .pdf) into DIR.
@@ -227,6 +232,21 @@ def _pick(cands: list[Any], basis: str | None, period: str | None, price: str | 
     return sorted(hits, key=lambda r: order.get(r.reporting_basis.value, 3))[0] if hits else None
 
 
+def _stop_loss_per_share(trigger: Decimal, test: Any) -> Decimal | None:
+    """R7 records the trigger price (price x factor); the bank states the stop loss per share (price x (1 - f))."""
+    try:
+        f = Decimal(str((test.threshold or {}).get("value")))
+    except ArithmeticError:
+        return None
+    return trigger * (1 - f) / f if 0 < f < 1 else None
+
+
+# rule -> (the key's representation, conversion of the system's recorded value). Documented in the module header.
+EQUIVALENT_REPRESENTATIONS: dict[str, tuple[str, Any]] = {
+    "R7": ("stop loss per share", _stop_loss_per_share),
+}
+
+
 def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sections: list[str],
                    key: dict) -> list[KeyRow]:
     """fields/metrics/tests: latest records of the case; sections: its IC Note section names in order."""
@@ -256,6 +276,7 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
         rows.append(KeyRow("numerical", item, e["expected"], shown(got, e.get("display")), status, got is not None,
                            ok, traced))
     by_rule = {t.rule_id: t for t in tests}
+    shown_as: dict[str, str] = {}
     for e in key.get("policy", []):
         if e["rule"] == "DEVIATION":                   # the note's Deviation line: the deviations recorded, if any
             refs = [t.deviation_reference for t in tests if t.deviation_reference]
@@ -272,11 +293,18 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
             got_value = Decimal(raw) if raw is not None and e.get("display") else raw
         except ArithmeticError:
             got_value = raw
+        if t is not None and e["rule"] in EQUIVALENT_REPRESENTATIONS and isinstance(got_value, Decimal):
+            name, convert = EQUIVALENT_REPRESENTATIONS[e["rule"]]
+            converted = convert(got_value, t)
+            if converted is not None:
+                shown_as[e["rule"]] = f" ({name} from the recorded {shown(got_value, e.get('display'))})"
+                got_value = converted
         ok_status = e.get("expected_status") is None or got_status == e["expected_status"]
         ok_value = "expected_value" not in e or matches(got_value, e["expected_value"], e.get("display"))
         ok = t is not None and ok_status and ok_value
         rows.append(KeyRow("policy", e["rule"], f"{e.get('expected_status')} {e.get('expected_value', '')}".strip(),
-                           f"{got_status} {shown(got_value, e.get('display')) if e.get('display') else got_value}",
+                           f"{got_status} {shown(got_value, e.get('display')) if e.get('display') else got_value}"
+                           + shown_as.get(e["rule"], ""),
                            e.get("status", "scored"), t is not None, ok, ok and bool(t.inputs_used)))
     for e in key.get("limits", []):
         status = e.get("status", "scored")

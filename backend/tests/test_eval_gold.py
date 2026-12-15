@@ -123,3 +123,14 @@ def test_a_limit_the_engine_computes_is_scored_on_its_metric():
     cap, bank = eval_gold.score_expected([], metrics, [], [], key)
     assert cap.correct and cap.traced and cap.got == "3.44"
     assert not bank.found and not bank.correct
+
+
+def test_r7_trigger_price_is_mapped_to_the_banks_stop_loss_per_share_explicitly():
+    key = {"policy": [{"rule": "R7", "expected_status": None, "expected_value": "35.00",
+                       "display": ["inr", 2, "half_up"]}]}
+    r7 = SimpleNamespace(rule_id="R7", status=SimpleNamespace(value="Conditional"), inputs_used=[{"k": 1}],
+                         threshold={"value": "0.95"}, actual_value={"Upper band": "665.0000", "Lower band": "631.75"},
+                         deviation_reference=None)
+    (row,) = eval_gold.score_expected([], [], [r7], [], key)
+    assert row.correct and "stop loss per share from the recorded 665.00" in row.got
+    assert set(eval_gold.EQUIVALENT_REPRESENTATIONS) == {"R7"}                   # nothing else is converted
