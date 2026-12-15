@@ -61,7 +61,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 51 | `backend/app/pipeline/s5_validate/accounting_checks.py` | 5 Validate | Seven accounting consistency checks per reporting basis (check 2 deducts exceptional items as Schedule III prints them: sign-off pending) | Vaibhav | done | ✓ |
 | 52 | `backend/app/pipeline/s5_validate/availability.py` + `backend/tests/test_availability.py` | 5 Validate | Marks missing fields critical/non-critical and applies rule-based Not applicable | Vaibhav | done | ✓ |
 | 53 | `backend/app/pipeline/s5_validate/confidence.py` + `backend/tests/test_confidence.py` | 5 Validate | Runs the accounting checks on resolved values; lowers covered fields to Low with one exception per failing check; restores and resolves when it passes; never lowers reviewer-confirmed values | Vaibhav | done | ✓ |
-| 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time | Kushagra | stub |  |
+| 54 | `backend/app/pipeline/s5_validate/snapshots.py` | 5 Validate | Flags stale and post-decision snapshots against the appraisal as-of time; post-decision and unapproved ones left out of resolution | Vaibhav | done |  |
 | 55 | `backend/app/pipeline/s6_calculate/registry.py` | 6 Calculate | Metric registry: formula text, Excel formula, inputs, unit, period rule per metric | Vaibhav | done | ✓ |
 | 56 | `backend/app/pipeline/s6_calculate/graph.py` | 6 Calculate | Metric dependency graph; cycle check at start-up; downstream recompute set | Vaibhav | done |  |
 | 57 | `backend/app/pipeline/s6_calculate/financial.py` | 6 Calculate | Financial metrics: growth, CAGR, margins, ROE, ROCE, D/E, coverage, days, cash conversion | Vaibhav | done | ✓ |

@@ -60,7 +60,7 @@ from app.pipeline.s4_extract import (
 )
 from app.pipeline.s4_extract.period_basis import find_basis_statements
 from app.pipeline.s5_validate.availability import mark_availability
-from app.pipeline.s5_validate import confidence
+from app.pipeline.s5_validate import confidence, snapshots
 from app.pipeline.s5_validate.resolver import resolve_case
 
 OFFER = {DocumentType.RHP, DocumentType.DRHP, DocumentType.RHP_ADDENDUM}
@@ -195,6 +195,7 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
                 _read_vision(session, storage, case_id, doc, data, text_pages, found, read_pages, out,
                              llm_provider=llm_provider, record_llm=record_llm)
     with timed(out.timings, "s5_validate"):
+        out.exceptions += len(snapshots.flag_snapshots(session, case_id))   # post-decision ones are left out
         resolved = resolve_case(session, case_id)
     with timed(out.timings, "s4_extract"):
         again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
@@ -213,7 +214,7 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
     out.checks = {s: sum(1 for r in checked.results if r.status.value == s) for s in ("Pass", "Fail", "Not checked")}
     out.fields_written = len(resolved.written) + len(marked.written)
     out.conflicts = resolved.conflicts
-    out.exceptions = len(resolved.exceptions) + len(marked.exceptions) + len(checked.raised)
+    out.exceptions += len(resolved.exceptions) + len(marked.exceptions) + len(checked.raised)
     return out
 
 

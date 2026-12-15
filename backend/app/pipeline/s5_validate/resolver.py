@@ -342,9 +342,10 @@ def _validation_basis(live: list[Cand]) -> ValidationBasis | None:
 
 def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozenset = frozenset(),
                   case_doc_types: frozenset = frozenset(), as_of: date | None = None,
-                  scopes: dict[str, str] | None = None) -> Resolution:
+                  scopes: dict[str, str] | None = None, excluded: dict[Any, str] | None = None) -> Resolution:
     """One field, basis and period. Never picks between candidates that disagree. scopes: the case's current
-    industry category and group by dimension; a bank figure read for another one is left out."""
+    industry category and group by dimension; a bank figure read for another one is left out. excluded: documents
+    whose readings are left out, with why (a post-decision or unapproved snapshot, s5_validate/snapshots.py)."""
     first = cands[0]
     live: list[Cand] = []
     left_out: list[tuple[Cand, str, str]] = []
@@ -359,6 +360,8 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
             left_out.append((c, "replaced", "superseded: a later version of this document is in the case"))
         elif c.doc_type == "drhp" and later_offer:
             left_out.append((c, "superseded_by_rhp", "superseded: the RHP replaces the DRHP"))
+        elif excluded and c.document_id in excluded:
+            left_out.append((c, "excluded_snapshot", excluded[c.document_id]))
         elif as_of is not None and c.document_date is not None and c.document_date > as_of:
             left_out.append((c, "after_as_of", f"published {c.document_date.isoformat()}, after the appraisal as-of"))
         else:
@@ -514,8 +517,11 @@ def _resolve_all(session: Session, case_id: Any, hierarchy: Hierarchy) -> tuple[
     cands, rows, docs = load_candidates(session, case_id)
     replaced = frozenset(d.replaces_id for d in docs if d.replaces_id is not None)
     as_of = case.appraisal_as_of.date() if case is not None and case.appraisal_as_of else None
+    from app.pipeline.s5_validate.snapshots import excluded_documents
+
     return resolve(cands, hierarchy, replaced=replaced, case_doc_types=frozenset(d.doc_type.value for d in docs),
-                   as_of=as_of, scopes=_current_scopes(session, case_id)), rows
+                   as_of=as_of, scopes=_current_scopes(session, case_id),
+                   excluded=excluded_documents(session, case_id)), rows
 
 
 def resolutions(session: Session, case_id: Any, *, hierarchy: Hierarchy | None = None) -> list[Resolution]:
