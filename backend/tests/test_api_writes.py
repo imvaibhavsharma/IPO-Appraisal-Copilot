@@ -368,6 +368,42 @@ def test_deviation_keeps_fail_and_changes_the_conclusion(client, engine, generat
     assert "policy.deviation_recorded" in _actions(engine, cid)
 
 
+def test_confirm_policy_version_lifts_only_the_unconfirmed_cap_and_is_audited(client, engine, generated,
+                                                                             users):  # noqa: F811
+    cid = generated.case.id
+    before = client.get(f"{V}/cases/{cid}/policy-checks", headers=as_user(users.reviewer)).json()
+    assert before["policy_confirmed"] is False and before["policy_confirmation"] is None
+    assert "policy version unconfirmed" in before["conclusion"]["reasons"]
+    url = f"{V}/cases/{cid}/policy-version/confirm"
+    body = {"version_label": "Investment Policy (test)", "effective_date": "2026-04-01",
+            "reason": "Version confirmed with the bank's policy team"}
+    assert client.post(url, headers=as_user(users.analyst), json=body).status_code == 403       # a reviewer's act
+    assert client.post(url, headers=as_user(users.reviewer), json={**body, "reason": ""}).status_code == 422
+    assert client.post(url, headers=as_user(users.reviewer),
+                       json={**body, "effective_date": "1 April"}).status_code == 422
+    r = client.post(url, headers=as_user(users.reviewer), json=body)
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert after["policy_confirmed"] is True and after["policy_confirmation"]["applies"] is True
+    assert after["policy_confirmation"]["version_label"] == "Investment Policy (test)"
+    assert "policy version unconfirmed" not in after["conclusion"]["reasons"]
+    assert after["policy_version"] == before["policy_version"]                    # the rules file is not edited
+    assert [t["status"] for t in after["rules"]] == [t["status"] for t in before["rules"]]
+    assert "policy.version_confirmed" in _actions(engine, cid)
+
+
+def test_a_confirmation_applies_only_to_the_rule_set_it_was_given_on():
+    from dataclasses import replace
+
+    from app.pipeline.s7_policy.confirmation import fingerprint
+    from app.pipeline.s7_policy.loader import load_rules
+
+    rules = load_rules()
+    moved = replace(rules, rules=tuple(replace(r, threshold={"value": "0.02"}) if r.id == "R5" else r
+                                       for r in rules.rules))
+    assert fingerprint(rules) == fingerprint(load_rules()) != fingerprint(moved)
+
+
 def test_policy_checks_shape_matches_the_mock(client, generated, users):  # noqa: F811
     body = client.get(f"{V}/cases/{generated.case.id}/policy-checks", headers=as_user(users.reviewer)).json()
     mock = _mock("policy-checks.json")

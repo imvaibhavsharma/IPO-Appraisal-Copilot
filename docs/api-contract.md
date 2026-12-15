@@ -225,6 +225,7 @@ the caveat and a click-to-source link (Tonbo: FY25 revenue growth 9.55%, RHP pri
 | --- | --- | --- | --- |
 | `GET /cases/{case_id}/policy-checks` |  | `PolicyChecks` | `policy-checks.json` (R1–R7; the live API also returns the six checklist rules, RBI_DEFAULTER … CONFLICT_OF_INTEREST, in the same shape) |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/override` | `{ base_version, status, reviewer_note }` (Reviewer) | `ComplianceTest` | none |
+| `POST /cases/{case_id}/policy-version/confirm` | `{ version_label, effective_date: "YYYY-MM-DD", reason }` (Reviewer; not the case's maker) | `PolicyChecks`, now with `policy_confirmed` and `policy_confirmation` `{version_label, effective_date, rules_version, policy_version, fingerprint, confirmed_by, reason, seq, applies}` | none. Lifts only the "policy version unconfirmed" cap on the conclusion; no rule status changes. A confirmation applies only while the rule set has the fingerprint it was given on |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/deviation` | `{ base_version, deviation_reference, reviewer_note }` (IC member) | `ComplianceTest`; the status stays `Fail`, the deviation is shown beside it | none |
 
 `PolicyChecks`: `{ case_id, rules_version, policy_version, policy_confirmed, simulated, simulated_label, amount_tested:

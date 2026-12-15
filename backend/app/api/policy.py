@@ -6,6 +6,9 @@ Policy checks: the case's compliance tests with the conclusion, the amount teste
 - PUT /cases/{id}/amount-tested (Analyst, with a reason): sets Case.amount_tested (the analyst's assumption for
   headroom; not a recommendation), audits it, re-runs stages 6-7 (calculate_case with the amount, evaluate_case)
   and returns the re-evaluated policy checks.
+- POST /cases/{id}/policy-version/confirm (Reviewer, not the case's maker; version label, optional date, reason):
+  records the reviewer's confirmation of the policy version (s7_policy/confirmation.py) for the case's exact rule
+  set, audited; it lifts the unconfirmed-policy cap on the conclusion and nothing else.
 - POST /cases/{id}/policy-checks/{rule_id}/deviation (IC member, with a note): records the deviation reference
   and who approved it on a new version of a Fail test. The status stays Fail; the conclusion shows "Eligible only
   under approved deviation". evaluate_case carries the deviation into later versions.
@@ -45,6 +48,7 @@ from app.models.user import User
 router = APIRouter()
 Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
 IcMember = Annotated[User, Depends(deps.require_role(Role.IC_MEMBER))]
+Reviewer = Annotated[User, Depends(deps.require_role(Role.REVIEWER))]
 SIMULATED_LABEL = "Simulated data"
 
 
@@ -57,6 +61,8 @@ def _test_json(t: ComplianceTest, rc: RecordContext, users: dict, ruleset: Any) 
 
 
 def policy_checks(db: Session, case: Case) -> dict:
+    from app.pipeline.s7_policy.confirmation import confirmation, is_confirmed
+
     rules = rules_for(case)
     users = users_by_id(db)
     rc = RecordContext(CaseContext(db, case.id))
@@ -65,13 +71,24 @@ def policy_checks(db: Session, case: Case) -> dict:
     simulated = any(i["simulated"] for i in items)
     c = conclusion_of(db, case)
     return {"case_id": str(case.id), "rules_version": rules.rules_version, "policy_version": rules.policy_version,
-            "policy_confirmed": rules.confirmed, "simulated": simulated,
+            "policy_confirmed": is_confirmed(db, case.id, rules),
+            "policy_confirmation": _confirmation_json(confirmation(db, case.id, rules), users),
+            "simulated": simulated,
             "simulated_label": SIMULATED_LABEL if simulated else None,
             "amount_tested": amount_tested(db, case, users), "rules": items,
             "limits": [],                              # not computed by the pipeline yet (see the header)
             "conclusion": {"text": c.text, "failing": list(c.failing), "failing_clauses": list(c.failing_clauses),
                            "deviations": list(c.deviations), "manual_review": list(c.manual_review),
                            "conditions": list(c.conditions), "reasons": list(c.reasons)}}
+
+
+def _confirmation_json(c: dict | None, users: dict) -> dict | None:
+    if c is None:
+        return None
+    return {"version_label": c.get("version_label"), "effective_date": c.get("effective_date"),
+            "confirmed_by": actor_display(c["confirmed_by"], users)[0], "reason": c.get("reason"),
+            "rules_version": c.get("rules_version"), "policy_version": c.get("policy_version"),
+            "fingerprint": c.get("fingerprint"), "seq": c.get("seq"), "applies": c["applies"]}
 
 
 @router.get("/cases/{case_id}/policy-checks")
@@ -104,6 +121,40 @@ def set_amount_tested(case_id: str, body: AmountTested, user: Analyst, db: deps.
                  after_value={"amount_tested": dec(amount),
                               "note": AMOUNT_NOTE})
     writes.rerun_downstream(db, case, actor)
+    db.commit()
+    return policy_checks(db, case)
+
+
+class PolicyVersion(BaseModel):
+    version_label: str | None = None
+    effective_date: str | None = None
+    reason: str | None = None
+
+
+@router.post("/cases/{case_id}/policy-version/confirm")
+def confirm_policy_version(case_id: str, body: PolicyVersion, user: Reviewer, db: deps.DB) -> dict:
+    from datetime import date
+
+    from app.pipeline.s7_policy.confirmation import ACTION, fingerprint
+
+    case = deps.get_case(db, case_id)
+    deps.ensure_case_writable(case)
+    deps.ensure_not_running(case)
+    reason = deps.require_reason(body.reason)
+    label = deps.require_reason(body.version_label, "version_label")
+    if body.effective_date:
+        try:
+            date.fromisoformat(body.effective_date)
+        except ValueError:
+            raise validation_error("effective_date is an ISO date (YYYY-MM-DD)", field="effective_date") from None
+    deps.ensure_not_maker(user, case.created_by, "this case")
+    rules = rules_for(case)
+    append_event(db, actor=deps.actor_of(user), action=ACTION, record_type="case", record_id=case.id,
+                 case_id=case.id, reason=reason,
+                 before_value={"policy_version": rules.policy_version},
+                 after_value={"version_label": label, "effective_date": body.effective_date,
+                              "rules_version": rules.rules_version, "policy_version": rules.policy_version,
+                              "fingerprint": fingerprint(rules)})
     db.commit()
     return policy_checks(db, case)
 

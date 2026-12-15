@@ -314,7 +314,9 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     stamp = make_stamp(case=case, version=cv, draft=draft_reasons(frozen), documents=docs,
                        template_version=case.template_version or ic_note.TEMPLATE_VERSION,
                        generated_at=generated_at or datetime.now(UTC), issuer=legal)
-    conclusion = conclude(frozen.tests, policy_confirmed=rules.confirmed).text
+    from app.pipeline.s7_policy.confirmation import is_confirmed
+
+    conclusion = conclude(frozen.tests, policy_confirmed=is_confirmed(session, case_id, rules)).text
     params = params_from_ruleset(rules)
     assumptions = {f"param.{k}": v for k, v in params.items()}
     if amount_tested is not None:

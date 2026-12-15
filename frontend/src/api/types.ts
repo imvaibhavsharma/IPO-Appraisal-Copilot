@@ -375,11 +375,25 @@ export interface Conclusion {
   reasons: string[];
 }
 
+export interface PolicyConfirmation {
+  version_label: string;
+  effective_date: string;
+  rules_version: string;
+  policy_version: string;
+  fingerprint: string;
+  confirmed_by: string | null;
+  reason: string;
+  seq: number;
+  applies: boolean;
+}
+
 export interface PolicyChecks {
   case_id: Uuid;
   rules_version: string;
   policy_version: string;
   policy_confirmed: boolean;
+  /** The reviewer's latest "Confirm policy version"; `applies` is false once the rule set has changed. */
+  policy_confirmation: PolicyConfirmation | null;
   simulated: boolean;
   simulated_label: string;
   amount_tested: AmountTested | null;

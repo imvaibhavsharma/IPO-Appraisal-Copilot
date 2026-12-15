@@ -7,6 +7,7 @@
   "rules_version": "0.1.0-draft",
   "policy_version": "UNCONFIRMED",
   "policy_confirmed": false,
+  "policy_confirmation": null,
   "simulated": true,
   "simulated_label": "Simulated data",
   "amount_tested": {

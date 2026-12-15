@@ -84,7 +84,9 @@ def rules_for(case: Case) -> Any:
 
 def conclusion_of(db: Session, case: Case) -> Any:
     """design §8.2, computed by the policy package from the stored compliance tests."""
-    return conclude(latest_tests(db, case.id), policy_confirmed=rules_for(case).confirmed)
+    from app.pipeline.s7_policy.confirmation import is_confirmed
+
+    return conclude(latest_tests(db, case.id), policy_confirmed=is_confirmed(db, case.id, rules_for(case)))
 
 
 def exception_counts(excs: list[ExceptionRecord]) -> dict:
