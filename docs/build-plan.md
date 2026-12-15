@@ -46,6 +46,37 @@ Submission deliverables (besides the code and the demo):
 - **Productionisation roadmap.**
 - **Disclosure** of every external model, API and library (Groq and its models included).
 
+## Work split from 15 Dec (Vaibhav and Kushagra)
+
+Rashmi has no new work for now; the frontend stays as merged in PR #2. Kushagra's items need no file from
+`data/private/`: tests use synthetic values or `data/simulated/`. Each item: branch `feat/<item>`, test first,
+`make test` and `make lint` green, fast-forward into `main`, update the row in `file-ownership.md`.
+
+**Kushagra** (API, outputs, tests, deliverable documents)
+
+| # | Item | Files | Done when |
+| --- | --- | --- | --- |
+| K1 | Exception Report: exceptions grouped by type and severity, each row with its linked records and source page (document, page label, PDF page); built from the frozen case version and stamped with its manifest hash; listed by `GET /outputs` as kind "Exception Report" | `s8_generate/exception_report.py`, `api/outputs.py`, `tests/test_exception_report.py` | Every row links to a source page; xlsx (and pdf through LibreOffice) downloads from the API |
+| K2 | Audit Trail export: move the CSV logic out of `api/audit.py` into `audit_export.py` with the problem statement's columns; also produced with the outputs as kind "Audit Trail" (xlsx) with the chain verification result | `s8_generate/audit_export.py`, `api/audit.py`, `api/outputs.py` | Export equals the event list; a tampered event shows as a broken chain |
+| K3 | Case approval (maker-checker): `POST /cases/{id}/approve` refused while a blocking exception is open or a section is not approved; the maker cannot approve; audited; contract row added. Finish `deps.py` (row 3) | `api/review.py`, `api/deps.py`, `docs/api-contract.md` | Contract tests pass |
+| K4 | Snapshot staleness: flag stale and post-decision snapshots against the appraisal as-of time; post-decision data excluded | `s5_validate/snapshots.py` | Tests from design §13.1 for stale and post-decision data |
+| K5 | Scenario and resilience tests (design §13.1, §13.3) on synthetic data: conflict beyond tolerance, mixed basis, missing field, corrupt/duplicate upload, LLM failure falls back to Manual review, re-run idempotency | `tests/test_scenarios.py`, `tests/test_resilience.py` | Each scenario in §13.1/§13.3 has a test or a note why not |
+| K6 | Remove `frontend/public/local/rhp.pdf` (the RHP stays Confidential; the viewer loads `/documents/{id}/file` in API mode); run the frontend against the real API (`VITE_USE_MOCKS=false`) and fix API-side contract mismatches | `frontend/public/local/`, `api/*` | Every screen loads from the API with no console error |
+| K7 | Docker Compose with Postgres runs the seed and the API; Alembic migration matches the models; README run steps | `docker-compose.yml`, `README.md`, `alembic/` | Fresh clone to running demo with the README only |
+| K8 | Deliverable documents: Technical Note (architecture, dependencies, security, run steps), Disclosure of every external model, API and library (Groq and its models included, versions from the lock files), Productionisation roadmap, AWS plan with cost per IPO | `docs/technical-note.md`, `docs/disclosure.md`, `docs/roadmap.md`, `infra/aws-plan.md` | Reviewed by Vaibhav |
+
+**Vaibhav** (pipeline, bank data, evaluation, demo)
+
+| # | Item | Done when |
+| --- | --- | --- |
+| V1 | Completeness ≥ 90%: current exposure summary (equivalent industry categories shown, group fields Not applicable by rule when the issuer has no group), GMP as a reviewer input with source and caveat | eval_gold completeness ≥ 21/23 |
+| V2 | Orchestrator: downstream re-run after a correction (dependents update) | Correct a value → metrics, checks and note update, audited |
+| V3 | A7: demo re-frozen on the official files; narrative fixtures re-recorded (Public documents only); seed fingerprint; `demo-script.md` | New fingerprint, demo runs offline |
+| V4 | Evaluation Report (accuracy per rubric line, latency per stage, completeness, failure cases) and the sample Exception Report and Audit Trail from the frozen demo case (uses K1, K2) | In `docs/` |
+| V5 | Review of K1–K8 and the final merge before the feature freeze (19 Dec morning) | Frozen |
+
+Order: K1, K2 and K3 first (the demo and V4 need them), then K6, K7, K5, K4, K8.
+
 ## Rules for the week
 
 - Slice first: no file outside the ✓ rows of `file-ownership.md` before 15 Dec.
