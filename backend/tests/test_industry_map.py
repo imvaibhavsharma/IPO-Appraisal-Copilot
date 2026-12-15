@@ -86,3 +86,26 @@ def test_an_ambiguous_mapping_raises_one_policy_uncertainty_resolved_once_the_ca
     record_outcome(session, case.id, None, industry_record=None, category="Defence and Aerospace")
     last = max(session.query(ExceptionRecord).filter_by(record_id=exc.record_id), key=lambda e: e.version)
     assert last.status == ExceptionStatus.RESOLVED and "Defence and Aerospace" in last.rationale
+
+
+def test_an_equivalent_ambiguity_resolves_the_open_exception_with_its_note_and_is_audited(session):
+    from app.models.audit_event import AuditEvent
+    from app.models.case import Case
+    from app.models.enums import ExceptionStatus, IpoType
+    from app.models.exception import ExceptionRecord
+    from app.pipeline.s4_extract.industry_map import EQUIVALENT, record_outcome
+
+    case = Case(issuer_name="Example Ltd", ipo_type=IpoType.MAINBOARD, created_by="test")
+    session.add(case)
+    session.flush()
+    out = map_industry("defence electronics", load_map(), CATEGORIES)
+    record_outcome(session, case.id, out, industry_record=None)                 # raised while ambiguous
+    out.status, out.reason = EQUIVALENT, "neither has an existing holding: same outcome"
+    record_outcome(session, case.id, out, industry_record=None)
+    versions = session.query(ExceptionRecord).all()
+    last = max(versions, key=lambda e: e.version)
+    assert last.status == ExceptionStatus.RESOLVED and last.rationale == out.reason
+    assert last.resolution["action"] == "equivalent"
+    record_outcome(session, case.id, out, industry_record=None)                 # nothing new is raised
+    assert len(session.query(ExceptionRecord).all()) == len(versions)
+    assert session.query(AuditEvent).filter_by(action="industry.equivalent").count() == 2

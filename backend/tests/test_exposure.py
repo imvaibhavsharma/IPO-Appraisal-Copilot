@@ -192,3 +192,38 @@ def test_a_new_industry_pick_reads_its_own_row_and_leaves_the_old_one_out(sessio
         else:
             assert (util.value, pending.value) == (D("310000000"), D("80000000"))       # + ₹15 cr = ₹54 cr: Fail
             assert [x["kind"] for x in util.left_out] == ["other_scope"]
+
+
+def test_ambiguous_industry_with_nil_exposure_in_every_candidate_is_resolved_with_a_note():
+    """Decision 14 Dec 2026: candidate industries with no existing holding and no pending commitment give R6 the
+    same inputs, so the ambiguity is resolved automatically, cited to every candidate row; otherwise Manual review."""
+    from app.pipeline.s4_extract.industry_map import AMBIGUOUS, EQUIVALENT, IndustryMap, MapRow
+
+    def summary(defence="0", electronics="0"):
+        rows = ["as_on_date,category,name,limit_inr,utilisation_inr,clause,notes",
+                f"2026-09-30,holding_shares,{TONBO},,0,X,Simulated data",
+                f"2026-09-30,industry,Defence and Aerospace,,{defence},X,Simulated data",
+                f"2026-09-30,industry,Electronics and Electrical Equipment,,{electronics},X,Simulated data"]
+        return read_exposure("\n".join(rows).encode(), "exposure_summary.csv")
+
+    def ledger(industry="Pharmaceuticals"):
+        rows = ["commitment_ref,issuer,group,industry,amount_inr,status,as_of,notes",
+                f"T-1,Other Limited,,{industry},1000,approved,2026-10-01T10:00:00+05:30,Simulated data"]
+        return read_exposure("\n".join(rows).encode(), "pending_commitments.csv")
+
+    table = IndustryMap("T-1", True, (MapRow("defence", "Defence and Aerospace", 1),
+                                      MapRow("electronics", "Electronics and Electrical Equipment", 2)))
+    kw = {"issuer": TONBO, "industry": "defence electronics", "group": None, "as_of": AS_OF, "industry_map": table}
+    found = bank_fields(summary(), ledger(), **kw)
+    f = by_field(found)
+    assert found.industry_mapping.status == EQUIVALENT and "same outcome" in found.industry_mapping.reason
+    util = f["bank.industry_utilisation"]
+    assert util.value == 0 and len(util.cells) == 2 and "resolved automatically" in util.raw_text
+    assert f["bank.industry_pending_commitments"].value == 0 and "bank.industry_category" not in f
+    assert not any("bank.industry_utilisation" in i for i in found.issues)
+
+    for files in ((summary(electronics="5"), ledger()), (summary(), ledger("Defence and Aerospace")),
+                  (summary(), None)):
+        other = bank_fields(*files, **kw)
+        assert other.industry_mapping.status == AMBIGUOUS
+        assert "bank.industry_utilisation" not in by_field(other)

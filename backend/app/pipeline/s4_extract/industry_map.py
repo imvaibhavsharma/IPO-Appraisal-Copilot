@@ -9,6 +9,10 @@ Maps the issuer's industry, as the RHP words it, to the bank's industry category
   Ambiguous or unmapped: nothing is picked; one Policy uncertainty exception (High, blocking, clear before final)
   lists the candidates, so R6 stays Manual review until a reviewer sets bank.industry_category. It is raised once
   while open and resolved once the category is known (mapped later, or the reviewer's pick).
+- Equivalent (decision 14 Dec 2026): an ambiguous industry whose candidate categories all have no existing
+  holding and no counting pending commitment gives R6 the same inputs whichever is meant, so it is resolved
+  automatically (exposure.bank_fields gives the zero inputs cited to every candidate row, with the note); no
+  exception is raised, an open one is resolved with that note, and the outcome is audited. Otherwise Manual review.
 
 Inputs:   the resolved issuer.industry wording, the table, the exposure summary's industry row names
 Outputs:  Mapping (status, category, matches, reason); record_outcome raises or resolves the exception
@@ -35,6 +39,7 @@ from app.models.exception import ExceptionRecord
 ACTOR = "system:s4_extract"
 TABLE = Path(__file__).resolve().parents[2] / "catalogue" / "industry_map.yaml"
 MAPPED, AMBIGUOUS, UNMAPPED = "mapped", "ambiguous", "unmapped"
+EQUIVALENT = "equivalent"                       # ambiguous, but every candidate gives R6 the same inputs
 PREFIX = "Industry mapping"
 
 
@@ -114,24 +119,32 @@ def record_outcome(session: Session, case_id: Any, mapping: Mapping | None, *, i
     """Raise one Policy uncertainty exception for an ambiguous or unmapped industry; resolve open ones once the
     category is known (category: the reviewer's pick or the mapped category)."""
     known = category or (mapping.category if mapping is not None and mapping.status == MAPPED else None)
-    desc = None if known or mapping is None else f"{PREFIX} {mapping.status}: {mapping.reason}"[:4000]
+    equivalent = known is None and mapping is not None and mapping.status == EQUIVALENT
+    desc = None if known or equivalent or mapping is None else f"{PREFIX} {mapping.status}: {mapping.reason}"[:4000]
     for e in _open(session, case_id):
         if desc is not None and e.description == desc:
             return                                       # raised once while open
-        if known is None and desc is None:
+        if known is None and desc is None and not equivalent:
             continue
-        why = f"the bank's industry category is {known}" if known else "superseded: the industry or the table changed"
+        why = (f"the bank's industry category is {known}" if known else mapping.reason if equivalent
+               else "superseded: the industry or the table changed")
         closed = ExceptionRecord(
             record_id=e.record_id, version=e.version + 1, case_id=case_id, type=e.type, severity=e.severity,
             blocking=e.blocking, clear_before_final=e.clear_before_final, linked_records=e.linked_records,
             description=e.description, status=ExceptionStatus.RESOLVED,
-            resolution={"action": "category known" if known else "superseded", "category": known},
+            resolution={"action": "category known" if known else "equivalent" if equivalent else "superseded",
+                        "category": known},
             rationale=why, resolved_by=ACTOR, resolved_at=utcnow(), created_by=ACTOR)
         session.add(closed)
         session.flush()
         append_event(session, actor=ACTOR, case_id=case_id, record_type="exception", record_id=e.record_id,
                      action="exception.resolved", before_value={"status": e.status.value},
                      after_value={"status": closed.status.value, "rationale": closed.rationale})
+    if equivalent:
+        append_event(session, actor=ACTOR, case_id=case_id, record_type="field",
+                     record_id=str(industry_record.record_id) if industry_record is not None else None,
+                     action="industry.equivalent", after_value={"reason": mapping.reason,
+                                                                "candidates": [r.category for r in mapping.matches]})
     if desc is None:
         return
     links = ([{"record_type": "field", "record_id": str(industry_record.record_id),

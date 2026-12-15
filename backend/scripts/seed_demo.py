@@ -18,6 +18,8 @@ API's own endpoints (in-process), so the case is exactly what an analyst would g
   the Demo Reviewer enters the grey market premium after the run (correction "correct", source and time in the
   reason). For private evaluation runs only (the file
   stays in data/private); the fingerprint is then not comparable and says so.
+- Bank files (--bank-files DIR, optional, private evaluation runs only): DIR's exposure_summary.csv and
+  pending_commitments.csv replace the simulated ones, filed as Confidential and not simulated.
 - Idempotent: the case has a fixed ID (DEMO_CASE_ID); a second load finds it and only prints its fingerprint.
   To rebuild from scratch, drop the database (docker compose down -v) and load again.
 - Users: fixed IDs (the same as the frontend mocks), for X-Demo-User / VITE_DEMO_USER: Demo Analyst (maker),
@@ -86,7 +88,8 @@ DEFAULT_DATA = Path(__file__).resolve().parents[2] / "data"     # repo/data loca
 # The data package's official public inputs (private evaluation runs only: --package DIR, the package's
 # 02_Public_Input_Data folder): the same RHP, the Financial Express and Jansatta ads (scans, read by OCR), the
 # issuer's anchor intimation letter, NSE's issue information and post-anchor parameters, and the rating rationale.
-# Marked Confidential (the package is), never sent to a hosted model. The bank files stay simulated until step A4.
+# Marked Confidential (the package is), never sent to a hosted model. The bank files stay simulated unless
+# --bank-files names the bank's own (exposure_summary.csv, pending_commitments.csv).
 PACKAGE_DOCS = [
     ("Tonbo imaging India limited RHP.pdf", "rhp", "Tonbo Imaging India Ltd (SEBI filing)", "RHP"),
     ("TIIL_Price Band Ad_FE_12.10.2026.pdf", "price_band_ad_en", "Financial Express (scan)", "2026-10-12"),
@@ -98,16 +101,20 @@ PACKAGE_DOCS = [
 ]
 
 
-def documents(data: Path, package: Path | None) -> list[tuple[Path, str, str, str | None, str, bool]]:
+def documents(data: Path, package: Path | None,
+              bank_files: Path | None = None) -> list[tuple[Path, str, str, str | None, str, bool]]:
     """(path, doc_type, owner, version or date, confidentiality, simulated) of every document the case files."""
     bank = [(data / f, t, o, v, c, s) for f, t, o, v, c, s in DOCS if f.startswith("simulated/")]
+    if bank_files is not None:
+        bank = [(bank_files / Path(f).name, t, "Treasury MIS", v, "Confidential", False) for f, t, _, v, _, _ in
+                DOCS if f.startswith("simulated/")]
     if package is None:
         return [(data / f, t, o, v, c, s) for f, t, o, v, c, s in DOCS if not f.startswith("simulated/")] + bank
     return [(package / f, t, o, v, "Confidential", False) for f, t, o, v in PACKAGE_DOCS] + bank
 
 
-def missing_sources(data: Path, package: Path | None = None) -> list[str]:
-    return [str(p) for p, *_ in documents(data, package) if not p.is_file()]
+def missing_sources(data: Path, package: Path | None = None, bank_files: Path | None = None) -> list[str]:
+    return [str(p) for p, *_ in documents(data, package, bank_files) if not p.is_file()]
 
 
 def ensure_users(session) -> dict[str, str]:
@@ -167,7 +174,7 @@ def fingerprint(session, case_id) -> tuple[str, dict]:
 
 
 def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp: dict | None = None,
-         package: Path | None = None) -> int:
+         package: Path | None = None, bank_files: Path | None = None) -> int:
     import app.models  # noqa: F401
     from fastapi.testclient import TestClient
 
@@ -195,7 +202,7 @@ def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp
                    json={"amount": amount, "reason": reason or "Demo: ₹375 crore application, ₹15 crore expected "
                                                                "allotment at 25x (Simulated data)"})
     r.raise_for_status()
-    for path, doc_type, owner, version, conf, simulated in documents(data, package):
+    for path, doc_type, owner, version, conf, simulated in documents(data, package, bank_files):
         form = {"doc_type": doc_type, "source_owner": owner, "confidentiality": conf, "simulated": str(simulated)}
         if version:
             form["version_or_date"] = version
@@ -264,17 +271,20 @@ def main(argv: list[str] | None = None) -> int:
                         help="YAML with application_amount_inr and reason (private evaluation runs only)")
     parser.add_argument("--package", type=Path, default=None,
                         help="the data package's public input folder (private evaluation runs only)")
+    parser.add_argument("--bank-files", type=Path, default=None,
+                        help="folder with the bank's exposure_summary.csv and pending_commitments.csv (private runs)")
     args = parser.parse_args(argv)
-    missing = missing_sources(args.data, args.package)
+    missing = missing_sources(args.data, args.package, args.bank_files)
     if missing:
         print("seed-demo: source files missing (see data/sources.yaml):\n  " + "\n  ".join(missing))
         return 2
     if args.reviewer_inputs is None:
-        return load(args.data, package=args.package)
+        return load(args.data, package=args.package, bank_files=args.bank_files)
     inputs = yaml.safe_load(args.reviewer_inputs.read_text(encoding="utf-8"))
     print("seed-demo: reviewer inputs given: the fingerprint is not comparable with the demo's")
     gmp = {k: inputs[k] for k in ("gmp_per_share", "gmp_source", "gmp_as_of")} if "gmp_per_share" in inputs else None
-    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]), gmp, args.package)
+    return load(args.data, str(inputs["application_amount_inr"]), str(inputs["reason"]), gmp, args.package,
+                args.bank_files)
 
 
 if __name__ == "__main__":

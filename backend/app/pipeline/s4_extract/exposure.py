@@ -294,11 +294,14 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
     if industry_category:                              # resolved already: the reviewer's pick or an earlier map
         industry = industry_category
     elif industry and industry_map is not None:
-        from app.pipeline.s4_extract.industry_map import MAPPED, map_industry
+        from app.pipeline.s4_extract.industry_map import AMBIGUOUS, MAPPED, map_industry
 
         rows = [r for r in summary.rows if r.category == "industry"]
         m = out.industry_mapping = map_industry(industry, industry_map, [r.name for r in rows])
-        if m.status != MAPPED:
+        if m.status == AMBIGUOUS and (same := _equivalent(m, summary, ledger, as_of)) is not None:
+            out.candidates += same
+            industry = None
+        elif m.status != MAPPED:
             out.issues.append(f"bank.industry_category: {m.reason}")
             industry = None
         else:
@@ -318,6 +321,9 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
     for dim, name, util_field, pending_field in (
             ("industry", industry, "bank.industry_utilisation", "bank.industry_pending_commitments"),
             ("group", group, "bank.group_utilisation", "bank.group_pending_commitments")):
+        if not name and dim == "industry" and out.industry_mapping is not None and \
+                out.industry_mapping.status == "equivalent":
+            continue                                   # given by _equivalent, cited to every candidate row
         if not name:
             what = "the bank's industry category is not known" if dim == "industry" and out.industry_mapping \
                 else f"the issuer's {dim} is not resolved"
@@ -339,6 +345,43 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
                 pending_field, total, raw, "INR", tuple(c.cell for c in counted),
                 f"Pending commitments{sim}: {dim} {name}"[:80], "exposure.pending", f"{dim}: {name}"))
     return out
+
+
+def _equivalent(m: Any, summary: Exposure, ledger: Exposure | None, as_of: datetime) -> list[BankCandidate] | None:
+    """For an ambiguous industry: when every candidate category's row shows nil utilisation and no pending
+    commitment counts for it, R6 has the same inputs whichever is meant; the zero inputs, cited to every candidate
+    row, and the mapping marked equivalent with the note. None (Manual review) otherwise."""
+    from app.pipeline.s4_extract.industry_map import EQUIVALENT
+
+    cats = list(dict.fromkeys(r.category for r in m.matches))
+    rows = []
+    for cat in cats:
+        found = [r for r in summary.rows if r.category == "industry" and _norm(r.name) == _norm(cat)]
+        if len(found) != 1 or found[0].utilisation is None or found[0].utilisation_cell is None:
+            return None
+        rows.append(found[0])
+    if any(r.utilisation != 0 for r in rows):
+        return None
+    commitments = ledger.commitments if ledger is not None and ledger.kind == "ledger" else None
+    if commitments is None:
+        return None
+    if any(pending_commitments_total(commitments, snapshot_as_on=summary.as_on, as_of=as_of, industry=cat)
+           for cat in cats):
+        return None
+    either = " or ".join(cats)
+    m.status = EQUIVALENT
+    m.reason = (f"'{m.wording}' maps to {' and '.join(cats)} (industry map {m.version}); neither has an existing "
+                f"holding or a pending commitment, so R6 has the same outcome whichever is meant: resolved "
+                f"automatically with this note")
+    label = f"Exposure summary as on {summary.as_on:%d-%b-%Y}" + (f" ({SIMULATED})" if summary.simulated else "")
+    sim = f" ({SIMULATED})" if ledger is not None and ledger.simulated else ""
+    scope = f"industry: {either}"
+    return [BankCandidate("bank.industry_utilisation", Decimal(0),
+                          "; ".join(f"{r.name} {r.utilisation_cell.raw}" for r in rows) + f" ({m.reason})", "INR",
+                          tuple(r.utilisation_cell for r in rows), f"{label}: industry, {either}"[:80],
+                          "exposure.industry", scope),
+            BankCandidate("bank.industry_pending_commitments", Decimal(0), f"none counting for {either}", "INR", (),
+                          f"Pending commitments{sim}: industry {either}"[:80], "exposure.pending", scope)]
 
 
 # --- storing ------------------------------------------------------------------------------------------------
