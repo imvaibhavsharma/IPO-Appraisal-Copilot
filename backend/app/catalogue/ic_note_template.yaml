@@ -1,13 +1,96 @@
-# IC Note section template (design §4.9, §5.4). Swapped for the bank's
-# template when it arrives.
+# IC Note section template (design §4.9, §5.4, §11). Order and contents follow the bank's IC Note (decision 14 Dec
+# 2026: the expected note's section order plus the contents the bank's investment policy requires: board
+# composition, promoter track record, industry outlook, listing price and stop-loss views, capital market
+# exposure). Each section shows, visibly apart, its verified facts (Extracted, cited), its system calculations
+# (Calculated, from the frozen records) and the reviewer's judgement (an empty box, never filled by the system).
+#
+# Keys per section: name; facts (field keys or prefixes "issue.*"); calculations (metric keys); builder (memo,
+# limits, policy, deviation, bank_limits, recommendation, sign_off, annexure, anchors, financials); narrative (the
+# AI narrative it prints: Strengths or Key risks); evidence (offer document sections whose pages are listed for
+# the reviewer); judgement (what the reviewer writes in the box).
+template_version: "bank-order.1"
+memo: {to: "Investment Committee", from: "Treasury Front Office"}
 sections:
-  - Executive summary
-  - Company profile
-  - Issue details
-  - Financial performance
-  - Strengths
-  - Key risks
-  - Valuation and peers
-  - Anchor analysis
-  - Policy compliance and limits
-  - Recommendation   # always left empty; mandatory human sign-off
+  - name: Memo header
+    builder: memo
+  - name: Executive summary
+    facts: [issuer.legal_name, issuer.nse_symbol, issuer.industry, issuer.promoters, issuer.registered_office,
+            issue.type, issue.fresh_issue_amount, issue.ofs_shares, issue.employee_reservation_shares,
+            issue.employee_discount, issue.face_value, issue.price_band_lower, issue.price_band_upper,
+            issue.lot_size, issue.qib_pct, issue.nib_pct, issue.retail_pct, issue.anchor_date, issue.bid_open,
+            issue.bid_close, issue.brlms, issue.registrar, issue.listing_exchanges, issue.objects]
+    calculations: [issue_size, market_cap_post_issue, eps_annualised, pe, qib_portion_max, nib_portion_shares,
+                   retail_portion_shares]
+  - name: Promoter background
+    facts: [issuer.promoters, shareholding.promoter_pre_shares, shareholding.promoter_post_shares,
+            issue.promoter_ofs_shares]
+    calculations: [promoter_pre_pct, promoter_post_pct]
+    evidence: [Promoters and promoter group]
+    judgement: "Background of the promoters, from the pages listed."
+  - name: Promoter track record
+    evidence: [Promoters and promoter group, Outstanding litigation]
+    judgement: "Track record of the promoters, the promoter group and other investors (policy: required content)."
+  - name: Board composition
+    facts: [issuer.directors]
+    evidence: [Management]
+    judgement: "Composition of the board (policy: required content)."
+  - name: Background
+    facts: [issuer.legal_name, issuer.cin, issuer.registered_office, issuer.nse_symbol, issuer.credit_rating,
+            issuer.subsidiaries_wholly_owned]
+  - name: Business overview
+    facts: [issuer.industry, issuer.ip_ownership]
+    evidence: [Our business]
+    judgement: "The business, its segments and growth prospects, from the pages listed."
+  - name: Industry outlook
+    facts: [issuer.industry]
+    evidence: [Industry overview]
+    judgement: "Industry outlook (policy: required content), from the pages listed."
+  - name: Competitive strengths
+    narrative: Strengths
+  - name: Key business strategies
+    evidence: [Our business]
+    judgement: "The issuer's strategies as the RHP states them."
+  - name: Key risks
+    narrative: Key risks
+  - name: Anchor analysis
+    builder: anchors
+    facts: [anchor.total_shares, anchor.total_amount]
+    calculations: [anchor_share_of_issue, anchor_share_of_qib, anchor_top5_concentration, anchor_mix_mf,
+                   anchor_mix_insurer, anchor_mix_fpi, anchor_mix_other]
+  - name: Limits
+    builder: limits
+    calculations: [allotment_amount_25x, industry_group_exposure_after, bank_holding_post_allotment,
+                   max_holding_shares]
+  - name: Current exposure summary
+    facts: [bank.existing_holding_shares, bank.industry_category, bank.industry_utilisation,
+            bank.industry_pending_commitments, bank.group_utilisation, bank.group_pending_commitments]
+  - name: Capital market exposure
+    builder: bank_limits
+    judgement: "The bank's outstanding capital market exposure (policy: required content)."
+  - name: Proposal
+    facts: [issue.refund_date, issue.listing_date]
+    calculations: [application_shares, application_pct_post_issue, max_application_shares_lot, full_book_size,
+                   days_money_blocked, allotment_amount_25x, allotment_amount_50x, allotment_amount_75x,
+                   allotment_amount_100x, allotment_shares_lot_25x, allotment_pct_post_25x, stop_loss_per_share]
+  - name: Listing price and stop-loss views
+    facts: [valuation.gmp_per_share, issue.listing_date]
+    calculations: [gmp_premium_pct, stop_loss_per_share, stop_loss_trigger_price]
+    judgement: "Views on the expected listing price and the proposed stop loss (policy: required content)."
+  - name: Investment policy guidelines
+    builder: policy
+  - name: Deviation
+    builder: deviation
+  - name: Regulatory limits
+    builder: bank_limits
+    calculations: [statutory_cap_issuer_fv, max_holding_fv_amount]
+  - name: Recommendation
+    builder: recommendation
+    calculations: [max_application_shares_lot, application_shares]
+  - name: Sign-off
+    builder: sign_off
+  - name: Annexure 1
+    builder: annexure
+    facts: [issuer.directors, shareholding.pre_issue_shares]
+    calculations: [share_capital_pre_issue, share_capital_post_issue, promoter_pre_pct, promoter_post_pct,
+                   public_holding_pre_issue, public_holding_post_issue, pe, pe_printed_check, revenue_growth_yoy,
+                   ebitda_margin, pat_margin, roe, roce, peer_median_pe, pe_premium_to_peer_median]

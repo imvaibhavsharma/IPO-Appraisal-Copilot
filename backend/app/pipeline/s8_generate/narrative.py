@@ -289,11 +289,15 @@ def _locked(session: Session, case_id: Any, section: str) -> IcNoteSection | Non
 
 
 def write_sections(session: Session, storage: Storage, frozen: Frozen, documents: list[Any], issuer: str, *,
-                   provider: Any = None, record: bool = False, as_of: Any = None) -> dict[str, SectionNarrative]:
-    """Strengths and Key risks for one frozen version, guarded; Narrative guard exceptions for blocked text."""
+                   provider: Any = None, record: bool = False, as_of: Any = None,
+                   section_names: dict[str, str] | None = None) -> dict[str, SectionNarrative]:
+    """Strengths and Key risks for one frozen version, guarded; Narrative guard exceptions for blocked text.
+    section_names: the IC Note section each narrative is printed in (Strengths -> Competitive strengths), whose
+    reviewer-edited (locked) text is kept."""
     out = {}
     for section in SECTIONS:
-        if (locked := _locked(session, frozen.version.case_id, section)) is not None:
+        shown = (section_names or {}).get(section, section)
+        if (locked := _locked(session, frozen.version.case_id, shown)) is not None:
             n = SectionNarrative(section, note="edited by a reviewer (locked); kept as written", locked=locked,
                                  stale=stale_values(session, frozen, locked))
             _raise_or_resolve_stale(session, frozen, n)

@@ -257,6 +257,13 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
                            ok, traced))
     by_rule = {t.rule_id: t for t in tests}
     for e in key.get("policy", []):
+        if e["rule"] == "DEVIATION":                   # the note's Deviation line: the deviations recorded, if any
+            refs = [t.deviation_reference for t in tests if t.deviation_reference]
+            got = "; ".join(refs) if refs else "No deviation"
+            ok = bool(tests) and got == e.get("expected_value")
+            rows.append(KeyRow("policy", "DEVIATION", e.get("expected_value"), got, e.get("status", "scored"),
+                               bool(tests), ok, ok))
+            continue
         t = by_rule.get(e["rule"])
         got_status = t.status.value if t else None
         av = (t.actual_value or {}) if t else {}

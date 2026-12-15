@@ -102,3 +102,14 @@ def test_expected_key_scores_each_rubric_line_and_never_scores_held_entries():
     assert "| extraction | 20% | ≥95% of mandatory fields | 3 | 3/3 (100%) | 1 |" in table
     assert "| numerical | 20% | 100% of calculations | 3 | 1/3 (33%) | 1 |" in table
     assert "| completeness | 10% | ≥90% of note sections | 3 | 2/3 (67%) | 0 |" in table
+
+
+def test_deviation_line_is_no_deviation_unless_a_test_records_one():
+    key = {"policy": [{"rule": "DEVIATION", "expected_status": None, "expected_value": "No deviation"}]}
+    plain = [SimpleNamespace(rule_id="R6", status=SimpleNamespace(value="Pass"), deviation_reference=None)]
+    (row,) = eval_gold.score_expected([], [], plain, [], key)
+    assert (row.item, row.got, row.correct) == ("DEVIATION", "No deviation", True)
+    deviated = [SimpleNamespace(rule_id="R6", status=SimpleNamespace(value="Fail"), deviation_reference="DEV-1")]
+    (row,) = eval_gold.score_expected([], [], deviated, [], key)
+    assert (row.got, row.correct) == ("DEV-1", False)
+    assert not eval_gold.score_expected([], [], [], [], key)[0].correct              # nothing evaluated

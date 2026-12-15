@@ -99,17 +99,59 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
     assert any("[Calculated]" in t for t in texts) and any("[AI narrative]" in t for t in texts)
 
 
+def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judgement_apart(session, case, tmp_path,
+                                                                                            monkeypatch):
+    """Decision 14 Dec 2026: the bank's section order plus the policy's required contents; per section, verified
+    facts, system calculations and an empty reviewer-judgement box; the recommendation's decision left empty with
+    only computed proposal parameters prefilled."""
+    from docx import Document as Docx
+
+    from app.core.storage import LocalStorage
+    from app.models.ic_note_section import IcNoteSection
+    from app.pipeline.s8_generate.ic_note import TEMPLATE_VERSION, load_sections
+
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    doc = Docx(io.BytesIO(store.get(g.outputs["docx"])))
+    texts = [p.text for p in doc.paragraphs]
+    names = [s["name"] for s in load_sections()]
+    headings = [x.split(". ", 1)[1] for x in texts if re.match(r"^\d+\. ", x)]
+    assert headings == names and TEMPLATE_VERSION == "bank-order.1"
+    for required in ("Memo header", "Promoter background", "Board composition", "Promoter track record",
+                     "Industry outlook", "Listing price and stop-loss views", "Capital market exposure",
+                     "Investment policy guidelines", "Deviation", "Regulatory limits", "Sign-off", "Annexure 1"):
+        assert required in names
+    assert {"Verified facts", "System calculations", "Reviewer judgement", "Pages for the reviewer"} <= set(texts)
+    judgement = [tb for tb in doc.tables if "To be written by the reviewer." in tb.rows[0].cells[0].text]
+    assert judgement and all("[Reviewer judgement]" in tb.rows[0].cells[0].text for tb in judgement)
+    memo = next(tb for tb in doc.tables if tb.rows[0].cells[0].text == "Date")
+    assert [r.cells[0].text for r in memo.rows] == ["Date", "To", "From", "Subject"]
+    rec = names.index("Recommendation")
+    start = texts.index(f"{rec + 1}. Recommendation")
+    end = texts.index(f"{rec + 2}. {names[rec + 1]}")
+    assert texts[start + 1].startswith("Left empty by design")
+    assert "Computed proposal parameters (not a recommendation)" in texts[start:end]
+    sign = next(tb for tb in doc.tables if tb.rows[0].cells[0].text == "Reviewer")
+    assert all(r.cells[1].text == "" for r in sign.rows)                           # the decision is the reviewer's
+    off = next(tb for tb in doc.tables if [c.text for c in tb.rows[0].cells] == ["", "Name", "Signature", "Date"])
+    assert [r.cells[0].text for r in off.rows[1:]] == ["Proposed by", "Checked by", "Approved by"]
+    assert "No deviation recorded against any rule in this version." in " ".join(texts)
+    tags = {s.section_name: s.paragraph_tags for s in session.query(IcNoteSection)}
+    assert "Reviewer judgement" in tags["Industry outlook"] and "AI narrative" in tags["Competitive strengths"]
+
+
 def test_rerun_is_the_same_version_and_resolving_lifts_draft(session, case, tmp_path, monkeypatch):
     from app.core.storage import LocalStorage
     from app.models.enums import ExceptionStatus
     from app.models.exception import ExceptionRecord
     from app.models.ic_note_section import IcNoteSection
+    from app.pipeline.s8_generate.ic_note import load_sections
 
     store = LocalStorage(tmp_path)
     first = _generate(session, store, case, monkeypatch)
     again = _generate(session, store, case, monkeypatch)
     assert (again.version_number, again.metrics_written, again.manifest_hash) == (1, 0, first.manifest_hash)
-    assert session.query(IcNoteSection).count() == 10                               # once per section and version
+    assert session.query(IcNoteSection).count() == len(load_sections())             # once per section and version
 
     open_ex = session.query(ExceptionRecord).one()
     session.add(ExceptionRecord(case_id=case.id, record_id=open_ex.record_id, version=2, type=open_ex.type,
@@ -507,14 +549,14 @@ def test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_excep
     orchestrator.run_generate(session, store, case.id, generated_at=datetime(2026, 12, 12, tzinfo=UTC),
                               llm_provider="scripted")
     session.flush()
-    strengths = next(s for s in session.query(IcNoteSection) if s.section_name == "Strengths")
+    strengths = next(s for s in session.query(IcNoteSection) if s.section_name == "Competitive strengths")
     used = [r for r in strengths.verified_facts if r.get("placeholder")]
     assert [(r["record_id"], r["version"]) for r in used] == [(str(revenue.record_id), revenue.version)]
     assert "₹362.65 crore" in strengths.narrative
 
     # the reviewer edits the section (the API stores a new version, locked, with the facts it was written on)
     session.add(IcNoteSection(case_id=case.id, case_version_id=strengths.case_version_id, record_id=strengths.record_id,
-                              version=strengths.version + 1, section_name="Strengths", order=strengths.order,
+                              version=strengths.version + 1, section_name="Competitive strengths", order=strengths.order,
                               verified_facts=strengths.verified_facts, calculated_facts=strengths.calculated_facts,
                               narrative="Revenue from operations was ₹362.65 crore in FY26, per the RHP.",
                               paragraph_tags=strengths.paragraph_tags, sources=strengths.sources, locked=True,
@@ -535,13 +577,13 @@ def test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_excep
         in exc.linked_records
     assert "₹362.65 crore" in exc.description and "₹370.00 crore" in exc.description
     assert any("Strengths: edited by a reviewer" in n and "stale" in n for n in g.notes)
-    latest = max((s for s in session.query(IcNoteSection) if s.section_name == "Strengths"),
+    latest = max((s for s in session.query(IcNoteSection) if s.section_name == "Competitive strengths"),
                  key=lambda s: (s.created_at, s.version))
     assert latest.locked and latest.narrative.startswith("Revenue from operations was ₹362.65 crore")  # as written
 
     # the reviewer re-confirms the text on the current values: the exception is resolved, with a rationale
     session.add(IcNoteSection(case_id=case.id, case_version_id=latest.case_version_id, record_id=latest.record_id,
-                              version=latest.version + 1, section_name="Strengths", order=latest.order,
+                              version=latest.version + 1, section_name="Competitive strengths", order=latest.order,
                               verified_facts=[{**r, "version": revenue.version + 1} if r.get("placeholder") else r
                                               for r in latest.verified_facts],
                               calculated_facts=latest.calculated_facts,
