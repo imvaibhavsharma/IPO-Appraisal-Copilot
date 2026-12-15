@@ -514,6 +514,10 @@ def test_industry_exposure_after_includes_pending_and_the_expected_allotment():
                                                Value("bank.group_pending_commitments", D("0"))])
     r = grouped.one("industry_group_exposure_after")
     assert r.value == D("550000000") and "group" in r.note
+    no_group = run(bank_values("3750000000") + [Value("bank.group_utilisation", None, not_applicable=True),
+                                                Value("bank.group_pending_commitments", None, not_applicable=True)])
+    r = no_group.one("industry_group_exposure_after")         # Not applicable by rule: absent, not Unsupported
+    assert r.value == D("430000000") and r.status == MS.NONE and "no group exposure" in r.note
 
 
 def test_application_and_allotment_scenarios_follow_the_bank_working():

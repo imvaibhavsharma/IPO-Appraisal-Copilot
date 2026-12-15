@@ -178,3 +178,14 @@ def test_a_bank_limit_is_scored_on_its_limit_current_and_available_through_the_d
     assert sme.found and not sme.correct and "current 0.00" in sme.got
     assert set(eval_gold.LIMIT_SOURCES) >= {"regulatory_direct_cme_20pct", "regulatory_cme_40pct",
                                             "single_borrower_10pct_cf", "statutory_shareholding_30pct"}
+
+
+def test_completeness_reads_only_the_sections_of_the_latest_frozen_version():
+    """A regeneration freezes a new version with its own section records: the older version's sections (e.g. a gap
+    the reviewer has since filled) are not scored."""
+    old = SimpleNamespace(section_name="Proposal", case_version_id="v1", order=1, paragraph_tags=["Not available"])
+    new = SimpleNamespace(section_name="Proposal", case_version_id="v2", order=1, paragraph_tags=["Calculated"])
+    limits = SimpleNamespace(section_name="Limits", case_version_id="v2", order=0, paragraph_tags=["Calculated"])
+    picked = eval_gold.latest_version_sections([old, new, limits], {"v1": 1, "v2": 2})
+    assert picked == [limits, new]
+    assert eval_gold.latest_version_sections([], {}) == []

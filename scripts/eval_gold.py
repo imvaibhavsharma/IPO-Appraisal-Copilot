@@ -459,6 +459,15 @@ def run_raw(raw: Path, gold: dict, outputs: Path | None = None, simulated: Path 
     return rows
 
 
+def latest_version_sections(sections: list[Any], version_numbers: dict[Any, int]) -> list[Any]:
+    """The sections of the latest frozen case version, in note order: each regeneration freezes a new version with
+    its own section records, and an older version's sections are not scored."""
+    if not sections:
+        return []
+    last = max({s.case_version_id for s in sections}, key=lambda v: version_numbers.get(v, -1))
+    return sorted((s for s in sections if s.case_version_id == last), key=lambda s: s.order)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--gold", type=Path, default=REPO / "data" / "gold" / "tonbo_gold.yaml")
@@ -492,7 +501,10 @@ def main(argv: list[str] | None = None) -> int:
                 from app.pipeline.s7_policy.records import latest_tests
 
                 cid = uuid.UUID(args.case_id)
-                secs = sorted(latest_versions(s, IcNoteSection, cid), key=lambda x: x.order)
+                from app.models.case_version import CaseVersion
+
+                numbers = {v.id: v.version_number for v in s.query(CaseVersion).filter(CaseVersion.case_id == cid)}
+                secs = latest_version_sections(latest_versions(s, IcNoteSection, cid), numbers)
                 key = yaml.safe_load(args.expected.read_text(encoding="utf-8"))
                 krows = score_expected(latest_fields(s, cid), latest_metrics(s, cid), latest_tests(s, cid), secs, key)
                 if args.table:

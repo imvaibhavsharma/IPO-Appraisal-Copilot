@@ -183,10 +183,12 @@ def evaluate(spec: MetricSpec, args: Mapping[str, Value | None], *, basis: Repor
         if v.status != MS.NONE:
             return done(None, v.status, f"input {v.key}: {v.status.value}")
         if v.not_applicable:
-            if arg not in spec.na_as_zero:
-                return done(None, MS.UNSUPPORTED, f"{v.key} is Not applicable")
-            kwargs[arg] = Decimal(0)
-            continue
+            if arg in spec.na_as_zero:
+                kwargs[arg] = Decimal(0)
+                continue
+            if spec.has_default(arg):                 # an optional input Not applicable by rule: absent
+                continue
+            return done(None, MS.UNSUPPORTED, f"{v.key} is Not applicable")
         kwargs[arg] = v.value
 
     if any(not _matches(p, period) for p in dated):

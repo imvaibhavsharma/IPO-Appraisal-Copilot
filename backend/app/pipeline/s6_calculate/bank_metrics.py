@@ -168,7 +168,7 @@ def industry_group_exposure_after(industry_utilisation: Decimal, industry_pendin
     """R6 "in terms of allotment": existing allotments and pending commitments plus the expected allotment."""
     industry = industry_utilisation + industry_pending + allotment
     if group_utilisation is None:
-        return industry, "industry (issuer has no group exposure)"
+        return industry, "industry (no group exposure on record)"
     group = group_utilisation + (group_pending or Decimal(0)) + allotment
     return (group, "group is binding") if group > industry else (industry, "industry is binding")
 
