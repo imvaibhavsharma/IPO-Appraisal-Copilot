@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font
 from openpyxl.worksheet.worksheet import Worksheet
 from sqlalchemy import select
@@ -62,6 +63,8 @@ TEMPLATE_VERSION = "exception-report.1"
 SUGGESTED = "Suggested reading"
 LATER = "Raised after this version"
 NOT_FOUND = "No source page: the value was not found in the case's documents"
+CUT = " … (cut: longer than an Excel cell holds)"
+CELL_MAX = 32_767
 NO_PAGE = "No source page: not about a page of a document"
 COLUMNS = ["No.", "Type", "Severity", "Status", "Blocking", "Description", "Linked records", "Document",
            "Printed page", "PDF page", "Resolution", "Rationale", "Reviewer", "Closed at", "Exception ID", "Version"]
@@ -197,9 +200,13 @@ def order(exceptions: Iterable[ExceptionRecord]) -> list[ExceptionRecord]:
 
 # --- workbook ------------------------------------------------------------------------------------------------
 def _write(ws: Worksheet, values: Iterable[Any]) -> None:
-    """One wrapped row. Text stays text: a description starting with "=" is never read as a formula."""
+    """One wrapped row. Text stays text: a description starting with "=" is never read as a formula, control
+    characters from a PDF are dropped, and text longer than a cell holds is cut and says so."""
     row = ws.max_row + 1
     for c, v in enumerate(values, start=1):
+        if isinstance(v, str):
+            v = ILLEGAL_CHARACTERS_RE.sub("", v)
+            v = v if len(v) <= CELL_MAX else v[:CELL_MAX - len(CUT)] + CUT
         cell = ws.cell(row, c, v)
         if isinstance(v, str):
             cell.data_type = "s"

@@ -175,6 +175,16 @@ def test_text_from_a_document_is_never_a_formula(engine, storage, seeded, monkey
     assert cells and all(c.data_type == "s" for c in cells)
 
 
+def test_text_excel_cannot_hold_never_stops_the_report(engine, storage, seeded, monkeypatch):
+    """PDF text can carry control characters, and a cell holds 32,767 characters: neither may fail the run."""
+    with Session(engine) as s:
+        _raise(s, seeded.case.id, ExceptionType.LOW_CONFIDENCE, Severity.LOW, "bad\x0bbyte")
+        _raise(s, seeded.case.id, ExceptionType.LOW_CONFIDENCE, Severity.LOW, "long " + "x" * 40_000)
+        _, wb = _generate(s, storage, seeded.case.id, monkeypatch)
+    shown = [r["Description"] for r in _rows(wb["Exceptions"])]
+    assert "badbyte" in shown and any(d.startswith("long ") and d.endswith(er.CUT) for d in shown)
+
+
 def test_no_case_version_yet(engine, storage, seeded):
     with Session(engine) as s, pytest.raises(LookupError):
         er.generate(s, storage, seeded.case.id, generated_at=NOW)
