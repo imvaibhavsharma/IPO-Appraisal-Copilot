@@ -53,6 +53,7 @@ from typing import Any
 import yaml
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
@@ -86,6 +87,36 @@ LABELS = {"issuer.ip_ownership": "Share of intellectual property owned",
 def label(key: str) -> str:
     """'financial.revenue_from_operations' -> 'Revenue from operations'."""
     return LABELS.get(key) or key.split(".", 1)[-1].replace("_", " ").capitalize()
+
+
+CELL_MAX = 32_767                                       # characters an Excel cell holds
+CUT = " … (cut: longer than an Excel cell holds)"
+
+
+def clean_text(v: Any) -> Any:
+    """Text from a PDF may carry control characters (openpyxl refuses them and the whole run failed) or be longer
+    than a cell holds: drop the one, cut the other and say so."""
+    if not isinstance(v, str):
+        return v
+    v = ILLEGAL_CHARACTERS_RE.sub("", v)
+    return v if len(v) <= CELL_MAX else v[:CELL_MAX - len(CUT)] + CUT
+
+
+def _text(ws: Worksheet, row: int, col: int, v: Any):
+    """A cell of data, never a formula: text that starts with "=" stays text."""
+    cell = ws.cell(row, col, clean_text(v))
+    if isinstance(v, str):
+        cell.data_type = "s"
+    return cell
+
+
+def _append(ws: Worksheet, values: Iterable[Any]) -> None:
+    """ws.append for a row of data (no formulas): every text cleaned and kept as text."""
+    values = list(values)
+    ws.append([clean_text(v) for v in values])
+    for cell, v in zip(ws[ws.max_row], values, strict=False):
+        if isinstance(v, str):
+            cell.data_type = "s"
 
 
 def _cell_value(v: Any) -> Any:
@@ -150,12 +181,12 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(3, 3, "Simulated data").font = RED
     for i, (k, v) in enumerate(stamp.lines(), start=5):
         ws.cell(i, 1, k).font = BOLD
-        ws.cell(i, 2, v)
+        _text(ws, i, 2, v)
     r = 5 + len(stamp.lines()) + 1
     if stamp.draft_reasons:
         ws.cell(r, 1, "Open exceptions keeping this version in Draft").font = BOLD
         for i, reason in enumerate(stamp.draft_reasons, start=r + 1):
-            ws.cell(i, 1, reason)
+            _text(ws, i, 1, reason)
     _finish(ws, stamp, {1: 40, 2: 90})
     ws.freeze_panes = None
 
@@ -171,7 +202,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     row = 3
     for f in fields:
         value = None if f.validation_status.value == "Conflict" else f.value
-        ws.append([label(f.field_name), f.field_name, f.reporting_basis.value, f.period_label, _cell_value(value),
+        _append(ws, [label(f.field_name), f.field_name, f.reporting_basis.value, f.period_label, _cell_value(value),
                    f.unit, f.availability.value, f.validation_status.value,
                    f.confidence.value if f.confidence else None,
                    f.validation_basis.value if f.validation_basis else None, *_source(f, docs), str(f.record_id),
@@ -184,7 +215,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     ws.cell(row, 1, "Assumptions (set by the analyst or the policy rules; not extracted)").font = BOLD
     row += 1
     for key, value in sorted((assumptions or {}).items()):
-        ws.append([label(key), key, None, None, value, None, "Assumption"])
+        _append(ws, [label(key), key, None, None, value, None, "Assumption"])
         cell_of[key] = f"Inputs!$E${row}"
         row += 1
     _finish(ws, stamp, {1: 34, 2: 40, 4: 22, 5: 18, 11: 26, 15: 30, 16: 38})
@@ -233,7 +264,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(row, 6, m.result if m.result is not None else ("NM" if m.is_nm else None)).number_format = fmt
         ws.cell(row, 7, m.exception_status.value)
         ws.cell(row, 8, m.formula)
-        ws.cell(row, 9, m.note)
+        _text(ws, row, 9, m.note)
         ws.cell(row, 10, str(m.record_id))
         ws.cell(row, 11, m.version)
     _finish(ws, stamp, {1: 34, 4: 22, 5: 18, 6: 18, 7: 24, 8: 50, 9: 50, 10: 38})
@@ -244,7 +275,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     _header(ws, 2, ["Rule", "Description", "Clause", "Threshold", "Actual", "Status", "Reason", "Basis",
                     "Policy version", "Rules version", "Reviewer note"])
     for t in sorted(frozen.tests, key=lambda t: t.rule_id):
-        ws.append([t.rule_id, t.rule_description, t.policy_clause, _kv(t.threshold), _kv(t.actual_value),
+        _append(ws, [t.rule_id, t.rule_description, t.policy_clause, _kv(t.threshold), _kv(t.actual_value),
                    t.status.value, t.status_reason, t.reporting_basis.value, t.policy_version, t.rules_version,
                    t.reviewer_note])
         for c in range(1, 12):
@@ -257,7 +288,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     _header(ws, 2, ["Investor", "Category", "Shares", "Price (₹)", "Amount (₹)", "PDF page index", "Mix group"])
     rows = anchor_rows
     for a in rows:
-        ws.append([a.get("name"), a.get("category") or "Other (not in the letter's schedules)",
+        _append(ws, [a.get("name"), a.get("category") or "Other (not in the letter's schedules)",
                    Decimal(a["shares"]), Decimal(a["price"]), Decimal(a["amount"]), a.get("page_index"),
                    normalise_anchor_category(a.get("category"))])
         ws.cell(ws.max_row, 3).number_format = "#,##0"
@@ -290,7 +321,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     for p in peer_rows:
         pe = _peer_pe(p.get("pe"))
         usable += [pe] if pe is not None else []
-        ws.append([p.get("name"), p.get("basis"), *(_dec(p.get(k)) for k in ("revenue_inr_mn", "face_value", "price")),
+        _append(ws, [p.get("name"), p.get("basis"), *(_dec(p.get(k)) for k in ("revenue_inr_mn", "face_value", "price")),
                    p.get("price_as_on"), pe if pe is not None else "NM",
                    *(_dec(p.get(k)) for k in ("eps_basic", "eps_diluted", "ronw_pct", "nav"))])
     if peer_rows:
@@ -306,7 +337,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
             expected[("Peers", f"G{end + 2}")] = avg.value
         basis = {p.get("basis") for p in peer_rows}
         if len(basis) > 1:
-            ws.cell(end + 3, 1, "Peers are reported on different bases: " + "; ".join(
+            _text(ws, end + 3, 1, "Peers are reported on different bases: " + "; ".join(
                 f"{p.get('name')} ({p.get('basis')})" for p in peer_rows if p.get("basis") != "Consolidated"))
     else:
         ws.cell(3, 1, "Listed peers not available in this version")
@@ -320,7 +351,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     sev = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
     for e in sorted(frozen.exceptions, key=lambda e: (e.status.value != "Open", sev.get(e.severity.value, 9),
                                                       e.type.value, e.description)):
-        ws.append([e.type.value, e.severity.value, "Yes" if e.blocking else "No",
+        _append(ws, [e.type.value, e.severity.value, "Yes" if e.blocking else "No",
                    "Yes" if e.clear_before_final else "No", e.status.value, e.description, e.rationale,
                    str(e.record_id), e.version])
     _finish(ws, stamp, {1: 22, 2: 10, 6: 90, 7: 40, 8: 38})
@@ -332,7 +363,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     _title(ws, "Documents behind this version", stamp)
     _header(ws, 2, ["Document", "Type", "Date", "Pages", "SHA-256", "Confidentiality", "Simulated"])
     for d in sorted(docs.values(), key=lambda d: (d.doc_type.value, d.file_name)):
-        ws.append([d.file_name, d.doc_type.value, d.document_date, d.page_count, d.checksum,
+        _append(ws, [d.file_name, d.doc_type.value, d.document_date, d.page_count, d.checksum,
                    d.confidentiality.value, "Simulated data" if d.simulated else "No"])
     _finish(ws, stamp, {1: 40, 2: 20, 5: 66})
 
@@ -364,7 +395,7 @@ def version_changes_sheet(wb: Workbook, diff: VersionDiff, stamp: Stamp) -> Work
     labels = _field_labels()
     for ch in diff.changes:
         e, la = ch.earlier, ch.later
-        ws.append([ch.status, labels.get(ch.field_name) or label(ch.field_name), ch.field_name, ch.reporting_basis,
+        _append(ws, [ch.status, labels.get(ch.field_name) or label(ch.field_name), ch.field_name, ch.reporting_basis,
                    ch.period_label, e.raw_text or _cell_value(e.value), e.file_name, e.page_index, e.page_label,
                    (la.raw_text or _cell_value(la.value)) if la else None, la.file_name if la else None,
                    la.page_index if la else None, la.page_label if la else None, ch.difference,
@@ -467,7 +498,7 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
         if display:
             ws.cell(r, 4, _UNIT.get(display["unit"], display["unit"]))
             ws.cell(r, 5, f"{display['rounding'].replace('_', ' ')}, {display['dp']} dp")
-        ws.cell(r, 6, source)
+        _text(ws, r, 6, source)
         r += 1
     _finish(ws, stamp, {1: 44, 2: 20, 3: 20, 4: 14, 5: 18, 6: 60})
 

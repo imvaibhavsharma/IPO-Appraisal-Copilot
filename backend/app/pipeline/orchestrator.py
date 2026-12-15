@@ -284,6 +284,8 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                 if f.reporting_basis == ReportingBasis.NOT_APPLICABLE and f.availability == Availability.AVAILABLE}
     doc, summary = read["summary"]
     ledger_doc, ledger = read.get("ledger", (None, None))
+    if case.exposure_document_id != doc.id and not (summary.as_on and summary.as_on > case.appraisal_as_of.date()):
+        _pin_exposure(session, case, doc)                        # the summary the bank fields come from
     picked = resolved.get("bank.industry_category")          # a reviewer's pick or an earlier mapping
     found = exposure.bank_fields(summary, ledger, issuer=resolved.get("issuer.legal_name"),
                                  industry=resolved.get("issuer.industry"), group=resolved.get("issuer.group"),
@@ -295,6 +297,17 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
                                 category=picked if isinstance(picked, str) and found.industry_mapping is None
                                 else None)                     # mapped again: the pick was not a bank row
     return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
+
+
+def _pin_exposure(session: Session, case: Any, doc: Document) -> None:
+    """The case records which exposure summary it uses (pinned.exposure_document_id); a change is audited."""
+    from app.core.audit_chain import append_event
+
+    before = str(case.exposure_document_id) if case.exposure_document_id else None
+    case.exposure_document_id = doc.id
+    append_event(session, actor="system:s4_bank_files", action="case.exposure_pinned", record_type="case",
+                 record_id=case.id, version=1, case_id=case.id, before_value={"exposure_document_id": before},
+                 after_value={"exposure_document_id": str(doc.id), "file_name": doc.file_name})
 
 
 @dataclass

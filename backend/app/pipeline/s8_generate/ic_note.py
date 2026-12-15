@@ -52,7 +52,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import Availability, PriceBasis, ReportingBasis
 from app.models.ic_note_section import IcNoteSection
 from app.pipeline.s5_validate.availability import DERIVED_NOTE, primary_basis
-from app.pipeline.s8_generate.excel_working import label
+from app.pipeline.s8_generate.excel_working import clean_text, label
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
 
@@ -134,7 +134,7 @@ def _field_line(doc: Any, rec: Any, docs: dict[Any, Any]) -> None:
     par = doc.add_paragraph(style="List Bullet")
     par.add_run(f"{label(rec.field_name)}: ").bold = True
     if rec.availability == Availability.NOT_APPLICABLE:
-        par.add_run(f"Not applicable ({rec.note})" if rec.note else "Not applicable")
+        par.add_run(clean_text(f"Not applicable ({rec.note})") if rec.note else "Not applicable")
     elif rec.validation_status.value == "Conflict":
         par.add_run("Conflict: sources disagree; for the reviewer to resolve")
     elif rec.value is None and (rec.note or "").startswith(DERIVED_NOTE) and " derived by " in rec.note:
@@ -147,7 +147,7 @@ def _field_line(doc: Any, rec: Any, docs: dict[Any, Any]) -> None:
         _tag(par, "Not available")
         return
     else:
-        par.add_run(display(rec.value, rec.unit))
+        par.add_run(clean_text(display(rec.value, rec.unit)))
         if cite := _cite(rec, docs):
             r = par.add_run(f" ({cite})")
             r.font.color.rgb = GREY
@@ -171,7 +171,7 @@ def _metric_lines(doc: Any, metrics: list[Any], name: str) -> list[Any]:
             used.append(m)
         par.add_run("; ".join(parts))
         if ms[0].note:
-            r = par.add_run(f" ({ms[0].note})")
+            r = par.add_run(clean_text(f" ({ms[0].note})"))
             r.font.color.rgb = GREY
         _tag(par, "Calculated")
     return used
@@ -211,7 +211,7 @@ def _financial_table(doc: Any, fields: list[Any], basis: ReportingBasis, docs: d
             elif f.unit == "INR":
                 row[i].text = _indian(f.value / Decimal(10_000_000))
             else:
-                row[i].text = display(f.value, f.unit)
+                row[i].text = clean_text(display(f.value, f.unit))
     src = sorted({_cite(f, docs) for f in used if f.value is not None} - {""})
     par = doc.add_paragraph(f"Sources: {', '.join(src)}" if src else "")
     _tag(par, "Extracted")
@@ -315,21 +315,21 @@ def _tests_table(doc: Any, tests: list[Any], ids: set[str] | None = None) -> Non
             continue
         row = t.add_row().cells
         row[0].text, row[1].text = f"{test.rule_id} {test.rule_description}", test.policy_clause
-        row[2].text, row[3].text = test.status.value, test.status_reason or ""
+        row[2].text, row[3].text = test.status.value, clean_text(test.status_reason or "")
 
 
 def _narrative(doc: Any, n: Any) -> None:
     printed = n.printed if n is not None else []
     if n is not None and n.locked is not None:              # the reviewer's text, never refreshed
         for line in [x for x in n.locked.narrative.splitlines() if x.strip()]:
-            _tag(doc.add_paragraph(line, style="List Bullet"), "AI narrative")
+            _tag(doc.add_paragraph(clean_text(line), style="List Bullet"), "AI narrative")
         doc.add_paragraph("Edited by a reviewer; kept as written.").runs[0].italic = True
         if n.stale:
             doc.add_paragraph(f"Stale: {len(n.stale)} value(s) this text was written on have changed "
                               f"since; see the Stale narrative exception.").runs[0].bold = True
         return
     for s in printed:
-        par = doc.add_paragraph(s.text, style="List Bullet")
+        par = doc.add_paragraph(clean_text(s.text), style="List Bullet")
         cite = ", ".join(f"p. {n.page_labels.get(p, p)}" for p in s.pages)
         if cite:
             par.add_run(f" (RHP {cite})").italic = True
@@ -337,7 +337,7 @@ def _narrative(doc: Any, n: Any) -> None:
     if not printed:
         text = NARRATIVE_PENDING if n is None else f"AI narrative not available: {n.note}. To be written " \
                                                    f"by the reviewer."
-        _tag(doc.add_paragraph(text), "AI narrative")
+        _tag(doc.add_paragraph(clean_text(text)), "AI narrative")
     elif n.blocked:
         doc.add_paragraph(f"{len(n.blocked)} generated sentence(s) were blocked by the narrative guard and "
                           f"are listed in the exceptions.").runs[0].italic = True
@@ -372,7 +372,7 @@ def _limit_table(doc: Any, rows: list[dict[str, Any]], metrics: list[Any], field
         cells[0].text, cells[1].text, cells[2].text = r["label"], clauses.get(r.get("param", ""), ""), shown(lim)
         if r.get("current"):
             note = "; ".join(x for x in (r.get("caveat"), _cite(cur, docs) if cur is not None else None) if x)
-            cells[3].text = (display(cur.value, cur.unit) if cur is not None else "Not available") + \
+            cells[3].text = (clean_text(display(cur.value, cur.unit)) if cur is not None else "Not available") + \
                 (f" ({note})" if note else "")
         cells[4].text = shown(avail) if r.get("available") else ""
         if lim is None or lim.result is None:
@@ -414,11 +414,11 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
     table.style = "Light List Accent 1"
     for k, v in stamp.lines():
         row = table.add_row().cells
-        row[0].text, row[1].text = k, v
+        row[0].text, row[1].text = k, clean_text(v)
     if stamp.draft_reasons:
         doc.add_paragraph("Open exceptions keeping this note in Draft:").runs[0].bold = True
         for reason in stamp.draft_reasons:
-            doc.add_paragraph(reason, style="List Bullet")
+            doc.add_paragraph(clean_text(reason), style="List Bullet")
 
     memo = _TEMPLATE.get("memo", {})
     used_by_section: list[dict[str, Any]] = []
@@ -455,7 +455,7 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         elif builder == "policy":
             par = doc.add_paragraph()
             par.add_run("Policy eligibility statement (rules, not a recommendation): ").bold = True
-            par.add_run(conclusion)
+            par.add_run(clean_text(conclusion))
             _tag(par, "Calculated")
             _tests_table(doc, frozen.tests)
             tags.append("Calculated")
@@ -467,9 +467,9 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
             devs = [t for t in frozen.tests if t.deviation_reference]
             if devs:
                 for t in devs:
-                    par = doc.add_paragraph(f"{t.rule_id}: deviation {t.deviation_reference}"
+                    par = doc.add_paragraph(clean_text(f"{t.rule_id}: deviation {t.deviation_reference}"
                                             + (f", approved by {t.deviation_approved_by}" if t.deviation_approved_by
-                                               else ", not yet approved"), style="List Bullet")
+                                               else ", not yet approved")), style="List Bullet")
                     _tag(par, "Calculated")
             else:
                 _tag(doc.add_paragraph("No deviation recorded against any rule in this version."), "Calculated")

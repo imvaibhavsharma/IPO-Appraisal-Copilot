@@ -514,6 +514,37 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]) == 1
 
 
+def test_pdf_text_with_control_characters_or_a_leading_equals_sign_never_fails_the_workbook(session, case,
+                                                                                            tmp_path, monkeypatch):
+    """A control character in an exception's text or a field's value made openpyxl fail the whole run; text that
+    starts with "=" would be read as a formula; a cell holds 32,767 characters."""
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+    from app.models.enums import Availability, ExceptionType, ReportingBasis, Severity, ValidationStatus
+    from app.models.exception import ExceptionRecord
+    from app.models.extracted_field import ExtractedField
+
+    session.add(ExceptionRecord(case_id=case.id, type=ExceptionType.LOW_CONFIDENCE, severity=Severity.LOW,
+                                linked_records=[], description="Read as\x07 'Tonbo\x0bImaging'",
+                                rationale="x" * 40_000, created_by="test"))
+    session.add(ExtractedField(case_id=case.id, field_name="issuer.cin", value="=HYPERLINK(\"x\")\x01",
+                               reporting_basis=ReportingBasis.NOT_APPLICABLE, availability=Availability.AVAILABLE,
+                               validation_status=ValidationStatus.EXTRACTED, created_by="test"))
+    session.flush()
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
+    texts = [c for ws in wb.worksheets for row in ws.iter_rows() for c in row if isinstance(c.value, str)]
+    desc = next(c for c in texts if c.value.startswith("Read as"))
+    assert desc.value == "Read as 'TonboImaging'"
+    cut = next(c for c in texts if c.value.startswith("xxx"))
+    assert len(cut.value) <= 32_767 and cut.value.endswith("(cut: longer than an Excel cell holds)")
+    cin = next(c for c in wb["Inputs"]["E"] if c.value == '=HYPERLINK("x")')
+    assert cin.data_type == "s"                                         # stays text, never a live formula
+    assert g.outputs.get("docx")                                        # the IC Note is written too
+
+
 def _cells(xlsx: bytes) -> dict:
     from openpyxl import load_workbook
 

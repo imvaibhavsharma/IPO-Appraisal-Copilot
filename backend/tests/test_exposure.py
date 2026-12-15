@@ -280,3 +280,29 @@ def test_the_number_of_group_rows_is_a_cited_bank_field_and_no_group_rows_makes_
     for key in ("bank.group_utilisation", "bank.group_pending_commitments"):
         assert evaluate_rule(parse_rule(rules[key]), {"bank.group_rows": D(0)})[0] is True
         assert evaluate_rule(parse_rule(rules[key]), {"bank.group_rows": D(2)})[0] is False
+
+
+def test_the_case_pins_the_exposure_summary_it_read_once_and_audited(session, tmp_path):
+    """pinned.exposure_document_id on the case: the summary the bank fields were read from (audited when it changes)."""
+    from sqlalchemy import select
+
+    from app.core.storage import LocalStorage
+    from app.models.audit_event import AuditEvent
+    from app.models.case import Case
+    from app.models.enums import Confidentiality, DocumentType, IpoType
+    from app.pipeline import orchestrator
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+
+    store = LocalStorage(tmp_path)
+    case = Case(issuer_name=TONBO, ipo_type=IpoType.MAINBOARD, created_by="test", appraisal_as_of=AS_OF)
+    session.add(case)
+    session.flush()
+    docs = [ingest(session, store, (SIM / name).read_bytes(),
+                   DocumentMeta(name, DocumentType.EXPOSURE_SUMMARY, Confidentiality.CONFIDENTIAL, simulated=True),
+                   uploaded_by="test").document for name in ("exposure_summary.csv", "pending_commitments.csv")]
+    for _ in range(2):
+        orchestrator._read_bank_files(session, store, case.id, docs, [])
+    assert case.exposure_document_id == docs[0].id
+    events = list(session.scalars(select(AuditEvent).where(AuditEvent.action == "case.exposure_pinned")))
+    assert len(events) == 1 and events[0].after_value == {"exposure_document_id": str(docs[0].id),
+                                                           "file_name": "exposure_summary.csv"}
