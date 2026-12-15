@@ -140,6 +140,44 @@ def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judg
     assert "Reviewer judgement" in tags["Industry outlook"] and "AI narrative" in tags["Competitive strengths"]
 
 
+def test_ipo_summary_sheet_links_each_item_to_its_record_rounded_for_display_only(session, case, tmp_path,
+                                                                                monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+    from app.pipeline.s8_generate import excel_working
+    from app.pipeline.s8_generate.excel_working import display_formula, display_value
+
+    assert display_value(Decimal("8520900000.4"), {"unit": "crore", "dp": 2, "rounding": "truncate"}) == \
+        Decimal("852.09")
+    assert display_value(Decimal("0.212527"), {"unit": "pct", "dp": 2, "rounding": "half_up"}) == Decimal("21.25")
+    assert display_value(Decimal("339990"), {"unit": "lakh", "dp": 2, "rounding": "down"}) == Decimal("3.39")
+    assert display_formula("Calculations!$E$9", {"unit": "crore", "dp": 2, "rounding": "truncate"}) == \
+        "=TRUNC(Calculations!$E$9/10000000,2)"
+    seen = {}
+    real = excel_working.build_workbook
+
+    def spy(*a, **kw):
+        out = real(*a, **kw)
+        seen.update(kw["expected"])
+        return out
+
+    monkeypatch.setattr(excel_working, "build_workbook", spy)
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
+    assert wb.sheetnames[:2] == ["Cover", "IPO Summary"]
+    ws = wb["IPO Summary"]
+    items = {ws.cell(r, 1).value: r for r in range(3, ws.max_row + 1)}
+    assert {"Issue", "Valuation", "Shareholding"} <= set(items)
+    formulas = [c.value for row in ws.iter_rows(min_row=3, min_col=2, max_col=3) for c in row
+                if isinstance(c.value, str) and c.value.startswith("=")]
+    assert formulas and all(re.search(r"(Calculations|Inputs)!\$[A-Z]+\$\d+", f) for f in formulas)
+    summary = {k: v for k, v in seen.items() if k[0] == "IPO Summary"}
+    assert summary and all(isinstance(v, Decimal) for v in summary.values())
+    assert len(summary) == len(formulas)                                       # every formula is reconciled
+
+
 def test_rerun_is_the_same_version_and_resolving_lifts_draft(session, case, tmp_path, monkeypatch):
     from app.core.storage import LocalStorage
     from app.models.enums import ExceptionStatus

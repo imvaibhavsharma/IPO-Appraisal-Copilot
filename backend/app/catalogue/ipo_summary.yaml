@@ -1,0 +1,66 @@
+# The IPO Working's "IPO Summary" sheet (decision 14 Dec 2026: the bank's "IPO Summary" sheet is the specification).
+# One row per item, in the bank's order of topics. Each value is a live link to its record's cell on the Inputs or
+# Calculations sheet, rounded for display only (the metric's catalogue `display`, or the row's own for a field):
+# crore truncated or rounded as the metric says, ratios as percentages to 2 decimals, lakh shares rounded down.
+# A band-dependent metric shows both ends. Nothing here is typed: a missing record says Not available.
+rows:
+  - {heading: Issue}
+  - {field: issue.price_band_lower, display: {unit: inr, dp: 2, rounding: half_up}}
+  - {field: issue.price_band_upper, display: {unit: inr, dp: 2, rounding: half_up}}
+  - {field: issue.face_value, display: {unit: inr, dp: 2, rounding: half_up}}
+  - {field: issue.lot_size}
+  - {field: issue.ofs_shares}
+  - {field: issue.employee_reservation_shares}
+  - {field: issue.employee_discount, display: {unit: inr, dp: 2, rounding: half_up}}
+  - {metric: issue_size}
+  - {metric: employee_discount_amount}
+  - {metric: full_book_size}
+  - {metric: qib_portion_max}
+  - {metric: nib_portion_shares}
+  - {metric: nib1_shares}
+  - {metric: nib2_shares}
+  - {metric: retail_portion_shares}
+  - {field: issue.anchor_date}
+  - {field: issue.bid_open}
+  - {field: issue.bid_close}
+  - {field: issue.refund_date}
+  - {field: issue.listing_date}
+  - {metric: days_money_blocked}
+  - {heading: Valuation}
+  - {field: financial.pat, period: FY26, display: {unit: crore, dp: 2, rounding: truncate}}
+  - {field: shareholding.pre_issue_shares}
+  - {metric: post_issue_shares}
+  - {metric: eps_annualised}
+  - {metric: pe}
+  - {field: valuation.pe_printed_upper, display: {unit: x, dp: 2, rounding: half_up}}
+  - {field: valuation.pe_printed_lower, display: {unit: x, dp: 2, rounding: half_up}}
+  - {metric: market_cap_post_issue}
+  - {metric: pb}
+  - {metric: ev_ebitda}
+  - {metric: peer_median_pe}
+  - {metric: pe_premium_to_peer_median}
+  - {heading: Shareholding}
+  - {metric: promoter_pre_pct}
+  - {metric: promoter_post_pct}
+  - {metric: public_holding_pre_issue}
+  - {metric: public_holding_post_issue}
+  - {metric: free_float_post_issue}
+  - {metric: share_capital_pre_issue}
+  - {metric: share_capital_post_issue}
+  - {heading: Proposal (computed parameters; the decision is the reviewer's)}
+  - {metric: application_shares}
+  - {metric: application_pct_post_issue}
+  - {metric: max_application_shares_lot}
+  - {metric: allotment_amount_25x}
+  - {metric: allotment_amount_50x}
+  - {metric: allotment_amount_75x}
+  - {metric: allotment_amount_100x}
+  - {metric: allotment_shares_lot_25x}
+  - {metric: allotment_pct_post_25x}
+  - {metric: bank_holding_post_allotment}
+  - {metric: max_holding_shares}
+  - {metric: industry_group_exposure_after}
+  - {metric: stop_loss_per_share}
+  - {metric: stop_loss_trigger_price}
+  - {field: valuation.gmp_per_share, display: {unit: inr, dp: 2, rounding: half_up}}
+  - {metric: gmp_premium_pct}

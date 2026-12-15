@@ -23,6 +23,10 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   so peer_median_pe and pe_premium_to_peer_median ({peers.pe}) are live on that range; the rows' AVERAGE sits
   beside the RHP's printed average (valuation.peer_pe_average), both reconciled.
   Exceptions: every frozen exception. Sources: every document behind the version.
+- IPO Summary (second sheet; the bank's "IPO Summary" layout, catalogue/ipo_summary.yaml): one row per item, each a
+  live link to its record's Inputs or Calculations cell, rounded for display only by the metric's catalogue
+  `display` (ROUND, TRUNC or ROUNDDOWN after scaling to crore, lakh or percent); both price-band ends where the
+  metric is band dependent. Every formula's display value is in `expected`, so the recalculation reconciles it.
 - Money displays in Indian grouping; sheets are protected (the system, not the spreadsheet, is the source of truth).
 
 Inputs:   Frozen case version, documents, Stamp
@@ -36,14 +40,19 @@ import io
 import re
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.models.enums import PriceBasis, ReportingBasis
+from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
 from app.pipeline.s6_calculate.registry import Registry, load_registry
 from app.pipeline.s8_generate.freeze import Frozen
@@ -317,9 +326,101 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
                    d.confidentiality.value, "Simulated data" if d.simulated else "No"])
     _finish(ws, stamp, {1: 40, 2: 20, 5: 66})
 
+    _ipo_summary(wb, frozen, specs, cell_of, expected, stamp)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+SUMMARY = Path(__file__).resolve().parents[2] / "catalogue" / "ipo_summary.yaml"
+_SCALE = {"crore": ("/10000000", Decimal(10_000_000), True), "lakh": ("/100000", Decimal(100_000), True),
+          "pct": ("*100", Decimal(100), False)}
+_ROUND = {"half_up": ("ROUND", ROUND_HALF_UP), "truncate": ("TRUNC", ROUND_DOWN), "down": ("ROUNDDOWN", ROUND_DOWN)}
+_UNIT = {"crore": "₹ crore", "inr": "₹", "lakh": "lakh shares", "pct": "%", "shares": "shares", "x": "x",
+         "days": "days"}
+
+
+def display_value(value: Decimal, display: dict[str, Any]) -> Decimal:
+    """The display rounding in Python, as the sheet's formula does it in Excel."""
+    scale = _SCALE.get(display["unit"])
+    v = value / scale[1] if scale and scale[2] else value * scale[1] if scale else value
+    return v.quantize(Decimal(1).scaleb(-display["dp"]), rounding=_ROUND[display["rounding"]][1])
+
+
+def display_formula(ref: str, display: dict[str, Any]) -> str:
+    scale = _SCALE.get(display["unit"], ("", None, False))[0]
+    return f"={_ROUND[display['rounding']][0]}({ref}{scale},{display['dp']})"
+
+
+def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: dict[str, str],
+                 expected: dict[tuple[str, str], Any], stamp: Stamp) -> None:
+    rows = yaml.safe_load(SUMMARY.read_text(encoding="utf-8"))["rows"]
+    basis = primary_basis(frozen.fields)
+    pool = (basis, ReportingBasis.NOT_APPLICABLE)
+    ws = wb.create_sheet("IPO Summary", 1)
+    _title(ws, "IPO Summary: live links to the Inputs and Calculations cells, rounded for display only", stamp)
+    _header(ws, 2, ["Item", "Upper band / value", "Lower band", "Display unit", "Rounding", "Definition or source"])
+    r = 3
+
+    def put(col: int, rec: Any, value: Any, display: dict[str, Any] | None) -> None:
+        ref = cell_of.get(str(rec.record_id))
+        if ref is None or not isinstance(value, Decimal):
+            ws.cell(r, col, value if value is not None else getattr(rec.exception_status, "value", "Not available")
+                    if hasattr(rec, "exception_status") else "Not available")
+            return
+        if display is None:
+            ws.cell(r, col, f"={ref}")
+            expected[("IPO Summary", f"{get_column_letter(col)}{r}")] = value
+            return
+        ws.cell(r, col, display_formula(ref, display))
+        expected[("IPO Summary", f"{get_column_letter(col)}{r}")] = display_value(value, display)
+
+    for spec in rows:
+        if "heading" in spec:
+            ws.cell(r, 1, spec["heading"]).font = BOLD
+            r += 1
+            continue
+        if "metric" in spec:
+            key = spec["metric"]
+            ms = [m for m in frozen.metrics if m.metric == key and m.reporting_basis in pool]
+            latest = max((m.period_end or date.min for m in ms), default=None)
+            ms = [m for m in ms if (m.period_end or date.min) == latest]
+            s = specs.get(key)
+            display = spec.get("display") or (dict(s.display) if s is not None and s.display else None)
+            ws.cell(r, 1, label(key) + (f", {ms[0].period_label}" if ms and ms[0].period_label else ""))
+            by = {m.price_basis: m for m in ms}
+            if not ms:
+                ws.cell(r, 2, "Not available")
+            elif PriceBasis.UPPER in by or PriceBasis.LOWER in by:
+                for col, pb in ((2, PriceBasis.UPPER), (3, PriceBasis.LOWER)):
+                    if pb in by:
+                        put(col, by[pb], by[pb].result, display)
+            else:
+                put(2, ms[0], ms[0].result, display)
+            source = s.definition_source if s is not None else None
+        else:
+            key = spec["field"]
+            fs = [f for f in frozen.fields if f.field_name == key and f.reporting_basis in pool
+                  and (spec.get("period") is None or f.period_label == spec["period"])]
+            display = spec.get("display")
+            ws.cell(r, 1, label(key) + (f", {spec['period']}" if spec.get("period") else ""))
+            if fs:
+                f = fs[0]
+                value = None if f.validation_status.value == "Conflict" else f.value
+                if isinstance(value, Decimal) or str(f.record_id) not in cell_of:
+                    put(2, f, value, display)
+                else:
+                    ws.cell(r, 2, f"={cell_of[str(f.record_id)]}" if value is not None else "Not available")
+                source = "Extracted: see the Inputs sheet for its document and page"
+            else:
+                ws.cell(r, 2, "Not available")
+                source = None
+        if display:
+            ws.cell(r, 4, _UNIT.get(display["unit"], display["unit"]))
+            ws.cell(r, 5, f"{display['rounding'].replace('_', ' ')}, {display['dp']} dp")
+        ws.cell(r, 6, source)
+        r += 1
+    _finish(ws, stamp, {1: 44, 2: 20, 3: 20, 4: 14, 5: 18, 6: 60})
 
 
 def _kv(d: Any) -> str:
