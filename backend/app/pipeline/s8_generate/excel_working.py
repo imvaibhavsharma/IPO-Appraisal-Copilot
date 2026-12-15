@@ -23,6 +23,10 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   so peer_median_pe and pe_premium_to_peer_median ({peers.pe}) are live on that range; the rows' AVERAGE sits
   beside the RHP's printed average (valuation.peer_pe_average), both reconciled.
   Exceptions: every frozen exception. Sources: every document behind the version.
+- Version changes (s1_ingest/version_diff.py, when run_generate passes it): each field whose earlier document
+  version (a DRHP the RHP supersedes, a declared replaced document) printed something else, as printed on both
+  sides, each with its document, PDF page index and printed page; the difference and relative change for numbers;
+  the count of readings that agree. Plain values, no formulas: the later version is what every other sheet uses.
 - IPO Summary (second sheet; the bank's "IPO Summary" layout, catalogue/ipo_summary.yaml): one row per item, each a
   live link to its record's Inputs or Calculations cell, rounded for display only by the metric's catalogue
   `display` (ROUND, TRUNC or ROUNDDOWN after scaling to crore, lakh or percent); both price-band ends where the
@@ -31,7 +35,8 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
 
 Inputs:   Frozen case version, documents, Stamp
 Outputs:  .xlsx bytes
-Tests:    tests/test_generate.py: every formula cell references an input or metric cell; stamp and DRAFT present
+Tests:    tests/test_generate.py: every formula cell references an input or metric cell; stamp and DRAFT present;
+          tests/test_version_diff.py (Version changes sheet)
 Design:   docs/design.md §4.9
 Status:   done (see docs/file-ownership.md)
 """
@@ -40,6 +45,7 @@ import io
 import re
 from collections.abc import Iterable
 from datetime import date
+from functools import lru_cache
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -52,6 +58,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.models.enums import PriceBasis, ReportingBasis
+from app.pipeline.s1_ingest.version_diff import KINDS, VersionDiff
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
 from app.pipeline.s6_calculate.registry import Registry, load_registry
@@ -123,7 +130,8 @@ def _source(rec: Any, docs: dict[Any, Any]) -> list[Any]:
 
 def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, assumptions: dict[str, Decimal] | None = None,
                    registry: Registry | None = None, expected: dict[tuple[str, str], Any] | None = None,
-                   metric_cells: dict[tuple[str, str], tuple[str, int]] | None = None) -> bytes:
+                   metric_cells: dict[tuple[str, str], tuple[str, int]] | None = None,
+                   version_changes: VersionDiff | None = None) -> bytes:
     expected = {} if expected is None else expected
     metric_cells = {} if metric_cells is None else metric_cells
     registry = registry or load_registry()
@@ -317,6 +325,8 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
                    str(e.record_id), e.version])
     _finish(ws, stamp, {1: 22, 2: 10, 6: 90, 7: 40, 8: 38})
 
+    version_changes_sheet(wb, version_changes or VersionDiff(), stamp)
+
     # --- Sources -------------------------------------------------------------------------------------------
     ws = wb.create_sheet("Sources")
     _title(ws, "Documents behind this version", stamp)
@@ -330,6 +340,42 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+@lru_cache(maxsize=1)
+def _field_labels() -> dict[str, str]:
+    data = yaml.safe_load((Path(__file__).resolve().parents[2] / "catalogue" / "fields.yaml").read_text(
+        encoding="utf-8"))
+    return {f["key"]: f["label"] for f in data["fields"] if f.get("label")}
+
+
+def version_changes_sheet(wb: Workbook, diff: VersionDiff, stamp: Stamp) -> Worksheet:
+    """The version diff as a sheet: one row per change, both sides as printed and cited; nothing computed in Excel."""
+    ws = wb.create_sheet("Version changes")
+    _title(ws, "Changes between document versions (the later version is used everywhere else)", stamp)
+    if not diff.changes and not diff.unchanged:
+        ws.cell(3, 1, "No earlier version of a document in this case: nothing superseded")
+        _finish(ws, stamp, {1: 70})
+        return ws
+    cols = ["Status", "Field", "Key", "Basis", "Period", "Earlier (as printed)", "Earlier document",
+            "Earlier PDF page index", "Earlier printed page", "Later (as printed)", "Later document",
+            "Later PDF page index", "Later printed page", "Difference", "Change", "Note", "Why"]
+    _header(ws, 2, cols)
+    labels = _field_labels()
+    for ch in diff.changes:
+        e, la = ch.earlier, ch.later
+        ws.append([ch.status, labels.get(ch.field_name) or label(ch.field_name), ch.field_name, ch.reporting_basis,
+                   ch.period_label, e.raw_text or _cell_value(e.value), e.file_name, e.page_index, e.page_label,
+                   (la.raw_text or _cell_value(la.value)) if la else None, la.file_name if la else None,
+                   la.page_index if la else None, la.page_label if la else None, ch.difference,
+                   ch.relative_change, ch.note, KINDS.get(ch.kind, ch.kind)])
+        if ch.relative_change is not None:
+            ws.cell(ws.max_row, 15).number_format = "0.00%"
+    r = ws.max_row + 2
+    ws.cell(r, 1, f"{diff.unchanged} reading(s) unchanged between versions; documents superseded: "
+                  + "; ".join(f"{name} ({KINDS.get(kind, kind)})" for name, kind in diff.documents))
+    _finish(ws, stamp, {1: 26, 2: 34, 3: 34, 6: 30, 7: 26, 10: 30, 11: 26, 16: 50, 17: 28})
+    return ws
 
 
 SUMMARY = Path(__file__).resolve().parents[2] / "catalogue" / "ipo_summary.yaml"

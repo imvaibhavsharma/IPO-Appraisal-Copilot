@@ -362,9 +362,13 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         assumptions["case.amount_tested"] = amount_tested
     expected: dict = {}
     metric_cells: dict = {}
+    from app.pipeline.s1_ingest.version_diff import case_diff
+
     with timed(timings, "s8_excel"):
+        changes = case_diff(session, case_id)                   # earlier document versions: read, never used
         files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
-                                                      expected=expected, metric_cells=metric_cells)}
+                                                      expected=expected, metric_cells=metric_cells,
+                                                      version_changes=changes)}
     from app.llm.router import get_provider
 
     from app.pipeline.s7_policy.records import evidence_pages

@@ -1,6 +1,8 @@
 """
 Field endpoints: list resolved fields (latest version of each Extracted Field Record) on one reporting basis,
-a field's candidates, and its version history.
+a field's candidates, its version history, and the case's version diff (GET .../version-diff: what an earlier
+document version, a DRHP the RHP supersedes or a declared replaced document, printed differently; read only,
+s1_ingest/version_diff.py; each side masked like a field value when its document is above the user's clearance).
 
 Basis toggle (docs/api-contract.md, Fields): `?basis=` is Consolidated (default) or Standalone. Fields whose
 basis is Not applicable (issue, shareholding, anchor) appear on both; financial fields appear once per period on
@@ -20,7 +22,7 @@ resolver keeps human statuses, so a later run does not undo the correction.
 Inputs:   HTTP requests, DB session
 Outputs:  JSON responses (ExtractedField, FieldCandidate)
 Tests:    tests/test_api_read.py (basis toggle, filters, candidates, history newest first, masking);
-          tests/test_api_writes.py (corrections)
+          tests/test_api_writes.py (corrections); tests/test_version_diff.py (version diff)
 Design:   docs/design.md §4.5, §4.6, §4.10, §5.1
 Status:   in progress (see docs/file-ownership.md)
 """
@@ -119,6 +121,51 @@ def field_history(case: CaseReader, record_id: str, db: deps.DB, user: deps.Curr
     ctx = serializers.CaseContext(db, case.id)
     return {"items": [_mask(serializers.extracted_field(r, ctx), r.source_document_id, ctx, user)
                       for r in _versions(db, case, record_id)]}
+
+
+_COUNT_KEYS = {"changed": "changed", "later in conflict": "later_in_conflict",
+               "only in the earlier version": "only_in_earlier", "unchanged": "unchanged"}
+
+
+def _reading(r: Any, db: deps.DB, ctx: serializers.CaseContext, user: User) -> tuple[dict | None, bool]:
+    """One side of a change as JSON, and whether the user may see its value."""
+    from app.models.field_candidate import FieldCandidate
+
+    if r is None:
+        return None, True
+    fc = db.get(FieldCandidate, uuid.UUID(r.candidate_id))
+    item = {"candidate_id": r.candidate_id, "value": serializers.jsonable(r.value), "raw_text": r.raw_text,
+            "display_value": serializers.display_value(r.value, fc.base_unit if fc else None),
+            "source": serializers.citation(fc, ctx) if fc is not None else None}
+    doc = ctx.document(fc.source_document_id) if fc is not None else None
+    if doc is not None and not deps.is_cleared(user, doc.confidentiality):
+        item.update(value=None, raw_text=None, display_value=MASKED)
+        return item, False
+    return item, True
+
+
+@router.get("/cases/{case_id}/version-diff")
+def version_diff(case: CaseReader, db: deps.DB, user: deps.CurrentUser) -> dict:
+    from app.pipeline.s1_ingest.version_diff import KINDS, case_diff
+
+    diff = case_diff(db, case.id)
+    ctx = serializers.CaseContext(db, case.id)
+    items = []
+    for ch in diff.changes:
+        earlier, seen_e = _reading(ch.earlier, db, ctx, user)
+        later, seen_l = _reading(ch.later, db, ctx, user)
+        both = seen_e and seen_l
+        items.append({"field_name": ch.field_name, "label": serializers.label(ch.field_name),
+                      "reporting_basis": ch.reporting_basis, "period_label": ch.period_label,
+                      "record_id": ch.record_id, "record_version": ch.record_version, "kind": ch.kind,
+                      "status": ch.status, "earlier": earlier, "later": later,
+                      "difference": serializers.jsonable(ch.difference) if both else None,
+                      "relative_change": serializers.jsonable(ch.relative_change) if both else None,
+                      "note": ch.note})
+    return {"case_id": str(case.id),
+            "documents": [{"file_name": name, "kind": kind, "reason": KINDS.get(kind, kind)}
+                          for name, kind in diff.documents],
+            "counts": {_COUNT_KEYS[k]: n for k, n in diff.counts().items()}, "items": items}
 
 
 # --- corrections -----------------------------------------------------------------------------------------------

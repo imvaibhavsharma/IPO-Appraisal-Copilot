@@ -135,7 +135,9 @@ Show the High **Narrative guard** exception. Say: "The LLM never writes a number
 - As the analyst, regenerate outputs (`POST /cases/{id}/outputs`, about 20 seconds): a new frozen version.
   Download the **IPO Working (Excel)**, live formulas reconciled against Python, and the **IC Note (Word and
   PDF)**. Both are stamped **"First draft · Simulated data"** with the case version and manifest hash, and stay
-  Draft while blocking exceptions are open.
+  Draft while blocking exceptions are open. The Excel's **Version changes** sheet shows what the DRHP printed
+  differently: the offer for sale fell from 18,085,246 shares (DRHP cover) to 12,174,046 (RHP cover), and the
+  objects wording changed; 66 other DRHP readings agree with the RHP. The DRHP is never used for a value.
 - Audit trail → every action, by whom, before and after: the conflict resolution, the industry pick, the policy
   confirmation, the approval. Click **Verify**: the hash chain checks out (442 events after the load). Export CSV.
 

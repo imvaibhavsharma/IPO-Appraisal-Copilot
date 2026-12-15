@@ -158,6 +158,7 @@ RHP pages of sections outside that list (Definitions, Offer procedure, ...). Sho
 | `GET /cases/{case_id}/fields/{record_id}/candidates` |  | `{ items: FieldCandidate[] }` | `candidates.json` (`by_field[record_id]`) |
 | `GET /cases/{case_id}/fields/{record_id}/history` |  | `{ items: ExtractedField[] }`, every version, newest first | none |
 | `POST /cases/{case_id}/fields/{record_id}/corrections` | `Correction` | `201 { field: ExtractedField, affected: Affected }` | none (client echoes) |
+| `GET /cases/{case_id}/version-diff` |  | `VersionDiff` | none |
 
 The **basis toggle** only changes `?basis=`: fields whose `reporting_basis` is `Not applicable` (issue, shareholding,
 anchor) appear in both responses; financial fields appear once per period on the requested basis. A metric never
@@ -190,6 +191,18 @@ as-of); they appear in the candidates list with `left_out_reason` and feed the D
 `FieldCandidate`: `candidate_id, field_name, reporting_basis, value, display_value, raw_text, unit_as_printed, period,
 source: Citation, method, model_id | null, prompt_version | null, source_rank (1 = RHP … 5 = aggregator snapshot),
 chosen, suggested, left_out_reason | null, created_at`. Candidates are never edited or deleted.
+
+`VersionDiff` (the DRHP-to-RHP changes view; read only): `{ case_id, documents: [{ file_name, kind, reason }],
+counts: { changed, later_in_conflict, only_in_earlier, unchanged }, items: VersionChange[] }`. A `VersionChange` is
+`{ field_name, label, reporting_basis, period_label, record_id | null, record_version | null, kind:
+"superseded_by_rhp" | "replaced", status: "changed" | "later in conflict" | "only in the earlier version", earlier:
+VersionReading, later: VersionReading | null, difference, relative_change, note }`, and a `VersionReading` is
+`{ candidate_id, value, raw_text, display_value, source: Citation }`. Readings are compared by the resolver's rule
+(numbers within half the coarser printed precision); `difference` and `relative_change` are decimal strings for
+numbers, null otherwise or when either side is masked. A side whose document is above the user's clearance has
+`value` and `raw_text` null and `display_value` "Restricted (Confidential)". `note` shows both period wordings when
+the earlier version heads the same period differently (matched on the period end). The IPO Working's "Version
+changes" sheet carries the same rows.
 
 `Correction` (one of):
 

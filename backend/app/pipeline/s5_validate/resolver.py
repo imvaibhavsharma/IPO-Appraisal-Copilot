@@ -509,17 +509,28 @@ def _json(v: Any) -> Any:
     return v
 
 
-def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None = None) -> ResolveSummary:
-    """Resolve every field of the case that has candidates; write what changed. The caller commits."""
-    hierarchy = hierarchy or load_hierarchy()
-    critical = load_critical()
+def _resolve_all(session: Session, case_id: Any, hierarchy: Hierarchy) -> tuple[list[Resolution], dict]:
     case = session.get(Case, case_id)
     cands, rows, docs = load_candidates(session, case_id)
     replaced = frozenset(d.replaces_id for d in docs if d.replaces_id is not None)
     as_of = case.appraisal_as_of.date() if case is not None and case.appraisal_as_of else None
+    return resolve(cands, hierarchy, replaced=replaced, case_doc_types=frozenset(d.doc_type.value for d in docs),
+                   as_of=as_of, scopes=_current_scopes(session, case_id)), rows
+
+
+def resolutions(session: Session, case_id: Any, *, hierarchy: Hierarchy | None = None) -> list[Resolution]:
+    """Every field group of the case resolved in memory exactly as resolve_case does, written nowhere: what the
+    documents say, before any reviewer action (s1_ingest/version_diff.py reads the left-out readings)."""
+    return _resolve_all(session, case_id, hierarchy or load_hierarchy())[0]
+
+
+def resolve_case(session: Session, case_id: Any, *, hierarchy: Hierarchy | None = None) -> ResolveSummary:
+    """Resolve every field of the case that has candidates; write what changed. The caller commits."""
+    hierarchy = hierarchy or load_hierarchy()
+    critical = load_critical()
     out = ResolveSummary()
-    for r in resolve(cands, hierarchy, replaced=replaced, case_doc_types=frozenset(d.doc_type.value for d in docs),
-                     as_of=as_of, scopes=_current_scopes(session, case_id)):
+    resolved, rows = _resolve_all(session, case_id, hierarchy)
+    for r in resolved:
         if not r.live:
             continue                                      # availability.py marks the field missing
         prev = _latest(session, case_id, r)

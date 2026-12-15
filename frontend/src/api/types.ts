@@ -258,6 +258,43 @@ export interface FieldCandidate {
   created_at: IsoDateTime;
 }
 
+/** One side of a version change: the reading as printed, with its citation (masked above the user's clearance). */
+export interface VersionReading {
+  candidate_id: Uuid;
+  value: string | string[] | null;
+  raw_text: string | null;
+  display_value: string | null;
+  source: Citation | null;
+}
+
+export type VersionChangeStatus = "changed" | "later in conflict" | "only in the earlier version";
+
+/** GET /cases/{case_id}/version-diff item: what an earlier document version printed differently. */
+export interface VersionChange {
+  field_name: string;
+  label: string;
+  reporting_basis: ReportingBasis;
+  period_label: string | null;
+  record_id: Uuid | null;
+  record_version: number | null;
+  kind: "superseded_by_rhp" | "replaced";
+  status: VersionChangeStatus;
+  earlier: VersionReading;
+  /** The resolved value's reading; the suggested one when the later documents conflict; null when not printed. */
+  later: VersionReading | null;
+  difference: DecimalString | null;
+  relative_change: DecimalString | null;
+  /** Both period wordings, when the earlier version heads the same period differently. */
+  note: string | null;
+}
+
+export interface VersionDiff {
+  case_id: Uuid;
+  documents: { file_name: string; kind: "superseded_by_rhp" | "replaced"; reason: string }[];
+  counts: { changed: number; later_in_conflict: number; only_in_earlier: number; unchanged: number };
+  items: VersionChange[];
+}
+
 export type Correction =
   | { action: "select_candidate"; base_version: number; candidate_id: Uuid; reason: string }
   | { action: "correct"; base_version: number; value: string | string[]; reason: string; source?: Citation | null }
