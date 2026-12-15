@@ -132,6 +132,11 @@ def _compare(expected: Any, actual: Any) -> str | None:
         return None if isinstance(actual, str) else "a number where Python has NM"
     if isinstance(expected, date) and not isinstance(expected, datetime):   # a linked date field
         got = actual.date() if isinstance(actual, datetime) else actual if isinstance(actual, date) else None
+        if got is None and isinstance(actual, str):                          # the Inputs cell holds ISO text
+            try:
+                got = date.fromisoformat(actual.strip())
+            except ValueError:
+                got = None
         if got is None and (n := _number(actual)) is not None and n == n.to_integral_value():
             got = EXCEL_EPOCH + timedelta(days=int(n))                     # the cell came back as a serial number
         if got is None:

@@ -74,8 +74,11 @@ def test_anchor_list_columns_and_constants_become_live_ranges_and_text():
 def test_a_linked_date_matches_as_a_date_whatever_form_the_recalculated_cell_takes():
     """A date field linked from the Inputs sheet (IPO Summary: anchor, bid, refund, listing dates) is reconciled as a
     date: LibreOffice may give back a datetime, a date or the Excel serial number."""
-    formulas = book(A1=date(2026, 10, 14), E1="=A1", E2="=A1", E3="=A1", E4="=A1")
-    recalculated = book(E1=datetime(2026, 10, 14), E2=date(2026, 10, 14), E3=46309, E4=datetime(2026, 10, 15))
-    expected = {("Calculations", f"E{i}"): date(2026, 10, 14) for i in range(1, 5)}
+    formulas = book(A1=date(2026, 10, 14), E1="=A1", E2="=A1", E3="=A1", E4="=A1", E5="=A1", E6="=A1")
+    recalculated = book(E1=datetime(2026, 10, 14), E2=date(2026, 10, 14), E3=46309, E4=datetime(2026, 10, 15),
+                        E5="2026-10-14", E6="14 Oct")                  # E5: the Inputs cell holds the ISO text
+    expected = {("Calculations", f"E{i}"): date(2026, 10, 14) for i in range(1, 7)}
     r = reconcile(formulas, recalculated, expected)
-    assert r.checked == 4 and [(m.cell, m.reason) for m in r.mismatches] == [("E4", "dates differ")]
+    assert r.checked == 6
+    assert [(m.cell, m.reason) for m in r.mismatches] == [("E4", "dates differ"),
+                                                          ("E6", "no date where Python has a date")]
