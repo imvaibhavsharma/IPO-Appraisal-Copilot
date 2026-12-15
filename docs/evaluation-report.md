@@ -1,0 +1,163 @@
+# Evaluation Report · IPO Appraisal Copilot (prototype)
+
+Team Cipher · AUreka Hackathon, UC2 · measured 15 Dec 2026 on commit `64aae2a` · reference case: Tonbo Imaging India Ltd
+
+This report measures the prototype against each line of the problem statement's scoring rubric, with the
+method behind every number. It reports counts and percentages only. The bank's data package and its expected
+IPO Working and IC Note are Confidential: they stay in `data/private/` and no figure from them appears here.
+
+## 1. What was measured
+
+| Run | Inputs | Scored against | Reproducible by |
+| --- | --- | --- | --- |
+| **A. Bank package** | The official input package for Tonbo (RHP, the English and Jansatta price band ads as scans, anchor intimation letter, two NSE filings, rating rationale), all filed as Confidential, and the bank's exposure summary and commitment ledger | The bank's expected IPO Working and IC Note, entered value by value as an answer key (`eval_gold.py --expected`) | Team only (the package is Confidential) |
+| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `47791532f2be31a7`) |
+
+Both runs use the same code and the same Docker image: SQLite, the `mock` LLM provider replaying recorded
+answers (no network during the run), LibreOffice headless to recalculate the workbook, Tesseract for scanned
+pages. They ran on a developer laptop (Windows 11, Docker Desktop); a cloud deployment will give different
+absolute timings.
+
+## 2. Score per rubric line (run A, bank package)
+
+| Rubric line | Weight | Target | Result | How it is measured |
+| --- | --- | --- | --- | --- |
+| Extraction accuracy | 20% | ≥ 95% of mandatory fields | **49 / 49 (100%)** | Each field the bank's working states (issuer, offer, dates, anchor, shareholding, rating, directors, restated financials by basis and period) compared after converting to the key's unit and rounding. 1 entry excluded: the key gives no value for it. |
+| Numerical accuracy | 20% | 100% | **59 / 59 (100%)** | Each calculation in the bank's working (issue size, market cap and valuation multiples at both band ends, EPS, growth, margins, returns, limits) compared with the Python engine. The workbook is also recalculated in LibreOffice and every formula cell reconciled with Python: 222 / 222 cells match. 2 entries not scored: one where the bank's working is internally inconsistent (inconsistency 9 in `docs/bank-data-inconsistencies.md`, listed for the reviewer) and one the key leaves empty. |
+| Source traceability | 15% | 100% of material facts | **108 / 108 (100%)** | Every correct value carries a citation (document, PDF page, printed page label, section, box), or, for a calculation, its traced inputs do. |
+| Policy compliance | 15% | Every limit tested | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's. |
+| Output completeness | 10% | ≥ 90% of note sections | **21 / 23 (91%)** | A section counts only if it is present and prints no gap: no "Not available" line, no pending bank input, no missing narrative. The 2 gaps are explained in §5. |
+| Productivity | 10% | ≥ 60% less first-draft time | **Not yet measured** | Method in §6. The system's own time is measured; the manual baseline is not, and is not estimated here. |
+| Usability and audit | 10% | Correct, approve, regenerate, history | **Walkthrough scripted** | `docs/demo-script.md`, and the API tests listed in §7. |
+
+Public gold set (31 values, run A): 30 / 31 resolved and correct (97%), 27 / 30 cited on the gold page and box
+(90%). The 3 values not counted as cited are the price band and lot size: run A reads them from the package's
+copy of the price band ad, which is a different file from the one the gold set cites. The value is the same.
+The missing value is the issuer-reported revenue growth (§5).
+
+## 3. Latency per stage
+
+Wall-clock seconds recorded by the orchestrator for each stage (`timings` in the job result, printed by the demo
+loader). Run A, one full run from upload to outputs, 296 s end to end:
+
+| Stage | What runs | Seconds |
+| --- | --- | ---: |
+| 2 Parse | Text layer with word boxes and printed page labels for every page; OCR (English and Hindi) of scanned pages, including both price band ads | 165.5 |
+| 3 Classify | Each page labelled with its RHP section by rules (table of contents, headings) | 1.4 |
+| 4 Extract | Text fields, method A tables (restated financials, KPIs), anchor rows, peers, board, promoter rows | 116.5 |
+| 4 Vision | Method B on the pages method A read (vision model through the LLM adapter) | 3.3 |
+| 4 Bank files | Exposure summary and commitment ledger | 0.1 |
+| 5 Validate | Source resolution and conflicts, accounting checks, confidence bands, availability | 0.9 |
+| 6 Calculate | 229 metrics, price-dependent ones at both band ends | 0.2 |
+| 7 Policy | R1–R7, the checklist and the bank's limits | 0.1 |
+| 8 Freeze | Case version and manifest hash | 0.3 |
+| 8 Excel | IPO Working built, recalculated in LibreOffice, reconciled with Python | 2.3 |
+| 8 Narrative | AI narrative sections (no call in run A, see §5) | 0.0 |
+| 8 IC Note | Word note from the frozen version, then PDF through LibreOffice | 1.5 |
+| 8 Store | Write-once output storage | 0.1 |
+| | Uploads, API and state changes (not in a stage) | about 4 |
+
+A regeneration after a reviewer input re-runs stages 6–8 only: **2.7 s**.
+
+Parsing and extraction take 97% of the time, and almost all of it is the RHP. They run once per document; a
+correction never repeats them.
+
+Run B (Public demo), 386 s end to end. The stages are the same, with these differences:
+
+| Stage | Seconds | Why it differs from run A |
+| --- | ---: | --- |
+| 2 Parse | 134.0 | Different scans: the Jansatta ad and a scanned copy of the anchor letter (the English ad has a text layer) |
+| 3 Classify | 2.8 | The DRHP is a second full offer document |
+| 4 Extract | 218.7 | The DRHP's tables and text are read too (its values are kept as superseded, for the DRHP-to-RHP changes) |
+| 4 Vision | 3.0 | Recorded answers replayed |
+| 5 Validate | 0.6 | |
+| 6–7 Calculate and policy | 0.2 | |
+| 8 Excel | 3.3 | |
+| 8 Narrative | 17.3 | Two sections: the RHP passages for each one, the recorded answers replayed, every sentence checked by the narrative guard |
+| 8 IC Note and store | 1.5 | |
+
+The run loads the same results as the frozen demo: seed fingerprint `47791532f2be31a7` (as expected). Gold set:
+30 / 31 correct (97%) and 30 / 30 cited on the gold page and box (100%). The one missing value is the
+issuer-reported revenue growth (§5, case 3).
+
+## 4. What the run produced (run A)
+
+- 340 fields: 71 at High confidence, 5 Medium-High, 79 Medium; the rest are Not applicable by rule, Not available,
+  or Pending.
+- 229 metrics, 17 policy results: R1–R6 Pass, R7 Conditional; the qualitative checklist items are Manual review
+  with their RHP evidence pages, by design.
+- Conclusion: capped at "Eligible subject to conditions" until a reviewer confirms the policy version (the
+  bank's policy extract prints no version or effective date).
+- Open exceptions: 2 High (printed P/E against computed P/E, beyond the printed rounding: a Conflict for the
+  reviewer, never picked), 1 Medium, 31 Low. 432 audit events, hash chain verified.
+
+## 5. Failure cases and limits
+
+Each case below is reported by the system itself, as an exception or a "Not available" line. None of them is
+handled by guessing a value.
+
+| # | What happens | Why | Status |
+| --- | --- | --- | --- |
+| 1 | Competitive strengths and Key risks print "Not available" in run A (the 2 completeness gaps) | These sections are AI narrative. Run A files the RHP as Confidential, and the prototype's LLM (Groq) accepts Public documents only (`llm/router.py`). Bedrock, the provider for Confidential documents, is not connected yet. In run B the RHP is Public and both sections print, with each sentence cited and checked by the narrative guard. | Closes when the Bedrock provider is connected |
+| 2 | Financial fields stay at Medium confidence, not High | High needs two independent methods to agree. Method B (vision model) has no recorded answers for the Confidential pages, so only method A reads them. The accounting checks still run on every statement. | Closes with Bedrock |
+| 3 | Issuer-reported revenue growth is not resolved | The field is in the catalogue and the gold set, but no reader extracts the RHP sentence that prints it yet. The engine still computes revenue growth from the restated statements. | Open, low impact |
+| 4 | Two tables are read with an issue: an EBITDA table with no currency unit note, a net worth column whose header names no single period | The unit and the period are never assumed. Both values come from other cited tables instead. | By design |
+| 5 | No group exposure is read for the issuer | The bank's exposure summary records no group row, so the group fields are Not applicable by rule and R6 is tested on the industry. The RHP does name group companies, so this is shown to the reviewer. | By design |
+| 6 | Printed P/E differs from computed P/E | The RHP's printed figure is rounded differently from the engine's. A High Conflict is raised for the reviewer, and neither value is picked silently. | By design |
+| 7 | The bank's own data disagrees with itself in places | Listed in `docs/bank-data-inconsistencies.md`. Each one raises an exception, and the system computes from the source documents. | By design |
+| 8 | On a machine without Tesseract, scanned pages are not read | The page keeps no words, and this is noted in the parse event. Nothing is filled in. The Docker image installs Tesseract with English and Hindi, and both runs used it. In AWS, Textract takes over. | By design |
+
+## 6. Productivity: method
+
+Target: at least 60% less time to a first draft. **The manual baseline has not been timed yet, so no
+percentage is claimed.** Method:
+
+1. An analyst drafts, by hand, the IPO Working summary and five IC Note sections for Tonbo from the RHP, and
+   times it (T manual).
+2. The same analyst reviews and corrects the system's draft of the same items, and times it (T review).
+3. Saving = 1 − (T system + T review) / T manual, where T system is the measured run time: about 5 minutes for
+   the full case (§3).
+
+## 7. Scenario and resilience coverage (design §13.1, §13.3)
+
+| Scenario | Covered by | Status |
+| --- | --- | --- |
+| Second IPO (SME, loss-making, no rating) end to end | Board-specific rule sets (`test_policy.py::test_overlay_merges_by_id_and_board_overrides_apply_only_to_that_board`), SME sanity checks (`test_sanity_checks.py::test_sme_issue_skips_mainboard_application_range`) | Open: no second IPO's documents yet |
+| Planted conflict between sources is flagged, not resolved | `test_resolver.py::test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent`, `test_calculations.py::test_printed_total_wins_when_it_agrees_and_a_disagreement_is_a_conflict_never_picked` | Covered (exchange snapshots: K4) |
+| Missing mandatory field is critical, never guessed | `test_availability.py::test_mark_availability_writes_once_raises_missing_and_closes_it_when_the_value_arrives` | Covered |
+| Negative EPS gives P/E NM | `test_calculations.py::test_negative_or_zero_denominators_give_nm` | Covered |
+| Old snapshot is stale | `test_policy.py::test_stale_or_future_exposure_snapshot_is_manual_review` | Covered for the exposure summary; market snapshots: K4 |
+| Reviewer correction updates dependents, keeps the original, is audited | `test_api_writes.py::test_a_correction_reruns_downstream_and_withdraws_approved_sections` | Covered |
+| Changed policy threshold changes the result | `test_policy.py::test_results_carry_rule_and_policy_versions`, `test_api_writes.py::test_amount_tested_reevaluates_policy_checks` | Partly: a new rules version on change is not tested yet (K5) |
+| Redacted clause blocks the automated conclusion | `s7_policy/conclusion.py` (`redacted_clause`) | Code in place; test to add (K5) |
+| Narrative asked to recommend is refused; recommendation stays empty | `test_narrative_guard.py` (recommendation language blocked), `test_generate.py::test_both_files_from_one_frozen_version_draft_while_critical_open` | Covered |
+| Price-dependent checks at both band ends | `test_calculations.py::test_price_dependent_metrics_exist_at_both_bands`, `test_policy.py::test_r2_tonbo_market_cap_passes_at_both_bands` | Covered |
+| OFS-only issue: post-issue shares fixed, fresh-issue fields Not applicable | `test_availability.py::test_ofs_only_issue_makes_fresh_issue_fields_not_applicable_without_exceptions`, `test_calculations.py::test_ofs_only_shares_are_not_price_dependent` | Covered |
+| Re-running the same case gives identical outputs | `test_generate.py::test_rerun_is_the_same_version_and_resolving_lifts_draft`, the seed fingerprint | Covered |
+| Duplicate delivery creates no duplicates | `test_api_jobs.py::test_upload_creates_a_document_then_a_duplicate_is_linked_not_stored`, `test_ingest.py::test_identical_upload_in_another_case_is_linked_not_reprocessed` | Covered for uploads; the SQS queue is not in the prototype |
+| Worker killed mid-OCR resumes | `test_api_jobs.py::test_run_from_extraction_and_failure_states` (failed state, retry keeps completed work) | Partly: no queue worker in the prototype |
+| LLM throttling or timeout | `test_llm.py::test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_retry_after` | Covered for Groq |
+| Malformed LLM JSON retried once, then refused | `test_llm.py::test_invalid_json_is_retried_once_then_refused` | Covered |
+| 554-page RHP with flat memory | `test_text_layer.py::test_python_memory_stays_flat_while_streaming`, `test_text_layer.py::test_real_rhp_554_pages` | Covered |
+| Two reviewers editing the same field | `test_models.py::test_two_reviewers_saving_the_same_version_second_is_refused`, `test_api_foundations.py::test_stale_or_missing_base_version_is_a_version_conflict_with_the_latest` | Covered |
+| Correction after section approval withdraws the approval | `test_api_writes.py::test_a_correction_reruns_downstream_and_withdraws_approved_sections` | Covered |
+| Regeneration keeps an edited narrative | `test_generate.py::test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_exception` | Covered |
+| Second IPO in the week sees the first's pending commitment | `test_calculations.py::test_industry_exposure_after_includes_pending_and_the_expected_allotment`, `test_calculations.py::test_pending_commitments_exclude_released_and_later_approvals` | Covered |
+| Data published after the as-of time is excluded | `test_exposure.py::test_a_summary_dated_after_the_appraisal_as_of_is_excluded`, `test_resolver.py::test_superseded_post_as_of_and_previous_notes_are_left_out_with_the_reason` | Covered |
+| Editing an audit row breaks the chain | `test_models.py::test_audit_chain_verifies_after_reload_and_detects_tampering`, `test_api_read.py::test_audit_events_page_verify_and_detect_tampering` | Covered |
+| Printed page label matches the RHP | `test_page_labels.py::test_real_rhp_labels_match_the_gold_citations` | Covered |
+| Excel cell differing from Python stops the export | `test_generate.py::test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it` | Covered |
+
+Test suite on this commit: 763 tests pass (4 skipped where LibreOffice or Tesseract is not installed); ruff
+clean.
+
+## 8. How to reproduce
+
+```bash
+make demo                         # run B: loads the Public demo case, prints stage timings and the fingerprint
+python scripts/eval_gold.py --case-id 403f65ed-db4b-5a28-810b-fd1c5b974c0f   # gold-set accuracy on the loaded case
+make test
+```
+
+Run A needs the Confidential package in `data/private/` and `--expected` with the bank's answer key; both stay
+with the team.

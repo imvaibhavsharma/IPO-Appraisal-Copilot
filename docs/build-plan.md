@@ -72,7 +72,7 @@ Rashmi has no new work for now; the frontend stays as merged in PR #2. Kushagra'
 | V1 | Completeness ≥ 90%: current exposure summary (equivalent industry categories shown, group fields Not applicable by rule when the issuer has no group), GMP as a reviewer input with source and caveat | eval_gold completeness ≥ 21/23 · **done 15 Dec** (21/23, 91%) |
 | V2 | Orchestrator: downstream re-run after a correction (dependents update) | Correct a value → metrics, checks and note update, audited · **done** (`api/writes.rerun_downstream`) |
 | V3 | A7: demo re-frozen on the official files; narrative fixtures re-recorded (Public documents only); seed fingerprint; `demo-script.md` | New fingerprint, demo runs offline · **done 15 Dec** (`47791532f2be31a7`) |
-| V4 | Evaluation Report (accuracy per rubric line, latency per stage, completeness, failure cases) and the sample Exception Report and Audit Trail from the frozen demo case (uses K1, K2) | In `docs/` |
+| V4 | Evaluation Report (accuracy per rubric line, latency per stage, completeness, failure cases) and the sample Exception Report and Audit Trail from the frozen demo case (uses K1, K2) | In `docs/` · report **drafted 15 Dec** (`docs/evaluation-report.md`); samples wait for K1, K2 |
 | V5 | Review of K1–K8 and the final merge before the feature freeze (19 Dec morning) | Frozen |
 
 Order: K1, K2 and K3 first (the demo and V4 need them), then K6, K7, K5, K4, K8.
