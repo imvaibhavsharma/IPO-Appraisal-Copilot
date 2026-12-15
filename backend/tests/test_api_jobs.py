@@ -175,6 +175,7 @@ def test_run_from_extraction_and_failure_states(client, engine, seeded, users, m
     job = client.get(f"{V}/jobs/{r.json()['job_id']}", headers=as_user(users.analyst)).json()
     assert job["status"] == "done" and job["result"]["extraction"]["documents"] == 3
     assert job["result"]["extraction"]["issues"] == 1 and "p1: x: unreadable" in job["notes"]
+    assert set(job["result"]["generate"]["timings"]) == set(orchestrator.GENERATE_STAGES)   # per stage, seconds
     assert _case(engine, cid).state == CaseState.IN_REVIEW
 
     def broken(*a, **k):

@@ -182,7 +182,8 @@ def execute(job: Job, factory: sessionmaker, storage: Storage) -> None:
         job.result["generate"] = {"version_number": gen.version_number, "manifest_hash": gen.manifest_hash,
                                   "draft": gen.draft, "draft_reasons": list(gen.draft_reasons),
                                   "metrics_written": gen.metrics_written, "conclusion": gen.conclusion,
-                                  "outputs": sorted(gen.outputs), "export_blocked": not gen.outputs}
+                                  "outputs": sorted(gen.outputs), "export_blocked": not gen.outputs,
+                                  "timings": gen.timings}                  # stage -> seconds
         job.notes += gen.notes
         JOBS.end(job, "done")
     except BaseException:                             # never leave a job marked live

@@ -218,6 +218,7 @@ def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp
         print(f"seed-demo: the run did not finish: {job and job.status}: {job and job.error}")
         return 1
     print(f"seed-demo: run done in {time.monotonic() - started:.0f} s; notes: {job.notes[-6:]}")
+    print(f"seed-demo: stage timings: {stage_timings(job.result)}", flush=True)
     if gmp:
         enter_gmp(client, case_id, {"X-Demo-User": users["reviewer"]}, gmp)
         if not regenerate(client, case_id, analyst):
@@ -247,6 +248,12 @@ def enter_gmp(client, case_id: str, reviewer: dict, gmp: dict) -> None:
     print("seed-demo: reviewer entered the grey market premium", flush=True)
 
 
+def stage_timings(result: dict) -> str:
+    """One line of seconds per stage from a job result (extraction, then generation), for the Evaluation Report."""
+    timings = {**(result.get("extraction") or {}).get("timings", {}), **(result.get("generate") or {}).get("timings", {})}
+    return ", ".join(f"{stage} {seconds:.1f} s" for stage, seconds in timings.items()) or "none recorded"
+
+
 def regenerate(client, case_id: str, analyst: dict) -> bool:
     """After a reviewer input: the analyst regenerates the outputs from a new frozen version, as in the app."""
     from app.api import jobs
@@ -257,7 +264,8 @@ def regenerate(client, case_id: str, analyst: dict) -> bool:
     if job is None or job.status != "done":
         print(f"seed-demo: the regeneration did not finish: {job and job.status}: {job and job.error}")
         return False
-    print("seed-demo: outputs regenerated after the reviewer inputs", flush=True)
+    print(f"seed-demo: outputs regenerated after the reviewer inputs; stage timings: {stage_timings(job.result)}",
+          flush=True)
     return True
 
 

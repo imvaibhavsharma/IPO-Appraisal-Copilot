@@ -60,6 +60,13 @@ def test_the_fingerprint_carries_no_ids(session):
     assert a == b and len(a) == 16 and summary["fields"] == 0
 
 
+def test_stage_timings_print_one_line_of_seconds_per_stage_in_run_order():
+    result = {"extraction": {"timings": {"s2_parse": 12.34, "s5_validate": 0.5}},
+              "generate": {"timings": {"s6_calculate": 1.0, "s8_excel": 20.06}}}
+    assert seed_demo.stage_timings(result) == "s2_parse 12.3 s, s5_validate 0.5 s, s6_calculate 1.0 s, s8_excel 20.1 s"
+    assert seed_demo.stage_timings({}) == "none recorded"
+
+
 def test_reviewer_inputs_are_followed_by_a_regeneration_from_a_new_frozen_version(monkeypatch):
     """A reviewer input changes a field after the outputs were built: the analyst regenerates, as in the app, so the
     frozen version and the IC Note carry it (the rubric's "reviewer can correct, approve, regenerate")."""
@@ -80,7 +87,7 @@ def test_reviewer_inputs_are_followed_by_a_regeneration_from_a_new_frozen_versio
             return Response()
 
     class Job:
-        status, error = "done", None
+        status, error, result = "done", None, {"generate": {"timings": {"s6_calculate": 0.2}}}
 
     monkeypatch.setattr(jobs.JOBS, "get", lambda job_id: Job() if job_id == "j-1" else None)
     assert seed_demo.regenerate(Client(), "case-1", {"X-Demo-User": "analyst"}) is True

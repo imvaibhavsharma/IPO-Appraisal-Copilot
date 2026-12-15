@@ -209,6 +209,33 @@ def test_rerun_is_the_same_version_and_resolving_lifts_draft(session, case, tmp_
     assert after.version_number == 2 and not after.draft
 
 
+def test_each_stage_of_the_run_is_timed_for_the_evaluation_report(session, case, tmp_path, monkeypatch):
+    from app.core.storage import LocalStorage
+    from app.pipeline import orchestrator
+
+    g = _generate(session, LocalStorage(tmp_path), case, monkeypatch)
+    assert set(g.timings) == set(orchestrator.GENERATE_STAGES)
+    assert all(isinstance(t, float) and t >= 0 for t in g.timings.values())
+
+
+def test_the_stage_timer_adds_up_repeated_stages_and_keeps_the_time_of_a_failed_one():
+    from app.pipeline.orchestrator import timed
+
+    timings: dict[str, float] = {}
+    with timed(timings, "s2_parse"):
+        pass
+    first = timings["s2_parse"]
+    with timed(timings, "s2_parse"):
+        sum(range(10000))
+    assert timings["s2_parse"] >= first
+    try:
+        with timed(timings, "s3_classify"):
+            raise ValueError("unreadable page")
+    except ValueError:
+        pass
+    assert "s3_classify" in timings
+
+
 def test_indian_display_and_live_formula_refuses_missing_cells():
     from types import SimpleNamespace
 

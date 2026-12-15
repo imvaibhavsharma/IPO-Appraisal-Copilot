@@ -41,7 +41,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 33 | `backend/app/schemas/records.py` | Data model | Pydantic schemas for the five required records, using the problem statement's field names |  | stub |  |
 | 34 | `backend/app/schemas/llm_io.py` | Extraction | Strict JSON schemas the LLM must return (field candidates, page labels, narrative with placeholders) |  | stub |  |
 | 35 | `backend/app/pipeline/states.py` | Pipeline | Case state machine: Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived, plus named Failed states | Vaibhav | done |  |
-| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | in progress (stages 2–8 inline: run_extraction, run_generate; queue and downstream re-runs to come) | ✓ |
+| 36 | `backend/app/pipeline/orchestrator.py` | Pipeline | Runs stages in order and re-runs only downstream stages after a correction | Vaibhav | done (stages 2–8 inline: run_extraction, run_generate; a correction re-runs stages 6–7 through `api/writes.rerun_downstream`; the queue is row 84) | ✓ |
 | 37 | `backend/app/pipeline/s1_ingest/service.py` | 1 Ingest | Registers uploaded files: checksum, metadata, scope, confidentiality (bank document types never Public); links duplicates | Vaibhav | done | ✓ |
 | 38 | `backend/app/pipeline/s1_ingest/file_safety.py` | 1 Ingest | Content-type sniffing, size limit, encrypted/corrupt PDF rejection | Vaibhav | done |  |
 | 39 | `backend/app/pipeline/s2_parse/text_layer.py` | 2 Parse/OCR | Streams pages through PyMuPDF; keeps words with coordinates; normalises rotation | Vaibhav | done | ✓ |
@@ -126,7 +126,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 106 | `frontend/src/pages/AuditTrail.tsx` | Frontend | Audit events with hash-chain verification badge and export. | Rashmi | starter |  |
 | 107 | `frontend/src/components/PdfViewer.tsx` | Frontend | PDF.js page viewer that draws the cited bounding box. | Rashmi | starter | ✓ |
 | 108 | `frontend/src/components/BasisToggle.tsx` | Frontend | Consolidated / Standalone switch for every financial view. | Rashmi | done |  |
-| 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | in progress | ✓ |
+| 109 | `data/gold/tonbo_gold.yaml` | Data | Gold set: confirm every value against the RHP with page numbers | Vaibhav | done (22 values confirmed with citations) | ✓ |
 | 110 | `data/simulated/ (3 files)` | Data | Synthetic exposure summary, pending commitments and policy extract (labelled Simulated data) | Vaibhav | done | ✓ |
 | 111 | `scripts/eval_gold.py` + `backend/tests/test_eval_gold.py` | Evaluation | Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and citation coverage; `--expected` scores the five rubric lines (completeness: sections present and printing no gap; not-printed fields on their catalogue-declared derivation) | Vaibhav | done |  |
 | 112 | `backend/scripts/seed_demo.py` + `backend/tests/test_seed_demo.py` + `make demo` | Evaluation | Loads the frozen Tonbo demo case through the API in-process: demo users and case with the frontend mocks' fixed IDs, eight documents (both anchor copies, the Jansatta scan, simulated bank files), one full run with the mock LLM replaying recorded answers; idempotent; prints a fingerprint of the results (reproducible) | Vaibhav | done | ✓ |

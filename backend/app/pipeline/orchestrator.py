@@ -15,17 +15,23 @@ Done so far, inline:
   Excel mismatch exception and blocks export (no file of the run is stored); otherwise stored under
   outputs/<case>/v<n>/ with the content hash in the name (storage is write-once).
 Each stage is idempotent (stored once, dedupe keys, unchanged records not rewritten, the same records freeze to
-the same version), so re-running is safe. The queue and re-running only downstream stages after a correction
-are still to come.
+the same version), so re-running is safe. A correction re-runs stages 6–7 through api/writes.rerun_downstream; the
+queue is still to come (workers/queue.py).
+Both summaries carry `timings`: wall-clock seconds per stage (EXTRACTION_STAGES, GENERATE_STAGES), for the job
+result and the Evaluation Report's latency per stage. Timings are never part of a record or the audit chain.
 
 Inputs:   case ID, trigger (new doc / correction / rule change)
 Outputs:  jobs enqueued, state updates
-Tests:    tests/test_generate.py (run_generate on a small case: both files, stamp, DRAFT, recommendation empty);
+Tests:    tests/test_generate.py (run_generate on a small case: both files, stamp, DRAFT, recommendation empty;
+          every generate stage timed); tests/test_api_jobs.py (timings in the job result);
           scripts/eval_gold.py runs run_extraction on the Tonbo documents
 Design:   docs/design.md §3
-Status:   in progress (see docs/file-ownership.md)
+Status:   done for the prototype (see docs/file-ownership.md)
 """
 
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -64,6 +70,21 @@ TABLE_SECTIONS = {                                   # section -> the statements
 }
 
 
+EXTRACTION_STAGES = ("s2_parse", "s3_classify", "s4_extract", "s4_vision", "s4_bank_files", "s5_validate")
+GENERATE_STAGES = ("s6_calculate", "s7_policy", "s8_freeze", "s8_excel", "s8_narrative", "s8_ic_note", "s8_store")
+
+
+@contextmanager
+def timed(timings: dict[str, float], stage: str) -> Iterator[None]:
+    """Adds the block's wall-clock seconds to timings[stage]; a stage run once per document adds up; a block that
+    raises still counts."""
+    started = time.perf_counter()
+    try:
+        yield
+    finally:
+        timings[stage] = timings.get(stage, 0.0) + time.perf_counter() - started
+
+
 @dataclass
 class ExtractionSummary:
     documents: int = 0
@@ -76,6 +97,7 @@ class ExtractionSummary:
     fields_written: int = 0
     conflicts: int = 0
     exceptions: int = 0
+    timings: dict[str, float] = field(default_factory=dict)    # stage -> seconds (EXTRACTION_STAGES)
 
 
 def _read_vision(session: Session, storage: Storage, case_id: Any, doc: Document, data: bytes, text_pages: list,
@@ -123,64 +145,72 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
         if doc.doc_type == DocumentType.EXPOSURE_SUMMARY:
             bank_docs.append(doc)                      # read once the issuer and its industry are resolved
             continue
-        pages = parse_document(session, storage, doc)
+        with timed(out.timings, "s2_parse"):
+            pages = parse_document(session, storage, doc)
         if not pages:
             continue
         out.documents += 1
-        classify_document(session, storage, doc)
-        text_pages = text_fields.load_pages(session, storage, doc)
-        res = text_fields.extract_document(doc.doc_type, text_pages, declared_date=doc.document_date)
-        out.text_candidates += len(text_fields.store_candidates(session, case_id, doc, res))
-        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
-        if doc.doc_type == DocumentType.ANCHOR_FILING:
-            res = anchor.extract_anchor(text_pages)
-            out.text_candidates += len(text_fields.store_candidates(
-                session, case_id, doc, res, code_version=anchor.CODE_VERSION, action="document.anchor_read"))
+        with timed(out.timings, "s3_classify"):
+            classify_document(session, storage, doc)
+        with timed(out.timings, "s4_extract"):          # a `continue` inside still records the time
+            text_pages = text_fields.load_pages(session, storage, doc)
+            res = text_fields.extract_document(doc.doc_type, text_pages, declared_date=doc.document_date)
+            out.text_candidates += len(text_fields.store_candidates(session, case_id, doc, res))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
-        if doc.doc_type not in OFFER:
-            continue
-        res = peers.extract_peers(text_pages)
-        out.text_candidates += len(text_fields.store_candidates(
-            session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
-        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
-        res = board.extract_board(text_pages)
-        out.text_candidates += len(text_fields.store_candidates(
-            session, case_id, doc, res, code_version=board.CODE_VERSION, action="document.board_read"))
-        out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
-        data = storage.get(doc.storage_path)
-        with pymupdf.open(stream=data, filetype="pdf") as pdf:
-            found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
-        if doc.doc_type == DocumentType.RHP or basis_doc is None:
-            statements, basis_doc = found, doc
-        read_pages: dict[int, tuple[str, ...]] = {}
-        for section, only in TABLE_SECTIONS.items():
-            table_pages = [p.page_index for p in pages if p.section == section]
-            read = table_reader.read_tables(extract_tables(data, table_pages), found, only=only)
-            out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
-            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
-            read_pages.update({c.page_index: only for c in read.candidates})
-        kpi_pages = [p.page_index for p in pages if p.section in kpi_table.SECTIONS]
-        if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
-            read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found)
-            out.table_candidates += len(table_reader.store_candidates(
-                session, case_id, doc, read, code_version=kpi_table.CODE_VERSION, action="document.kpis_read"))
-            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
+            if doc.doc_type == DocumentType.ANCHOR_FILING:
+                res = anchor.extract_anchor(text_pages)
+                out.text_candidates += len(text_fields.store_candidates(
+                    session, case_id, doc, res, code_version=anchor.CODE_VERSION, action="document.anchor_read"))
+                out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+            if doc.doc_type not in OFFER:
+                continue
+            res = peers.extract_peers(text_pages)
+            out.text_candidates += len(text_fields.store_candidates(
+                session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+            res = board.extract_board(text_pages)
+            out.text_candidates += len(text_fields.store_candidates(
+                session, case_id, doc, res, code_version=board.CODE_VERSION, action="document.board_read"))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+            data = storage.get(doc.storage_path)
+            with pymupdf.open(stream=data, filetype="pdf") as pdf:
+                found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
+            if doc.doc_type == DocumentType.RHP or basis_doc is None:
+                statements, basis_doc = found, doc
+            read_pages: dict[int, tuple[str, ...]] = {}
+            for section, only in TABLE_SECTIONS.items():
+                table_pages = [p.page_index for p in pages if p.section == section]
+                read = table_reader.read_tables(extract_tables(data, table_pages), found, only=only)
+                out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
+                out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
+                read_pages.update({c.page_index: only for c in read.candidates})
+            kpi_pages = [p.page_index for p in pages if p.section in kpi_table.SECTIONS]
+            if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
+                read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found)
+                out.table_candidates += len(table_reader.store_candidates(
+                    session, case_id, doc, read, code_version=kpi_table.CODE_VERSION, action="document.kpis_read"))
+                out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
         if doc.doc_type == DocumentType.RHP and read_pages:
-            _read_vision(session, storage, case_id, doc, data, text_pages, found, read_pages, out,
-                         llm_provider=llm_provider, record_llm=record_llm)
-    resolved = resolve_case(session, case_id)
-    again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
-    again = _read_promoter_offered(session, storage, case_id, docs, out) > 0 or again
+            with timed(out.timings, "s4_vision"):
+                _read_vision(session, storage, case_id, doc, data, text_pages, found, read_pages, out,
+                             llm_provider=llm_provider, record_llm=record_llm)
+    with timed(out.timings, "s5_validate"):
+        resolved = resolve_case(session, case_id)
+    with timed(out.timings, "s4_extract"):
+        again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
+        again = _read_promoter_offered(session, storage, case_id, docs, out) > 0 or again
     if bank_docs:
         out.documents += len(bank_docs)
-        out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
+        with timed(out.timings, "s4_bank_files"):
+            out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
         again = True
-    if again:
-        resolved = resolve_case(session, case_id)
-    checked = confidence.apply_checks(session, case_id)       # High needs every covering accounting check to pass
+    with timed(out.timings, "s5_validate"):
+        if again:
+            resolved = resolve_case(session, case_id)
+        checked = confidence.apply_checks(session, case_id)   # High needs every covering accounting check to pass
+        marked = mark_availability(session, case_id, basis_statements=statements,
+                                   basis_document_id=basis_doc.id if basis_doc else None)
     out.checks = {s: sum(1 for r in checked.results if r.status.value == s) for s in ("Pass", "Fail", "Not checked")}
-    marked = mark_availability(session, case_id, basis_statements=statements,
-                               basis_document_id=basis_doc.id if basis_doc else None)
     out.fields_written = len(resolved.written) + len(marked.written)
     out.conflicts = resolved.conflicts
     out.exceptions = len(resolved.exceptions) + len(marked.exceptions) + len(checked.raised)
@@ -278,6 +308,7 @@ class GenerateSummary:
     conclusion: str
     outputs: dict[str, str]                     # kind (xlsx, docx, pdf) -> storage key
     notes: list[str] = field(default_factory=list)
+    timings: dict[str, float] = field(default_factory=dict)    # stage -> seconds (GENERATE_STAGES)
 
 
 def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tested: Decimal | None = None,
@@ -303,14 +334,18 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     if amount_tested is None and case is not None:
         amount_tested = case.amount_tested
     extra = [Value("case.amount_tested", amount_tested)] if amount_tested is not None else []
-    calc = calculate_case(session, case_id, extra=extra)
+    timings: dict[str, float] = {}
+    with timed(timings, "s6_calculate"):
+        calc = calculate_case(session, case_id, extra=extra)
     from app.pipeline.s7_policy import bank_figures
 
-    bank_figures.check(session, case_id, calc.results)          # the bank's own figures: non-blocking exceptions
-    rules = load_rules(board=board_of(case))
-    evaluate_case(session, case_id, calc.results, rules=rules)
-    cv = freeze(session, case_id)
-    frozen = load_frozen(session, cv)
+    with timed(timings, "s7_policy"):
+        bank_figures.check(session, case_id, calc.results)      # the bank's own figures: non-blocking exceptions
+        rules = load_rules(board=board_of(case))
+        evaluate_case(session, case_id, calc.results, rules=rules)
+    with timed(timings, "s8_freeze"):
+        cv = freeze(session, case_id)
+        frozen = load_frozen(session, cv)
     docs = list(session.scalars(select(Document).join(CaseDocument, CaseDocument.document_id == Document.id)
                                 .where(CaseDocument.case_id == case_id)))
     legal = next((f.value for f in frozen.fields if f.field_name == "issuer.legal_name"
@@ -327,26 +362,30 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         assumptions["case.amount_tested"] = amount_tested
     expected: dict = {}
     metric_cells: dict = {}
-    files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
-                                                  expected=expected, metric_cells=metric_cells)}
+    with timed(timings, "s8_excel"):
+        files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
+                                                      expected=expected, metric_cells=metric_cells)}
     from app.llm.router import get_provider
 
     from app.pipeline.s7_policy.records import evidence_pages
 
     template = ic_note.load_sections()
-    narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
-                                          provider=get_provider(llm_provider) if llm_provider else None,
-                                          record=record_llm, as_of=case.appraisal_as_of,
-                                          section_names={s["narrative"]: s["name"] for s in template
-                                                         if s.get("narrative")})
-    evidence = evidence_pages(session, case_id, {e for s in template for e in s.get("evidence", [])})
-    files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
-                                             sections=template, narratives=narratives, evidence=evidence,
-                                             memo_date=case.appraisal_as_of,
-                                             limit_clauses={n: c for n, _, c in rules.bank_limits})
-    ic_note.store_sections(session, frozen, used, docs)
+    with timed(timings, "s8_narrative"):
+        narratives = narrative.write_sections(session, storage, frozen, docs, legal or case.issuer_name,
+                                              provider=get_provider(llm_provider) if llm_provider else None,
+                                              record=record_llm, as_of=case.appraisal_as_of,
+                                              section_names={s["narrative"]: s["name"] for s in template
+                                                             if s.get("narrative")})
+    with timed(timings, "s8_ic_note"):
+        evidence = evidence_pages(session, case_id, {e for s in template for e in s.get("evidence", [])})
+        files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
+                                                 sections=template, narratives=narratives, evidence=evidence,
+                                                 memo_date=case.appraisal_as_of,
+                                                 limit_clauses={n: c for n, _, c in rules.bank_limits})
+        ic_note.store_sections(session, frozen, used, docs)
     notes: list[str] = []
-    recon = excel_recalc.check(files["xlsx"], expected)
+    with timed(timings, "s8_excel"):                            # LibreOffice recalculation and reconciliation
+        recon = excel_recalc.check(files["xlsx"], expected)
     if recon is None:
         notes.append("LibreOffice not installed: Excel not recalculated or reconciled")
     else:
@@ -361,16 +400,17 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
                                                        "mismatches": [str(m) for m in recon.mismatches[:50]]})
             return GenerateSummary(cv.version_number, cv.manifest_hash, stamp.draft, stamp.draft_reasons,
                                    calc.written, {t.rule_id: t.status.value for t in frozen.tests}, conclusion, {},
-                                   notes)
+                                   notes, timings)
         notes.append(f"Excel reconciled: {recon.checked} formula cells match Python")
-    try:
-        pdf = ic_note.to_pdf(files["docx"])
-        if pdf is None:
-            notes.append("LibreOffice not installed: no PDF")
-        else:
-            files["pdf"] = pdf
-    except Exception as e:                          # LibreOffice failing never loses the Word file
-        notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
+    with timed(timings, "s8_ic_note"):
+        try:
+            pdf = ic_note.to_pdf(files["docx"])
+            if pdf is None:
+                notes.append("LibreOffice not installed: no PDF")
+            else:
+                files["pdf"] = pdf
+        except Exception as e:                      # LibreOffice failing never loses the Word file
+            notes.append(f"PDF conversion failed: {type(e).__name__}: {e}")
     for name, n in narratives.items():
         if n.locked is not None:
             notes.append(f"{name}: edited by a reviewer (locked); kept as written" +
@@ -381,16 +421,17 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
                      if n.sentences else f"{name}: AI narrative not available ({n.note})")
     names = {"xlsx": "ipo_working.xlsx", "docx": "ic_note.docx", "pdf": "ic_note.pdf"}
     keys = {}
-    for kind, data in files.items():                # write-once storage: one key per content
-        keys[kind] = f"outputs/{case_id}/v{cv.version_number}/{sha256_bytes(data)[:16]}-{names[kind]}"
-        storage.put(keys[kind], data)
+    with timed(timings, "s8_store"):
+        for kind, data in files.items():            # write-once storage: one key per content
+            keys[kind] = f"outputs/{case_id}/v{cv.version_number}/{sha256_bytes(data)[:16]}-{names[kind]}"
+            storage.put(keys[kind], data)
     append_event(session, actor="system:s8_generate", action="outputs.generated", record_type="case_version",
                  record_id=cv.id, after_value={"version_number": cv.version_number, "manifest_hash": cv.manifest_hash,
                                                "draft": stamp.draft, "files": {k: sha256_bytes(v)
                                                                                for k, v in files.items()},
                                                "notes": notes})
     return GenerateSummary(cv.version_number, cv.manifest_hash, stamp.draft, stamp.draft_reasons, calc.written,
-                           {t.rule_id: t.status.value for t in frozen.tests}, conclusion, keys, notes)
+                           {t.rule_id: t.status.value for t in frozen.tests}, conclusion, keys, notes, timings)
 
 
 def run_case(case_id: str, start_stage: int = 1) -> None:
