@@ -134,3 +134,27 @@ def test_r7_trigger_price_is_mapped_to_the_banks_stop_loss_per_share_explicitly(
     (row,) = eval_gold.score_expected([], [], [r7], [], key)
     assert row.correct and "stop loss per share from the recorded 665.00" in row.got
     assert set(eval_gold.EQUIVALENT_REPRESENTATIONS) == {"R7"}                   # nothing else is converted
+
+
+def test_a_field_not_printed_is_scored_on_the_metric_the_catalogue_derives_it_by():
+    key = {"fields": [{"field": "shareholding.promoter_post_shares", "expected": "800", "display": ["shares"]},
+                      {"field": "issue.lot_size", "expected": "21"}]}
+    not_printed = SimpleNamespace(field_name="shareholding.promoter_post_shares", reporting_basis=NA,
+                                  period_label=None, value=None, availability=Availability.NOT_AVAILABLE_NON_CRITICAL,
+                                  validation_status=ValidationStatus.EXTRACTED, note="not printed; derived by …",
+                                  source_document_id=None, page_index=None, bbox=None)
+    missing = SimpleNamespace(**{**vars(not_printed), "field_name": "issue.lot_size", "note": "not found"})
+    metrics = [metric("promoter_post_shares_derived", "800")]
+    post, lot = eval_gold.score_expected([not_printed, missing], metrics, [], [], key)
+    assert post.correct and post.traced and "derived by promoter_post_shares_derived" in post.item
+    assert not lot.found and "derived" not in lot.item                  # only a catalogue-declared derivation
+
+
+def test_a_section_counts_as_complete_only_when_it_prints_no_gap():
+    key = {"sections": {"expected_order": ["Proposal", "Key risks", "Limits"]}}
+    secs = [SimpleNamespace(section_name="Proposal", paragraph_tags=["Calculated", "Extracted"]),
+            SimpleNamespace(section_name="Key risks", paragraph_tags=["AI narrative", "Not available"])]
+    proposal, risks, limits = eval_gold.score_expected([], [], [], secs, key)
+    assert proposal.correct and proposal.got == "present"
+    assert risks.found and not risks.correct and risks.got == "present, with gaps (Not available)"
+    assert not limits.found and not limits.correct

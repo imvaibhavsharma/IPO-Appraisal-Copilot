@@ -8,14 +8,18 @@ Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and c
 - `--expected KEY` (with `--case-id`) also scores the case against an expected-output key (the bank's expected
   IPO Working and IC Note; kept in data/private/, never committed) per rubric line of the problem statement §10:
   extraction (fields), numerical (calculations), traceability (correct values with a citation or traced inputs),
-  policy (rule status and value), completeness (IC Note sections). A value is converted to the key's display unit
-  and rounded as the key says (`display: [unit, dp, rounding]`), then compared as text. Entries marked to_confirm
-  or excluded are listed, never scored.
+  policy (rule status and value), completeness (IC Note sections present and printing no gap: no Not available
+  line, no pending bank input, no missing narrative). A value is converted to the key's display unit and rounded
+  as the key says (`display: [unit, dp, rounding]`), then compared as text. Entries marked to_confirm or excluded
+  are listed, never scored.
 - The key holds only the bank's expected values, as the bank states them. Where the system records the same fact
   in another representation, an explicit mapping (EQUIVALENT_REPRESENTATIONS) converts the system's value to the
   key's representation before comparing, and the row shows both. One entry today: R7, where the bank states the
   stop loss per share (₹35) and the rule records the trigger price (₹665 = price × 0.95): stop loss per share =
   trigger × (1 − factor) / factor, the factor being R7's own threshold. Nothing else is converted.
+- A field the documents do not print, recorded as "not printed" because catalogue/fields.yaml declares how it is
+  derived (`derived: {metric, from}`), is scored on that metric's value, traced to its inputs; the row is labelled
+  "derived by <metric>". Only a catalogue-declared derivation is used, and only when the field itself is absent.
 - `--raw DIR` runs stages 2–5 (orchestrator.run_extraction) on the case's documents in DIR in a throwaway SQLite
   database and storage; `--case-id ID` scores a case already in DATABASE_URL. With `--raw`, `--outputs DIR` also
   runs stages 6–8 (orchestrator.run_generate) and writes the IPO Working and the IC Note (.docx, .pdf) into DIR.
@@ -43,6 +47,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "backend"))
 
 from app.models.enums import Availability, ReportingBasis, ValidationStatus  # noqa: E402
+from app.pipeline.s5_validate.availability import DERIVED_NOTE, load_catalogue  # noqa: E402
 
 FILES = {"rhp.pdf": "rhp", "drhp.pdf": "drhp", "price_band_ad_en.pdf": "price_band_ad_en",
          "anchor_letter.pdf": "anchor_filing",
@@ -249,7 +254,8 @@ EQUIVALENT_REPRESENTATIONS: dict[str, tuple[str, Any]] = {
 
 def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sections: list[str],
                    key: dict) -> list[KeyRow]:
-    """fields/metrics/tests: latest records of the case; sections: its IC Note section names in order."""
+    """fields/metrics/tests: latest records of the case; sections: its IC Note sections in order (records, or names
+    alone). A section is complete when present and printing no gap (its tags hold no "Not available")."""
     rows: list[KeyRow] = []
     by_field: dict[str, list[Any]] = {}
     for r in fields:
@@ -257,14 +263,22 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
     by_metric: dict[str, list[Any]] = {}
     for m in metrics:
         by_metric.setdefault(m.metric, []).append(m)
+    derived = {d.key: d.derived[0] for d in load_catalogue() if d.derived}    # catalogue-declared derivations only
     for e in key.get("fields", []):
         status = e.get("status", "scored")
         r = _pick(by_field.get(e["field"], []), e.get("basis"), e.get("period"), None)
         got = None if r is None or r.availability != Availability.AVAILABLE \
             or r.validation_status == ValidationStatus.CONFLICT else r.value
+        item = e["field"] + "".join(f" [{e[k]}]" for k in ("basis", "period") if e.get(k))
+        if got is None and r is not None and (r.note or "").startswith(DERIVED_NOTE) and e["field"] in derived:
+            m = _pick(by_metric.get(derived[e["field"]], []), e.get("basis"), e.get("period"), None)
+            got = None if m is None or m.is_nm else m.result
+            ok = status == "scored" and matches(got, e["expected"], e.get("display"), e.get("match"))
+            rows.append(KeyRow("extraction", f"{item} (derived by {derived[e['field']]})", e["expected"], got,
+                               status, got is not None, ok, ok and bool(m.inputs)))
+            continue
         ok = status == "scored" and matches(got, e["expected"], e.get("display"), e.get("match"))
         traced = ok and r.source_document_id is not None and r.page_index is not None
-        item = e["field"] + "".join(f" [{e[k]}]" for k in ("basis", "period") if e.get(k))
         rows.append(KeyRow("extraction", item, e["expected"], got, status, got is not None, ok, traced))
     for e in key.get("calculations", []):
         status = e.get("status", "scored")
@@ -314,12 +328,15 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
         rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"),
                            shown(got, e.get("display")) if got is not None else None, status, got is not None, ok,
                            ok and bool(m.inputs)))
-    have = {s.casefold() for s in sections}
+    have = {(s if isinstance(s, str) else s.section_name).casefold():
+            [] if isinstance(s, str) else list(s.paragraph_tags or []) for s in sections}
     sec = key.get("sections", {})
     for name in list(sec.get("expected_order", [])) + list(sec.get("policy_required", [])):
         present = name.casefold() in have
-        rows.append(KeyRow("completeness", name, "present", "present" if present else None, "scored", present,
-                           present, present))
+        gap = present and "Not available" in have[name.casefold()]      # the section prints a gap
+        got = None if not present else "present, with gaps (Not available)" if gap else "present"
+        rows.append(KeyRow("completeness", name, "present", got, "scored", present, present and not gap,
+                           present and not gap))
     return rows
 
 
@@ -439,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
                 from app.pipeline.s7_policy.records import latest_tests
 
                 cid = uuid.UUID(args.case_id)
-                secs = [x.section_name for x in sorted(latest_versions(s, IcNoteSection, cid), key=lambda x: x.order)]
+                secs = sorted(latest_versions(s, IcNoteSection, cid), key=lambda x: x.order)
                 key = yaml.safe_load(args.expected.read_text(encoding="utf-8"))
                 krows = score_expected(latest_fields(s, cid), latest_metrics(s, cid), latest_tests(s, cid), secs, key)
                 if args.table:

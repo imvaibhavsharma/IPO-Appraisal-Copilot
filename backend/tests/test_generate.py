@@ -138,6 +138,14 @@ def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judg
     assert "No deviation recorded against any rule in this version." in " ".join(texts)
     tags = {s.section_name: s.paragraph_tags for s in session.query(IcNoteSection)}
     assert "Reviewer judgement" in tags["Industry outlook"] and "AI narrative" in tags["Competitive strengths"]
+    # a section that prints a gap (a Not available line, pending bank inputs, no narrative) is tagged with it
+    assert "Not available" in tags["Capital market exposure"] and "Not available" not in tags["Deviation"]
+    for i, name in enumerate(names):
+        body = texts[texts.index(f"{i + 1}. {name}"):(texts.index(f"{i + 2}. {names[i + 1]}") if i + 1 < len(names)
+                                                    else len(texts))]
+        gap = any(t.endswith("[Not available]") or t.startswith(("AI narrative not", "AI narrative not generated"))
+                  for t in body)
+        assert ("Not available" in tags[name]) == gap, name
 
 
 def test_ipo_summary_sheet_links_each_item_to_its_record_rounded_for_display_only(session, case, tmp_path,
@@ -634,3 +642,23 @@ def test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_excep
     session.flush()
     closed = max((e for e in session.query(ExceptionRecord) if e.record_id == exc.record_id), key=lambda e: e.version)
     assert closed.status == ExceptionStatus.RESOLVED and "current values" in closed.rationale
+
+
+def test_a_field_the_documents_do_not_print_points_to_its_derivation_not_to_not_available():
+    from types import SimpleNamespace
+
+    from docx import Document as Docx
+
+    from app.models.enums import Availability, ValidationStatus
+    from app.pipeline.s8_generate.ic_note import _field_line
+
+    doc = Docx()
+    base = dict(value=None, validation_status=ValidationStatus.EXTRACTED,
+                availability=Availability.NOT_AVAILABLE_NON_CRITICAL)
+    _field_line(doc, SimpleNamespace(field_name="shareholding.promoter_post_shares", **base,
+                                     note="not printed; derived by promoter_post_shares_derived from a, b"), {})
+    _field_line(doc, SimpleNamespace(field_name="issue.lot_size", **base, note="not found in the documents"), {})
+    derived, missing = (p.text for p in doc.paragraphs)
+    assert "Not printed; derived in System calculations (Promoter post shares derived)" in derived
+    assert "[Calculated]" in derived and "Not available" not in derived
+    assert missing.endswith("Not available  [Not available]")

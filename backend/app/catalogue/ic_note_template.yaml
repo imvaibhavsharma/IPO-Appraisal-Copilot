@@ -24,7 +24,7 @@ sections:
   - name: Promoter background
     facts: [issuer.promoters, shareholding.promoter_pre_shares, shareholding.promoter_post_shares,
             issue.promoter_ofs_shares]
-    calculations: [promoter_pre_pct, promoter_post_pct]
+    calculations: [promoter_pre_pct, promoter_post_shares_derived, promoter_post_pct]
     evidence: [Promoters and promoter group]
     judgement: "Background of the promoters, from the pages listed."
   - name: Promoter track record

@@ -7,8 +7,10 @@ Calculated / AI narrative (design §4.9).
   its verified facts (Extracted: an Extracted Field Record, with "RHP p. 89" style citations from the printed page
   label), its system calculations (Calculated: a Calculated Metric Record, at both price-band ends where it is band
   dependent) and the reviewer's judgement (an empty box the system never fills, with the offer document pages to
-  read listed). A fact or calculation the version does not have says "Not available". Numbers are filled by code
-  from the records; no number is ever typed into text.
+  read listed). A fact or calculation the version does not have says "Not available"; a field the documents do
+  not print but the catalogue derives says so and points to its calculation. A section that prints any gap (a
+  Not available line, pending bank inputs, no narrative) carries the "Not available" tag on its IC Note Section
+  record, which completeness counts. Numbers are filled by code from the records; no number is ever typed in.
 - Financial performance is on the case's primary basis; the other basis is an appendix table. Missing values say
   "Not available" (or Not applicable with the rule's note), never a guess.
 - AI narrative (Strengths, Key risks): only the sentences narrative_guard.py let through (narrative.py:
@@ -49,7 +51,7 @@ from sqlalchemy.orm import Session
 
 from app.models.enums import Availability, PriceBasis, ReportingBasis
 from app.models.ic_note_section import IcNoteSection
-from app.pipeline.s5_validate.availability import primary_basis
+from app.pipeline.s5_validate.availability import DERIVED_NOTE, primary_basis
 from app.pipeline.s8_generate.excel_working import label
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
@@ -138,6 +140,11 @@ def _field_line(doc: Any, rec: Any, docs: dict[Any, Any]) -> None:
         par.add_run(f"Not applicable ({rec.note})" if rec.note else "Not applicable")
     elif rec.validation_status.value == "Conflict":
         par.add_run("Conflict: sources disagree; for the reviewer to resolve")
+    elif rec.value is None and (rec.note or "").startswith(DERIVED_NOTE) and " derived by " in rec.note:
+        metric = rec.note.split(" derived by ", 1)[1].split()[0]          # catalogue-declared (fields.yaml derived)
+        par.add_run(f"Not printed; derived in System calculations ({label(metric)})")
+        _tag(par, "Calculated")
+        return
     elif rec.value is None:
         par.add_run("Not available")
         _tag(par, "Not available")
@@ -382,6 +389,7 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         name = spec["name"]
         builder = spec.get("builder")
         doc.add_heading(f"{order}. {name}", 1)
+        first = len(doc.paragraphs)
         fields_used: list[Any] = []
         metrics_used: list[Any] = []
         tags: list[str] = []
@@ -461,6 +469,9 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         if spec.get("judgement"):
             _judgement(doc, spec["judgement"])
             tags.append("Reviewer judgement")
+        if any(p.text.endswith("[Not available]") for p in doc.paragraphs[first:]) or (
+                spec.get("narrative") and (n is None or (n.locked is None and not n.printed))):
+            tags.append("Not available")                   # the section prints a gap: completeness counts it
         used_by_section.append({"name": name, "order": order, "fields": fields_used, "metrics": metrics_used,
                                 "tags": sorted(set(tags)), "narrative": n})
 
