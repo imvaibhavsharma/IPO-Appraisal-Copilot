@@ -164,3 +164,17 @@ def test_upload_through_a_staging_key(session, store):
 def test_document_needs_an_uploader(session, store):
     with pytest.raises(IngestError, match="uploaded_by"):
         ingest(session, store, make_pdf(), RHP, uploaded_by="")
+
+
+@pytest.mark.parametrize("doc_type", [DocumentType.INVESTMENT_POLICY, DocumentType.EXPOSURE_SUMMARY,
+                                      DocumentType.PREVIOUS_NOTE])
+def test_a_bank_document_declared_public_is_stored_confidential_and_the_audit_says_so(session, store, doc_type):
+    case = new_case(session)
+    meta = DocumentMeta(file_name="bank.pdf", doc_type=doc_type, confidentiality=Confidentiality.PUBLIC)
+    r = ingest(session, store, make_pdf("Bank file"), meta, uploaded_by="user:analyst", case_id=case.id)
+    assert r.document.confidentiality == Confidentiality.CONFIDENTIAL
+    [ev] = events(session, "document.ingested")
+    assert ev.after_value["confidentiality"] == "Confidential" and "never Public" in ev.after_value[
+        "confidentiality_forced"]
+    rhp = ingest(session, store, make_pdf("Offer document"), RHP, uploaded_by="user:analyst", case_id=case.id)
+    assert rhp.document.confidentiality == Confidentiality.PUBLIC                   # offer documents stay as declared

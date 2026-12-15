@@ -116,7 +116,7 @@ picks do not fit in 5 minutes. Until the fast path exists (see "What is missing"
 
 ### 6. Narrative guard block (3:10–3:40)
 
-IC note preview → **Strengths**. The AI wrote the narrative with placeholders (`{{P42}}`). Code filled the
+IC note preview → **Competitive strengths**. The AI wrote the narrative with placeholders (`{{P42}}`). Code filled the
 numbers from verified fields. One sentence was **blocked and not printed**:
 
 > "…sub‑5 µrad multi‑axis gimbal stabilization." — unverified number 5 (numbers come only from placeholders)
@@ -124,7 +124,7 @@ numbers from verified fields. One sentence was **blocked and not printed**:
 Show the High **Narrative guard** exception. Say: "The LLM never writes a number. A number that does not come
 from a verified field is blocked, not printed."
 
-The first draft already has the narrative (Strengths: 4 sentences printed, 1 blocked; Key risks: 5 printed),
+The first draft already has the narrative (Competitive strengths: 4 sentences printed, 1 blocked; Key risks: 5 printed),
 so this beat does not depend on beat 5.
 
 ### 7. Approve, maker-checker (3:40–4:10)

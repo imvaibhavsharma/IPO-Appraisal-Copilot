@@ -10,7 +10,10 @@ Registers uploaded files: checksum, metadata, scope, confidentiality; links dupl
   4. A new version is declared by the analyst (replaces_id), never inferred from a file name; it must replace
      a document of the same type. The old version stays.
 Bank-level documents (policy extract, exposure summary) use scope "bank": stored once and linked to each case
-that uses it. Whether a document is dated after the appraisal as-of time is decided later (s5 snapshots), not here.
+that uses it. The bank's own document types (investment policy, exposure summary, previous IC notes) are never
+Public: declared Public, they are stored as Confidential and the audit event says so, so no hosted model (Public
+documents only, llm/router.py) can ever receive them. Whether a document is dated after the appraisal as-of time
+is decided later (s5 snapshots), not here.
 
 Inputs:   file bytes (API upload) or a storage key (presigned upload) + analyst-entered metadata
 Outputs:  IngestResult (Document row, created/linked flags, pages needing OCR) + audit event
@@ -21,7 +24,7 @@ Status:   done (see docs/file-ownership.md)
 
 import hashlib
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 from sqlalchemy import select
@@ -66,6 +69,9 @@ class IngestResult:
     pages_needing_ocr: int = 0
 
 
+NEVER_PUBLIC = frozenset({DocumentType.INVESTMENT_POLICY, DocumentType.EXPOSURE_SUMMARY, DocumentType.PREVIOUS_NOTE})
+
+
 def _link(session: Session, case_id: uuid.UUID | None, doc: Document, by: str) -> bool:
     if case_id is None or session.get(CaseDocument, (case_id, doc.id)) is not None:
         return False
@@ -86,6 +92,9 @@ def ingest(session: Session, storage: Storage, data: bytes, meta: DocumentMeta, 
     if not uploaded_by:
         raise IngestError("uploaded_by is required: every document records who uploaded it")
     checksum = hashlib.sha256(data).hexdigest()
+    forced = meta.doc_type in NEVER_PUBLIC and meta.confidentiality == Confidentiality.PUBLIC
+    if forced:
+        meta = replace(meta, confidentiality=Confidentiality.CONFIDENTIAL)
 
     safety = check_file(data, meta.file_name)
     if not safety.ok:
@@ -128,7 +137,9 @@ def ingest(session: Session, storage: Storage, data: bytes, meta: DocumentMeta, 
                  after_value={**_metadata(meta, checksum), "uploaded_by": uploaded_by, "mime_type": safety.mime_type,
                               "size_bytes": len(data), "page_count": safety.page_count,
                               "pages_needing_ocr": pages_needing_ocr, "storage_key": key,
-                              "malware_scan": safety.malware_scan})
+                              "malware_scan": safety.malware_scan,
+                              **({"confidentiality_forced": "declared Public; a bank document is never Public: "
+                                                            "stored as Confidential"} if forced else {})})
     return IngestResult(doc, created=True, linked=linked, pages_needing_ocr=pages_needing_ocr)
 
 
