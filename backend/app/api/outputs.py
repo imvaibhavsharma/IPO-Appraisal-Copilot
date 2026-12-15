@@ -8,8 +8,10 @@ GET /cases/{id}/outputs is derived from the audit trail: each outputs.generated 
 (record_id), its version number, manifest hash, draft flag and each file's SHA-256; the file's storage key is
 outputs/<case>/v<n>/<first 16 hex of sha256>-<name> (the orchestrator's naming). The list shows the latest file
 per version and format (the IC Note's stamp carries the generation time, so a regeneration is a new file); an
-earlier file's output_id still downloads. An outputs.blocked event (Excel
-mismatch: no file stored) is reported in `notes` and `export_blocked`, never as an empty list without a reason.
+earlier file's output_id still downloads. The Exception Report has its own event (outputs.report_generated,
+exception_report.py): it is produced even when the export is blocked. An outputs.blocked event (Excel
+mismatch: no IPO Working or IC Note stored) is reported in `notes` and `export_blocked`, never as an empty list
+without a reason.
 `label` says "Simulated data" when any of the case's documents is simulated (CLAUDE.md).
 
 Files carry the bank's exposure figures when the case uses a Confidential document, so downloading one then needs
@@ -42,20 +44,25 @@ from app.models.case_version import CaseVersion
 from app.models.document import CaseDocument, Document
 from app.models.enums import Confidentiality, Role
 from app.models.user import User
+from app.pipeline.s8_generate import exception_report
 
 router = APIRouter()
 StorageDep = Annotated[Storage, Depends(deps.get_storage)]
 Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
 
-# file kind in the outputs.generated event -> (Output.kind, format, the orchestrator's file name, media type)
+# file kind in the event -> (Output.kind, format, the pipeline's file name, media type)
 FILES = {
     "xlsx": ("IPO Working", "xlsx", "ipo_working.xlsx",
              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     "docx": ("IC Note", "docx", "ic_note.docx",
              "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
     "pdf": ("IC Note", "pdf", "ic_note.pdf", "application/pdf"),
+    "exceptions.xlsx": ("Exception Report", "xlsx", "exception_report.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    "exceptions.pdf": ("Exception Report", "pdf", "exception_report.pdf", "application/pdf"),
 }
-_ORDER = {"xlsx": 0, "docx": 1, "pdf": 2}
+GENERATED = {"outputs.generated": "", exception_report.ACTION: "exceptions."}     # event -> its kinds' prefix
+_ORDER = {kind: i for i, kind in enumerate(FILES)}
 _NS = uuid.UUID("6f0c2a52-6b0e-4f0b-9d55-3d2f8a1c0e11")       # output_id = uuid5(_NS, storage key): stable
 OutputKind = Literal["IPO Working", "IC Note", "Exception Report", "Audit Trail"]
 
@@ -68,7 +75,7 @@ def _events(db: deps.DB, case: Case) -> list[tuple[AuditEvent, CaseVersion]]:
     versions = {cv.id: cv for cv in db.scalars(select(CaseVersion).where(CaseVersion.case_id == case.id))}
     if not versions:
         return []
-    evs = db.scalars(select(AuditEvent).where(AuditEvent.action.in_(("outputs.generated", "outputs.blocked")),
+    evs = db.scalars(select(AuditEvent).where(AuditEvent.action.in_((*GENERATED, "outputs.blocked")),
                                               AuditEvent.record_type == "case_version",
                                               AuditEvent.record_id.in_(list(versions)))
                      .order_by(AuditEvent.seq))
@@ -87,11 +94,12 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
     files: dict[str, tuple[str, str, str]] = {}       # every file ever generated stays downloadable
     events = _events(db, case)
     for e, cv in events:
-        if e.action != "outputs.generated":
+        if e.action not in GENERATED:
             continue
         after = e.after_value or {}
         n = after.get("version_number", cv.version_number)
-        for kind, sha in (after.get("files") or {}).items():
+        for file_kind, sha in (after.get("files") or {}).items():
+            kind = GENERATED[e.action] + file_kind
             if kind not in FILES:
                 continue
             key = storage_key(case.id, n, sha, kind)
@@ -111,8 +119,9 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
         del i["_order"]
     notes: list[str] = []
     blocked = False
-    if events:
-        last, cv = events[-1]
+    runs = [(e, cv) for e, cv in events if e.action != exception_report.ACTION]
+    if runs:
+        last, cv = runs[-1]
         after = last.after_value or {}
         notes = list(after.get("notes") or [])
         if last.action == "outputs.blocked":
@@ -121,12 +130,16 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
                 count = len(after.get("mismatches") or [])
                 notes.insert(0, f"Export blocked: Excel mismatch in case version {cv.version_number} "
                                 f"({count}{'+' if count >= 50 else ''} formula cells); see the Excel mismatch "
-                                f"exception." + (" Files from earlier versions are listed." if items else ""))
+                                f"exception." + (" Files from earlier versions are listed."
+                                                   if any(i["kind"] != "Exception Report" for i in items) else ""))
+        report = events[-1][0]                         # the run's own report follows it: its notes belong here too
+        if report.action == exception_report.ACTION:
+            notes += (report.after_value or {}).get("notes") or []
     return items, files, notes, blocked
 
 
 class OutputsRequest(BaseModel):
-    kinds: list[OutputKind] | None = None             # accepted; run_generate builds the IPO Working and IC Note together
+    kinds: list[OutputKind] | None = None             # accepted; one run builds every kind together
 
 
 @router.post("/cases/{case_id}/outputs", status_code=202)

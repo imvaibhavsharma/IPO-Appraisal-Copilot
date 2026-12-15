@@ -339,7 +339,8 @@ unchanged.
 
 `Output`: `output_id, kind: "IPO Working"|"IC Note"|"Exception Report"|"Audit Trail", format, case_version,
 manifest_hash, status, generated_at, label, download_url`. Outputs come from one frozen case version and carry its
-manifest hash; outputs built from simulated data say so in `label`.
+manifest hash; outputs built from simulated data say so in `label`. The Exception Report (xlsx and pdf) is produced by
+every run, also when an Excel mismatch blocks the IPO Working and IC Note: it then lists the mismatch.
 
 ## 4. Changing this contract
 

@@ -34,10 +34,11 @@ def _mock(name: str) -> dict:
 
 @pytest.fixture(autouse=True)
 def _fresh_jobs_and_no_libreoffice(monkeypatch):
-    from app.pipeline.s8_generate import excel_recalc, ic_note
+    from app.pipeline.s8_generate import excel_recalc, exception_report, ic_note
 
     jobs.JOBS.clear()
     monkeypatch.setattr(ic_note, "to_pdf", lambda docx, timeout=180: None)
+    monkeypatch.setattr(exception_report, "to_pdf", lambda xlsx, timeout=180: b"%PDF-stub")
     monkeypatch.setattr(excel_recalc, "check", lambda xlsx, expected, timeout=180: None)
     yield
     jobs.JOBS.clear()
@@ -231,7 +232,8 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
 
     body = client.get(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst)).json()
     items = body["items"]
-    assert [(i["kind"], i["format"]) for i in items] == [("IPO Working", "xlsx"), ("IC Note", "docx")]
+    assert [(i["kind"], i["format"]) for i in items] == [
+        ("IPO Working", "xlsx"), ("IC Note", "docx"), ("Exception Report", "xlsx"), ("Exception Report", "pdf")]
     assert all(set(i) == set(_mock("outputs.json")["items"][0]) for i in items)
     with Session(engine) as s:
         cv = s.scalars(select(CaseVersion).where(CaseVersion.case_id == cid)).one()
@@ -243,7 +245,8 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
     # regenerating the same version: one entry per format, the latest; the earlier file still downloads
     client.post(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst))
     again = client.get(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst)).json()["items"]
-    assert [(i["kind"], i["case_version"]) for i in again] == [("IPO Working", 1), ("IC Note", 1)]
+    assert [(i["kind"], i["case_version"]) for i in again] == [
+        ("IPO Working", 1), ("IC Note", 1), ("Exception Report", 1), ("Exception Report", 1)]
     assert all(client.get(i["download_url"], headers=as_user(users.reviewer)).status_code == 200 for i in items)
 
     # the case uses a Confidential document: downloads need clearance and are logged
@@ -253,6 +256,9 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
     assert d.status_code == 200 and d.content[:2] == b"PK"
     assert d.headers["content-disposition"] == 'attachment; filename="v1-ipo_working.xlsx"'
     assert "confidential.download" in _actions(engine, cid)
+    report = client.get(items[3]["download_url"], headers=as_user(users.reviewer))
+    assert report.content == b"%PDF-stub" and report.headers["content-type"] == "application/pdf"
+    assert report.headers["content-disposition"] == 'attachment; filename="v1-exception_report.pdf"'
     assert client.get(f"{V}/cases/{cid}/outputs/{uuid.uuid4()}/file",
                       headers=as_user(users.reviewer)).status_code == 404
     assert client.post(f"{V}/cases/{cid}/outputs", headers=as_user(users.reviewer)).status_code == 403
@@ -271,8 +277,9 @@ def test_export_blocked_is_shown_not_an_empty_list(client, engine, seeded, users
     assert _case(engine, seeded.case.id).state == CaseState.IN_REVIEW
 
     body = client.get(f"{V}/cases/{seeded.case.id}/outputs", headers=as_user(users.analyst)).json()
-    assert body["items"] == [] and body["export_blocked"] is True
+    assert {i["kind"] for i in body["items"]} == {"Exception Report"} and body["export_blocked"] is True
     assert body["notes"][0].startswith("Export blocked: Excel mismatch in case version 1")
+    assert "earlier versions" not in body["notes"][0]             # no IPO Working or IC Note to fall back on
 
 
 def test_real_app_mounts_the_step_3_routes():
