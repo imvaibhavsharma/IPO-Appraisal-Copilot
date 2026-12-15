@@ -125,8 +125,11 @@ fields:
   - {key: bank.industry_category, label: "Industry category (bank classification)", group: bank, type: text, critical: false, slice: false}
   - {key: bank.industry_utilisation, label: "Industry exposure utilised", group: bank, type: currency, critical: true, slice: true}
   - {key: bank.industry_pending_commitments, label: "Industry pending commitments", group: bank, type: currency, critical: true, slice: true}
-  - {key: bank.group_utilisation, label: "Group exposure utilised", group: bank, type: currency, critical: false, slice: true}
-  - {key: bank.group_pending_commitments, label: "Group pending commitments", group: bank, type: currency, critical: false, slice: true}
+  # Decision 15 Dec 2026: no group rows in the bank's exposure summary = the bank records no group exposure, so
+  # the group fields are Not applicable by rule (never zero, never Not available).
+  - {key: bank.group_rows, label: "Group rows in the bank's exposure summary", group: bank, type: count, critical: false, slice: true}
+  - {key: bank.group_utilisation, label: "Group exposure utilised", group: bank, type: currency, critical: false, slice: true, na_rule: "bank.group_rows == 0"}
+  - {key: bank.group_pending_commitments, label: "Group pending commitments", group: bank, type: currency, critical: false, slice: true, na_rule: "bank.group_rows == 0"}
   # Bank-level figures (decision 15 Dec 2026): from the bank's exposure file (category bank_figure or cme), each
   # cited to its cell, the row's notes carrying the source and caveat. Not critical: a missing one leaves its limit
   # Not available.

@@ -319,6 +319,18 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
     else:
         add("bank.existing_holding_shares", holding, "shares")
 
+    groups = [r for r in summary.rows if r.category == "group"]
+    out.candidates.append(BankCandidate(                # decides the group fields' na_rule (fields.yaml)
+        "bank.group_rows", Decimal(len(groups)),
+        "; ".join(f"row {r.row} {r.name}" for r in groups) or "no group rows in the exposure summary", None,
+        tuple(r.name_cell for r in groups if r.name_cell is not None), f"{label}: group rows"[:80],
+        "exposure.group_rows"))
+
+    if industry_category and industry_map is not None and row("industry", industry_category) is None:
+        if " or " not in industry_category:            # the equivalent categories an earlier run wrote: map again
+            out.issues.append(f"bank.industry_category {industry_category!r} is not one of the bank's industry "
+                              f"rows: mapped again from the RHP wording")
+        industry_category = None
     if industry_category:                              # resolved already: the reviewer's pick or an earlier map
         industry = industry_category
     elif industry and industry_map is not None:
@@ -404,7 +416,10 @@ def _equivalent(m: Any, summary: Exposure, ledger: Exposure | None, as_of: datet
     label = f"Exposure summary as on {summary.as_on:%d-%b-%Y}" + (f" ({SIMULATED})" if summary.simulated else "")
     sim = f" ({SIMULATED})" if ledger is not None and ledger.simulated else ""
     scope = f"industry: {either}"
-    return [BankCandidate("bank.industry_utilisation", Decimal(0),
+    names = tuple(r.name_cell for r in rows if r.name_cell is not None)
+    return [BankCandidate("bank.industry_category", either, f"{either} ({m.reason})", None, names,
+                          f"{label}: industry, {either}"[:80], "industry_map.equivalent", scope),
+            BankCandidate("bank.industry_utilisation", Decimal(0),
                           "; ".join(f"{r.name} {r.utilisation_cell.raw}" for r in rows) + f" ({m.reason})", "INR",
                           tuple(r.utilisation_cell for r in rows), f"{label}: industry, {either}"[:80],
                           "exposure.industry", scope),

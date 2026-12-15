@@ -65,10 +65,10 @@ def test_group_commitments_and_later_commitments_are_point_in_time(files):
 
 def test_missing_industry_or_rows_are_reported_never_zero(files):
     found = bank_fields(*files, issuer=TONBO, industry=None, group=None, as_of=AS_OF)
-    assert set(by_field(found)) == {"bank.existing_holding_shares"}
+    assert set(by_field(found)) == {"bank.existing_holding_shares", "bank.group_rows"}
     assert any("industry is not resolved" in i and "R6" in i for i in found.issues)
     other = bank_fields(*files, issuer="Another Issuer Limited", industry="Space", group=None, as_of=AS_OF)
-    assert by_field(other).keys() == {"bank.industry_pending_commitments"}
+    assert by_field(other).keys() == {"bank.industry_pending_commitments", "bank.group_rows"}
     assert any("no holding_shares row" in i for i in other.issues)
     assert any("no industry row named 'Space'" in i for i in other.issues)
     no_ledger = bank_fields(files[0], None, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
@@ -133,7 +133,8 @@ def test_store_cites_cells_once_and_refuses_simulated_data_not_marked_simulated(
     found = bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF)
     summary, ledger = doc("exposure_summary.csv", True), doc("pending_commitments.csv", False)
     added = store_candidates(session, case.id, summary, found, ledger_document=ledger)
-    assert {c.field_name for c in added} == {"bank.existing_holding_shares", "bank.industry_utilisation"}
+    assert {c.field_name for c in added} == {"bank.existing_holding_shares", "bank.industry_utilisation",
+                                             "bank.group_rows"}
     util = next(c for c in added if c.field_name == "bank.industry_utilisation")
     assert (util.method, util.page_index, util.page_label, util.value) == (ExtractionMethod.PARSER, 0, "E8",
                                                                           D("180000000"))
@@ -219,8 +220,18 @@ def test_ambiguous_industry_with_nil_exposure_in_every_candidate_is_resolved_wit
     assert found.industry_mapping.status == EQUIVALENT and "same outcome" in found.industry_mapping.reason
     util = f["bank.industry_utilisation"]
     assert util.value == 0 and len(util.cells) == 2 and "resolved automatically" in util.raw_text
-    assert f["bank.industry_pending_commitments"].value == 0 and "bank.industry_category" not in f
+    assert f["bank.industry_pending_commitments"].value == 0
+    cat = f["bank.industry_category"]                  # the equivalent categories are shown, cited to both rows
+    assert cat.value == "Defence and Aerospace or Electronics and Electrical Equipment"
+    assert len(cat.cells) == 2 and "same outcome" in cat.raw_text
     assert not any("bank.industry_utilisation" in i for i in found.issues)
+
+    again = bank_fields(summary(), ledger(), **kw, industry_category=cat.value)   # an earlier run's value: map again
+    assert again.industry_mapping is not None and again.industry_mapping.status == EQUIVALENT
+    assert by_field(again)["bank.industry_utilisation"].value == 0
+    assert not any("not one of the bank's industry rows" in i for i in again.issues)
+    picked = bank_fields(summary(), ledger(), **kw, industry_category="Space")       # a pick with no row: reported
+    assert any("'Space' is not one of the bank's industry rows" in i for i in picked.issues)
 
     for files in ((summary(electronics="5"), ledger()), (summary(), ledger("Defence and Aerospace")),
                   (summary(), None)):
@@ -253,3 +264,19 @@ def test_bank_figures_and_cme_rows_become_cited_bank_fields_and_unknown_names_ar
     assert {"bank.paid_up_capital_reserves", "bank.capital_funds", "bank.cme_reported", "bank.cme_mainboard_ipo",
             "bank.cme_sme_ipo"} <= set(got)
     assert any("cme row 'Something else'" in i and "not a known bank figure" in i for i in found.issues)
+
+
+def test_the_number_of_group_rows_is_a_cited_bank_field_and_no_group_rows_makes_group_fields_not_applicable(files):
+    """Decision 15 Dec 2026: when the bank's exposure summary records no group exposure at all, the group fields
+    are Not applicable by rule (fields.yaml na_rule on bank.group_rows), never zero and never left Not available."""
+    from app.pipeline.s5_validate.availability import evaluate_rule, load_catalogue, parse_rule
+
+    assert by_field(bank_fields(*files, issuer=TONBO, industry=None, group=None, as_of=AS_OF))[
+        "bank.group_rows"].value == 2                  # the simulated summary has two group rows
+    none = by_field(bank_fields(read_exposure(BANK_ROWS, "exposure_summary.csv"), None, issuer=TONBO,
+                                industry=None, group=None, as_of=AS_OF))["bank.group_rows"]
+    assert none.value == 0 and "no group rows" in none.raw_text
+    rules = {f.key: f.na_rule for f in load_catalogue()}
+    for key in ("bank.group_utilisation", "bank.group_pending_commitments"):
+        assert evaluate_rule(parse_rule(rules[key]), {"bank.group_rows": D(0)})[0] is True
+        assert evaluate_rule(parse_rule(rules[key]), {"bank.group_rows": D(2)})[0] is False

@@ -614,6 +614,7 @@ Public sources show useful test material: the offer size changed between the DRH
   - Capital market exposure lists the figures with their citations.
 
   Their difference raises a Medium, non-blocking Policy uncertainty exception. The deck-implied net worth differing from the stated net worth by more than 1% raises a Low one (`s7_policy/bank_figures.py`). The confirmation of the policy version covers the bank limits too, through its fingerprint. eval_gold maps the key's limit rows to these records through LIMIT_SOURCES, which is documented in the module header.
+- **Current exposure summary: equivalent industries and no group exposure (15 Dec 2026).** When the industry mapping is resolved as equivalent (every candidate category has nil exposure and no pending commitment), `bank.industry_category` shows the candidate categories joined by "or", cited to both rows with the reason; a later run maps again from the RHP wording rather than treating the joined value as a pick. A new field `bank.group_rows` counts the group rows in the bank's exposure summary, cited to them; with none, the group fields are Not applicable by rule (`na_rule: bank.group_rows == 0`): the bank records no group exposure. Not "the issuer has no group": the RHP names group companies.
 
 ### 14.2 Open questions (sent to the organisers)
 

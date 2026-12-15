@@ -262,7 +262,8 @@ def _read_bank_files(session: Session, storage: Storage, case_id: Any, docs: lis
     issues += [f"{doc.file_name}: {i}" for i in found.issues]
     industry_rec = next((f for f in latest_fields(session, case_id) if f.field_name == "issuer.industry"), None)
     industry_map.record_outcome(session, case_id, found.industry_mapping, industry_record=industry_rec,
-                                category=picked if isinstance(picked, str) else None)
+                                category=picked if isinstance(picked, str) and found.industry_mapping is None
+                                else None)                     # mapped again: the pick was not a bank row
     return len(exposure.store_candidates(session, case_id, doc, found, ledger_document=ledger_doc))
 
 
