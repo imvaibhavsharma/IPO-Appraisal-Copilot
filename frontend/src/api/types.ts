@@ -7,6 +7,9 @@ export type DecimalString = string;
 export type IsoDate = string; // YYYY-MM-DD
 export type IsoDateTime = string; // UTC, ...Z
 export type Uuid = string;
+/** One row of a table value (a director, a credit rating, a peer, an anchor investor): column name to text. */
+export type TableRow = Record<string, string | null>;
+export type FieldValue = string | string[] | TableRow[] | null;
 
 // --- enums (design wording, exactly) ------------------------------------------------------------------------
 export type ReportingBasis = "Consolidated" | "Standalone" | "Not applicable";
@@ -57,8 +60,9 @@ export interface Citation {
   page_label: string | null;
   section: string | null;
   bbox: [number, number, number, number] | null;
-  page_width: number;
-  page_height: number;
+  /** null when the source has no pages (a CSV file). */
+  page_width: number | null;
+  page_height: number | null;
 }
 
 export interface Period {
@@ -140,7 +144,7 @@ export interface Case {
   key_dates: { anchor_date: IsoDate | null; bid_open: IsoDate | null; bid_close: IsoDate | null };
   price_band: { lower: DecimalString | null; upper: DecimalString | null; display: string | null };
   amount_tested: AmountTested | null;
-  stages: { name: string; status: "done" | "running" | "pending" | "failed"; finished_at: IsoDateTime | null }[];
+  stages: { name: string; status: "done" | "running" | "pending" | "failed"; finished_at: IsoDateTime | null; note?: string }[];
   exception_counts: ExceptionCounts;
   conclusion: { text: ConclusionText; reasons: string[] };
   current_version: {
@@ -212,7 +216,7 @@ export interface ExtractedField {
   label: string;
   group: string;
   critical: boolean;
-  value: string | string[] | null;
+  value: FieldValue;
   value_kind: "decimal" | "text" | "date" | "list";
   display_value: string | null;
   unit: Unit | null;
@@ -248,7 +252,7 @@ export interface FieldCandidate {
   candidate_id: Uuid;
   field_name: string;
   reporting_basis: ReportingBasis;
-  value: string | string[] | null;
+  value: FieldValue;
   display_value: string | null;
   raw_text: string;
   unit_as_printed: string | null;
@@ -268,7 +272,7 @@ export interface FieldCandidate {
 /** One side of a version change: the reading as printed, with its citation (masked above the user's clearance). */
 export interface VersionReading {
   candidate_id: Uuid;
-  value: string | string[] | null;
+  value: FieldValue;
   raw_text: string | null;
   display_value: string | null;
   source: Citation | null;
@@ -332,7 +336,8 @@ export interface CalculatedMetric {
   unit: Unit;
   formula: string;
   excel_formula: string;
-  inputs: { kind: "field" | "metric"; key: string; record_id: Uuid | null; version: number | null }[];
+  /** arg: the input's name in the formula. An assumption (case.amount_tested) has no record. */
+  inputs: { arg?: string; kind: "field" | "metric" | "assumption"; key: string; record_id: Uuid | null; version: number | null }[];
   period: Period | null;
   reporting_basis: ReportingBasis;
   price_basis: PriceBasis;
@@ -379,8 +384,8 @@ export interface ComplianceTest {
   rules_version: string;
   threshold: { operator: string; value?: DecimalString; unit?: string; display_value?: string; [k: string]: unknown };
   /** Keys: "Lower band" / "Upper band", "value", fiscal-year labels (R3; "FY24 (Standalone)" = other basis, shown
-   *  for the reviewer, not counted), or "ratings" and "not_tested" (R1: string[]). */
-  actual_value: Record<string, ActualEntry | string[]>;
+   *  for the reviewer, not counted), or "ratings" and "not_tested" (R1: string[]) with "applied" (R1: the rating the result rests on). */
+  actual_value: Record<string, ActualEntry | string[] | string>;
   status: RuleStatus;
   status_reason: string;
   reviewer_note: string | null;
@@ -421,7 +426,7 @@ export interface Conclusion {
 
 export interface PolicyConfirmation {
   version_label: string;
-  effective_date: string;
+  effective_date: IsoDate | null;
   rules_version: string;
   policy_version: string;
   fingerprint: string;
@@ -439,7 +444,7 @@ export interface PolicyChecks {
   /** The reviewer's latest "Confirm policy version"; `applies` is false once the rule set has changed. */
   policy_confirmation: PolicyConfirmation | null;
   simulated: boolean;
-  simulated_label: string;
+  simulated_label: string | null;
   amount_tested: AmountTested | null;
   rules: ComplianceTest[];
   limits: LimitRow[];
@@ -525,7 +530,7 @@ export interface IcNoteResponse {
   case_version: number;
   template_version: string;
   simulated: boolean;
-  simulated_label: string;
+  simulated_label: string | null;
   sections: IcNoteSection[];
 }
 
@@ -543,7 +548,8 @@ export interface AuditEvent {
   before: unknown;
   after: unknown;
   reason: string | null;
-  source: Pick<Citation, "document_id" | "file_name" | "page_index" | "page_label" | "section"> | null;
+  /** page_index is null when the event is about a whole document. */
+  source: (Pick<Citation, "document_id" | "file_name" | "page_label" | "section"> & { page_index: number | null }) | null;
   model_id: string | null;
   prompt_version: string | null;
   code_version: string;

@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 
 import { api, downloadFile } from "@/api/client";
-import { useJob, useOutputs } from "@/api/hooks";
+import { useJob, useLocked, useOutputs } from "@/api/hooks";
 import type { Output } from "@/api/types";
 import { ErrorNote, ist, PageHeader, Pending } from "@/components/common";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export default function Outputs() {
   const { caseId = "" } = useParams();
   const q = useOutputs(caseId);
+  const locked = useLocked(caseId);
   const generate = useJob(caseId, () => api.generateOutputs(caseId));
   const download = useMutation({
     mutationFn: (o: Output) => downloadFile(o.download_url, `v${o.case_version}-${o.kind.replaceAll(" ", "_")}.${o.format}`),
@@ -21,7 +22,7 @@ export default function Outputs() {
   return (
     <div className="space-y-4">
       <PageHeader title="Outputs" sub="Built from one frozen case version. Drafts until blocking exceptions are cleared and sections approved.">
-        <Button disabled={generate.running} onClick={() => generate.begin.mutate("Output")}>{generate.running ? "Generating…" : "Generate outputs"}</Button>
+        <Button disabled={locked || generate.running} onClick={() => generate.begin.mutate("Output")}>{generate.running ? "Generating…" : "Generate outputs"}</Button>
       </PageHeader>
       <ErrorNote error={generate.error ?? download.error} />
       {generate.job?.error && <ErrorNote error={new Error(generate.job.error)} />}

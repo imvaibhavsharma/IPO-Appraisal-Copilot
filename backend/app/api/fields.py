@@ -229,6 +229,11 @@ def parse_value(kind: str, raw: Any) -> Any:
     return raw.strip()
 
 
+def _is_table(value: Any) -> bool:
+    """Rows with named columns (directors, credit ratings, peers, anchor allocations)."""
+    return isinstance(value, list) and any(isinstance(x, dict) for x in value)
+
+
 def _kind(rec: ExtractedField, ctx: serializers.CaseContext) -> str:
     if rec.value_kind is not None:
         return serializers._MODEL_KINDS[rec.value_kind.value]
@@ -296,6 +301,9 @@ def correct_field(case_id: str, record_id: str, body: Correction, user: Correcto
             confidence=confidence if rec.validation_status != ValidationStatus.CONFLICT else None)
         row.value = fc.value
     elif isinstance(body, Correct):
+        if any(_is_table(v) for v in (rec.value, *(c.value for c in ctx.candidates_of(rec)))):
+            raise validation_error("This value is a table of rows, which typed text cannot replace; choose one of its "
+                                   "readings", field="value")
         value = parse_value(_kind(rec, ctx), body.value)
         src = body.source
         if src is not None:
@@ -304,6 +312,7 @@ def correct_field(case_id: str, record_id: str, body: Correction, user: Correcto
             _cleared_for(user, ctx, src.document_id)
         row = writes.new_version(
             rec, actor, validation_status=ValidationStatus.REVIEWER_ENTERED, availability=Availability.AVAILABLE,
+            unit=rec.unit or ctx.catalogue.unit(rec.field_name),
             chosen_candidate_id=None, unit_as_printed=None, confidence=None, note=reason,
             source_document_id=src.document_id if src else None, page_index=src.page_index if src else None,
             page_label=src.page_label if src else None, section=src.section if src else None,

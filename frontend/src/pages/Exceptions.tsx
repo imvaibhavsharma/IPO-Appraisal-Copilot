@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
-import { useExceptions, useResolveException } from "@/api/hooks";
+import { useExceptions, useLocked, useResolveException } from "@/api/hooks";
 import type { Citation, ExceptionRecord, Severity } from "@/api/types";
 import { ActionDialog, inputClass, ist, pageName, PageHeader, Pending, SourceDialog } from "@/components/common";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -18,6 +18,7 @@ export default function Exceptions() {
   const [source, setSource] = useState<Citation | null>(null);
   const [action, setAction] = useState<{ record: ExceptionRecord; kind: "resolve" | "accept_as_risk" } | null>(null);
   const q = useExceptions(caseId);
+  const locked = useLocked(caseId);
   const resolve = useResolveException(caseId);
   if (!q.data) return <Pending q={q} />;
   const items = q.data.items.filter((e) => show === "All" || e.status === "Open");
@@ -50,7 +51,7 @@ export default function Exceptions() {
                     ? <Link key={l.record_id} className="text-xs underline" to={`/cases/${caseId}/review?field=${l.record_id}`}>Open {l.label}</Link>
                     : <span key={l.record_id} className="text-xs text-muted-foreground">{l.label}</span>)}
                   {e.source && <Button size="xs" variant="outline" onClick={() => setSource(e.source)}>Source {pageName(e.source)}</Button>}
-                  {e.status === "Open" && (e.type === "Conflicting value"
+                  {e.status === "Open" && !locked && (e.type === "Conflicting value"
                     ? <span className="text-xs text-muted-foreground">Resolve by choosing a reading in the review workspace.</span>
                     : <>
                         <Button size="xs" onClick={() => setAction({ record: e, kind: "resolve" })}>Resolve</Button>

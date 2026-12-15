@@ -200,4 +200,4 @@ def approve_case(case_id: str, body: CaseApprove, user: Reviewer, db: deps.DB) -
                                             "version": s.version} for s in approval.sections_of(db, cv)
                                            if s.section_name != RECOMMENDATION]})
     db.commit()
-    return case_detail(db, case)
+    return case_detail(db, case, user)

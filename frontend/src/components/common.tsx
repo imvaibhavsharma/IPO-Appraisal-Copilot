@@ -71,6 +71,7 @@ export interface DialogField {
   initial?: string;
   multiline?: boolean;
   hint?: string;
+  optional?: boolean;
 }
 
 /** Every write asks for its reason here. Stays open on error; closes on success. */
@@ -85,7 +86,7 @@ export function ActionDialog({ title, description, fields, submitLabel, onSubmit
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.initial ?? ""])));
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const complete = fields.every((f) => values[f.name].trim());
+  const complete = fields.every((f) => f.optional || values[f.name].trim());
   const submit = async () => {
     setBusy(true);
     setError(null);

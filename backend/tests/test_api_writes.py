@@ -16,7 +16,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api import cases, exceptions, fields, policy, review
+from app.api import cases, exceptions, fields, policy, review, writes
 from app.core.storage import LocalStorage
 from app.models.audit_event import AuditEvent
 from app.models.enums import ExceptionType, RuleStatus, Severity
@@ -155,6 +155,47 @@ def test_correct_and_confirm(client, engine, seeded, users):  # noqa: F811
     conflict = _field(client, cid, "issue.listing_exchanges", users.reviewer)
     nothing = _correct(client, cid, conflict, users.reviewer, action="confirm", reason="x")
     assert nothing.status_code == 422                                            # no value to confirm
+
+
+def test_a_value_typed_into_a_missing_field_gets_its_unit(client, engine, seeded, users):  # noqa: F811
+    """A missing field has no unit; without one ₹21 crore would print as bare digits on screen and in the IC Note."""
+    from app.models.enums import Availability, ReportingBasis, ValidationStatus
+    from app.models.extracted_field import ExtractedField
+
+    with Session(engine) as s:
+        for name in ("valuation.gmp_per_share", "issue.lot_size", "issue.fresh_issue_amount"):
+            s.add(ExtractedField(case_id=seeded.case.id, field_name=name, version=1, created_by="system:test",
+                                 reporting_basis=ReportingBasis.NOT_APPLICABLE,
+                                 availability=Availability.NOT_AVAILABLE_CRITICAL,
+                                 validation_status=ValidationStatus.EXTRACTED))
+        s.commit()
+    for name, typed, unit, shown in (("valuation.gmp_per_share", "21", "INR_per_share", "₹21.00"),
+                                     ("issue.lot_size", "2100", "shares", "2,100"),
+                                     ("issue.fresh_issue_amount", "210000000", "INR", "₹21.00 crore")):
+        rec = _field(client, seeded.case.id, name, users.reviewer)
+        assert rec["value"] is None and rec["unit"] == unit                # tells the reviewer what to type
+        r = _correct(client, seeded.case.id, rec, users.reviewer, action="correct", value=typed, reason="Addendum")
+        assert r.status_code == 201, r.text
+        assert (r.json()["field"]["unit"], r.json()["field"]["display_value"]) == (unit, shown)
+
+
+def test_typed_text_never_replaces_a_table_of_rows(client, engine, seeded, users):  # noqa: F811
+    """Directors, ratings, peers and anchor allocations hold rows: text in their place would lose every column."""
+    from app.models.extracted_field import ExtractedField
+
+    rec = _field(client, seeded.case.id, "issue.listing_exchanges", users.reviewer)
+    with Session(engine) as s:
+        old = s.scalars(select(ExtractedField).where(ExtractedField.record_id == uuid.UUID(rec["record_id"]))).one()
+        row = writes.new_version(old, "system:test")
+        row.value = [{"name": "A Director", "din": "01234567"}]
+        s.add(row)
+        s.commit()
+    rec = _field(client, seeded.case.id, "issue.listing_exchanges", users.reviewer)
+    r = _correct(client, seeded.case.id, rec, users.reviewer, action="correct", value=["[object Object]"],
+                 reason="typo")
+    assert r.status_code == 422 and r.json()["error"]["code"] == "validation_error", r.text
+    assert "table" in r.json()["error"]["message"]
+    assert _field(client, seeded.case.id, "issue.listing_exchanges", users.reviewer)["version"] == rec["version"]
 
 
 def test_a_correction_reruns_downstream_and_withdraws_approved_sections(client, engine, generated, users):  # noqa: F811

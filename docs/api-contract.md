@@ -50,7 +50,8 @@ for a change to this file first, then both sides follow it.
 ## 2. Shared objects
 
 **Citation**: where a value came from. `bbox` is `[x0, y0, x1, y1]` in PDF points from the page's **top-left**
-corner (PyMuPDF convention); scale by `rendered_width / page_width`. `bbox` may be `null` (whole page).
+corner (PyMuPDF convention); scale by `rendered_width / page_width`. `bbox` may be `null` (whole page);
+`page_width` and `page_height` are `null` for a source with no pages (a CSV file).
 
 ```json
 { "document_id": "uuid", "file_name": "rhp.pdf", "doc_type": "rhp", "page_index": 93, "page_label": "89",
@@ -125,6 +126,9 @@ navigate.
 
 `AmountTested`: `{ value, display_value, note: "Application amount entered by the reviewer; R5 and R6 test the expected allotment (application / 25); not a recommendation", set_by, set_at }`.
 
+`key_dates` and `price_band` always have their keys: a value is `null` when it is not known, in conflict, or from a
+document above the user's clearance.
+
 A stage may carry an optional `note`. Today only "Public inputs" uses it: when a case files no approved snapshots and a later stage has finished, that stage is `done` with `finished_at: null` and `note: "No approved snapshots filed; nothing to add at this stage"`.
 
 ### Documents and pages
@@ -179,8 +183,9 @@ mixes bases.
   "open_exception_ids": ["uuid"], "note": null, "simulated": false, "created_at": "…", "created_by": "system:s5_validate" }
 ```
 
-`value` is a string for decimals, text and dates, a string array for lists, `null` when unresolved (Conflict),
-missing, pending or Not applicable. Show `availability` and `validation_status` separately: "missing" and
+`value` is a string for decimals, text and dates, a string array for lists, an array of rows (column name to text) for
+tables (directors, credit ratings, peers, anchor allocations), `null` when unresolved (Conflict), missing, pending or Not
+applicable. Typed text cannot replace a table: `correct` gives `422 validation_error`; choose one of its readings. Show `availability` and `validation_status` separately: "missing" and
 "conflicting" are different questions. Show `validation_basis` beside the confidence ("two methods agree", "two
 documents agree", "printed twice in one document: consistency only"); confidence follows it (two_methods High,
 two_documents Medium-High, two_pages or one reading at most Medium). A Conflict has `value: null` and a
@@ -225,9 +230,10 @@ Role: Analyst or Reviewer; resolving a Conflict needs Reviewer.
 | `GET /cases/{case_id}/metrics?basis=Consolidated&price_basis=` | optional `metric`, `price_basis` | `{ case_id, items: CalculatedMetric[] }` | `metrics.json` |
 
 `CalculatedMetric`: `record_id, version, metric, label, result (string | null), display_value | null, is_nm,
-exception_status, unit, formula, excel_formula, inputs: [{ kind: "field"|"metric", key, record_id, version }], period |
+exception_status, unit, formula, excel_formula, inputs: [{ arg, kind: "field"|"metric"|"assumption", key, record_id, version }], period |
 null, reporting_basis, price_basis, calc_code_version, note, simulated, created_at`. Price-dependent metrics come once
-per band (`Lower band`, `Upper band`); show both side by side. `result` is unrounded; show `display_value`.
+per band (`Lower band`, `Upper band`); show both side by side. `arg` is the input's name in the formula; an `assumption`
+(`case.amount_tested`) has a null `record_id` and `version`. `result` is unrounded; show `display_value`.
 `issuer_reported` is `null` except on a `Non-comparable period` metric for which the issuer prints its own figure:
 `{ label: "Issuer-reported", caveat: "as presented by the issuer; bases differ", field_key, value, display_value,
 printed, record_id, version, source: Citation }`. Show it beside the metric, never in place of it, with the label,
@@ -239,7 +245,7 @@ the caveat and a click-to-source link (Tonbo: FY25 revenue growth 9.55%, RHP pri
 | --- | --- | --- | --- |
 | `GET /cases/{case_id}/policy-checks` |  | `PolicyChecks` | `policy-checks.json` (R1–R7; the live API also returns the six checklist rules, RBI_DEFAULTER … CONFLICT_OF_INTEREST, in the same shape) |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/override` | `{ base_version, status, reviewer_note }` (Reviewer) | `ComplianceTest` | none |
-| `POST /cases/{case_id}/policy-version/confirm` | `{ version_label, effective_date: "YYYY-MM-DD", reason }` (Reviewer; not the case's maker) | `PolicyChecks`, now with `policy_confirmed` and `policy_confirmation` `{version_label, effective_date, rules_version, policy_version, fingerprint, confirmed_by, reason, seq, applies}` | none. Lifts only the "policy version unconfirmed" cap on the conclusion; no rule status changes. A confirmation applies only while the rule set has the fingerprint it was given on |
+| `POST /cases/{case_id}/policy-version/confirm` | `{ version_label, effective_date: "YYYY-MM-DD" \| null, reason }` (Reviewer; not the case's maker; the date is null when the policy prints none) | `PolicyChecks`, now with `policy_confirmed` and `policy_confirmation` `{version_label, effective_date, rules_version, policy_version, fingerprint, confirmed_by, reason, seq, applies}` | none. Lifts only the "policy version unconfirmed" cap on the conclusion; no rule status changes. A confirmation applies only while the rule set has the fingerprint it was given on |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/deviation` | `{ base_version, deviation_reference, reviewer_note }` (IC member) | `ComplianceTest`; the status stays `Fail`, the deviation is shown beside it | none |
 
 `PolicyChecks`: `{ case_id, rules_version, policy_version, policy_confirmed, simulated, simulated_label, amount_tested:
@@ -261,7 +267,8 @@ AmountTested, rules: ComplianceTest[], limits: LimitRow[], conclusion: Conclusio
 `actual_value` keys: `Lower band` / `Upper band` for price-dependent rules, `value` for a single value, fiscal-year
 labels for R3 (`FY24`, `FY25`, `FY26`, each with the field `record_id`; a year reported only on the other basis
 appears as `FY24 (Standalone)`, linked to its record, for the reviewer: it is not counted), `ratings` (string array,
-the long-term ratings tested) and `not_tested` (string array, short-term ratings listed only) for R1. `inputs_used`
+the long-term ratings tested), `not_tested` (string array, short-term ratings listed only) and `applied` (string, the
+rating the result rests on) for R1. `inputs_used`
 entries may carry `basis` and `counted: false` for such other-basis records. An entry
 with `value: null` carries the metric `status` (for example `Unsupported (missing input)`). R7 is always `Conditional`.
 

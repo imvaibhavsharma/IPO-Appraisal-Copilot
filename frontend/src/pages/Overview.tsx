@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
-import { useCase, useDocuments, useJob } from "@/api/hooks";
+import { useCase, useDocuments, useJob, useLocked } from "@/api/hooks";
 import type { DocType, RunStage } from "@/api/types";
 import { ErrorNote, inputClass, ist, PageHeader, Pending } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
@@ -64,6 +64,7 @@ export default function Overview() {
   const docs = useDocuments(caseId);
   const [from, setFrom] = useState<RunStage>("Extraction");
   const run = useJob(caseId, (stage) => api.runCase(caseId, stage));
+  const locked = useLocked(caseId);
   const c = q.data;
   if (!c) return <Pending q={q} />;
   return (
@@ -97,7 +98,7 @@ export default function Overview() {
             <select className={cn(inputClass, "w-40")} value={from} onChange={(e) => setFrom(e.target.value as RunStage)}>
               {RUN_FROM.map((s) => <option key={s}>{s}</option>)}
             </select>
-            <Button size="sm" disabled={run.running} onClick={() => run.begin.mutate(from)}>{run.running ? "Running…" : "Run"}</Button>
+            <Button size="sm" disabled={locked || run.running} onClick={() => run.begin.mutate(from)}>{run.running ? "Running…" : "Run"}</Button>
             {run.job && <span role="status" className="text-muted-foreground">{run.job.status}{run.job.stage ? `: ${run.job.stage}` : ""}</span>}
           </div>
           {run.job?.error && <ErrorNote error={new Error(run.job.error)} />}
@@ -126,7 +127,7 @@ export default function Overview() {
               </span>
             </div>
           ))}
-          <UploadForm caseId={caseId} />
+          {!locked && <UploadForm caseId={caseId} />}
         </CardContent>
       </Card>
     </div>

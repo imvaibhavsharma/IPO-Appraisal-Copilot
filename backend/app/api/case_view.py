@@ -139,12 +139,27 @@ def _fields(db: Session, case: Case) -> dict[str, ExtractedField]:
     return {r.field_name: r for r in latest_versions(db, ExtractedField, case.id)}
 
 
-def price_band(fields: dict[str, ExtractedField]) -> dict | None:
+def _shown_fields(db: Session, case: Case, ctx: CaseContext, user: User) -> dict[str, ExtractedField]:
+    """The case's fields that have a value and whose document this user is cleared for."""
+    out = {}
+    for name, f in _fields(db, case).items():
+        doc = ctx.document(f.source_document_id)
+        if f.value is not None and (doc is None or deps.is_cleared(user, doc.confidentiality)):
+            out[name] = f
+    return out
+
+
+def price_band(fields: dict[str, ExtractedField]) -> dict:
+    """Always the three keys: an end that is not known (or not shown to this user) is null."""
     lo, hi = fields.get("issue.price_band_lower"), fields.get("issue.price_band_upper")
-    if lo is None or hi is None or lo.value is None or hi.value is None:
-        return None
-    return {"lower": dec(lo.value), "upper": dec(hi.value),
-            "display": f"{display_value(lo.value, lo.unit)} – {display_value(hi.value, hi.unit)}"}
+    return {"lower": dec(lo.value) if lo else None, "upper": dec(hi.value) if hi else None,
+            "display": f"{display_value(lo.value, lo.unit)} – {display_value(hi.value, hi.unit)}" if lo and hi
+            else None}
+
+
+def key_dates(fields: dict[str, ExtractedField]) -> dict:
+    return {k: fields[f"issue.{k}"].value.isoformat() if f"issue.{k}" in fields else None
+            for k in ("anchor_date", "bid_open", "bid_close")}
 
 
 def amount_tested(db: Session, case: Case, users: dict[str, User]) -> dict | None:
@@ -176,8 +191,9 @@ def case_summary(db: Session, case: Case) -> dict:
             "conclusion": conclusion_of(db, case).text, "open_blocking": exception_counts(excs)["open_blocking"]}
 
 
-def case_detail(db: Session, case: Case) -> dict:
+def case_detail(db: Session, case: Case, user: User) -> dict:
     ctx = CaseContext(db, case.id)
+    fields = _shown_fields(db, case, ctx, user)
     users = users_by_id(db)
     rules = rules_for(case)
     concl = conclusion_of(db, case)
@@ -194,8 +210,8 @@ def case_detail(db: Session, case: Case) -> dict:
                    "exposure_document_id": str(exposure.id) if exposure else None,
                    "exposure_as_on": exposure.document_date.isoformat() if exposure and exposure.document_date
                    else None},
-        "key_dates": dict(case.key_dates or {}),
-        "price_band": price_band(_fields(db, case)),
+        "key_dates": key_dates(fields),
+        "price_band": price_band(fields),
         "amount_tested": amount_tested(db, case, users),
         "stages": stages(db, case, ctx),
         "exception_counts": exception_counts(latest_versions(db, ExceptionRecord, case.id)),

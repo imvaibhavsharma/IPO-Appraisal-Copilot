@@ -63,7 +63,9 @@ def test_analyst_creates_a_case_in_draft_with_an_audit_event(client, engine, use
     assert case["appraisal_as_of"] == "2026-10-14T03:30:00Z" and case["created_by"] == "Demo Analyst"
     assert case["conclusion"]["text"] == "Manual review required"        # nothing evaluated yet: never eligible
     assert [s["status"] for s in case["stages"]] == ["pending"] * 7
-    assert case["current_version"] is None and case["price_band"] is None and case["amount_tested"] is None
+    assert case["current_version"] is None and case["amount_tested"] is None
+    assert case["price_band"] == {"lower": None, "upper": None, "display": None}   # never null: the screen reads it
+    assert case["key_dates"] == {"anchor_date": None, "bid_open": None, "bid_close": None}
     with Session(engine) as s:
         (ev,) = s.scalars(select(AuditEvent).where(AuditEvent.action == "case.created")).all()
         assert ev.actor == f"user:{users.analyst.id}"
@@ -97,6 +99,32 @@ def test_case_detail_derives_stages_counts_band_and_simulated_inputs(client, see
     assert case["price_band"] == {"lower": "665", "upper": "700", "display": "₹665.00 – ₹700.00"}
     assert case["simulated_inputs"] == ["exposure.pdf"]
     assert case["pinned"]["rules_version"] and case["pinned"]["policy_version"]
+
+
+def test_case_detail_shows_key_dates_and_masks_restricted_terms(client, engine, seeded, users):  # noqa: F811
+    from datetime import date
+
+    from app.models.document import Document
+    from app.models.enums import Availability, Confidentiality, ReportingBasis, ValidationStatus
+    from app.models.extracted_field import ExtractedField
+
+    with Session(engine) as s:
+        row = ExtractedField(case_id=seeded.case.id, field_name="issue.bid_open", version=1, created_by="system:test",
+                             reporting_basis=ReportingBasis.NOT_APPLICABLE, availability=Availability.AVAILABLE,
+                             validation_status=ValidationStatus.EXTRACTED,
+                             source_document_id=seeded.docs["rhp"].id, page_index=0)
+        row.value = date(2026, 10, 15)
+        s.add(row)
+        s.commit()
+    get = lambda u: client.get(f"{V}/cases/{seeded.case.id}", headers=as_user(u)).json()  # noqa: E731
+    assert get(users.analyst)["key_dates"] == {"anchor_date": None, "bid_open": "2026-10-15", "bid_close": None}
+    with Session(engine) as s:
+        s.get(Document, seeded.docs["rhp"].id).confidentiality = Confidentiality.CONFIDENTIAL
+        s.commit()
+    assert get(users.reviewer)["price_band"]["lower"] == "665"
+    masked = get(users.analyst)                                        # Internal clearance
+    assert masked["price_band"] == {"lower": None, "upper": None, "display": None}
+    assert masked["key_dates"]["bid_open"] is None
 
 
 def test_public_inputs_is_done_without_snapshots_once_the_case_has_run(client, engine, seeded, users):  # noqa: F811
