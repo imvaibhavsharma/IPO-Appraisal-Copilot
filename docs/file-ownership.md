@@ -16,6 +16,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 8 | `backend/app/api/review.py` | API | Review endpoints: approve/reject IC Note sections, approve case (maker-checker) | Kushagra | in progress (sections done; case approval not in the contract yet) |  |
 | 9 | `backend/app/api/outputs.py` | API | Output endpoints: generate from frozen case version, download Excel/IC Note/reports | Kushagra | done (contract tests in Step 5) |  |
 | 10 | `backend/app/api/audit.py` | API | Audit endpoints: event list per record, verify hash chain, export audit log CSV | Kushagra | done (contract tests in Step 5) |  |
+| 158 | `backend/app/api/audit_masking.py` | API | Figures from documents above the user's clearance masked in the audit list and export; stored events and the hash chain unchanged | Kushagra | done |  |
 | 11 | `backend/app/core/db.py` | Core | SQLAlchemy engine and session factory | Vaibhav | done | ✓ |
 | 12 | `backend/app/core/storage.py` | Core | File storage abstraction: local folder in dev, S3 (KMS, versioning) in AWS | Vaibhav | done | ✓ |
 | 13 | `backend/app/core/hashing.py` | Core | SHA-256 helpers for document identity and case-version manifest hashes | Vaibhav | done |  |

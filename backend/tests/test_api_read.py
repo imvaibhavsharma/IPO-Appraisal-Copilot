@@ -375,3 +375,94 @@ def test_audit_export_has_the_problem_statement_columns(full_client, generated, 
     assert rows[0] == ["source file", "page/section", "original value", "revised value", "reviewer", "rationale",
                        "timestamp", "version"]
     assert len(rows) > 2 and all(len(r) == 8 for r in rows)
+
+
+def _audit(client, case_id, user) -> tuple[list[dict], str]:
+    """(the events, everything both audit endpoints send this user) ."""
+    url = f"{V}/cases/{case_id}/audit-events"
+    listed = client.get(url, headers=as_user(user), params={"limit": 500})
+    csv_file = client.get(f"{url}/export?format=csv", headers=as_user(user))
+    assert listed.status_code == 200 and csv_file.status_code == 200
+    return listed.json()["items"], listed.text + csv_file.content.decode("utf-8-sig")
+
+
+def _bank_field(s, case_id, name="bank.industry_utilisation"):
+    from app.models.extracted_field import ExtractedField
+
+    return s.scalars(select(ExtractedField).where(ExtractedField.case_id == case_id,
+                                                  ExtractedField.field_name == name)).first()
+
+
+def test_audit_masks_confidential_values_without_clearance(full_client, seeded, users):  # noqa: F811
+    events, sent = _audit(full_client, seeded.case.id, users.analyst)
+    assert "180000000" not in sent
+    bank = next(e for e in events if (e["after"] or {}).get("field") == "bank.industry_utilisation")
+    assert bank["after"]["value"] == "Restricted (Confidential)"
+    assert bank["after"]["candidates"][0]["value"] == "Restricted (Confidential)"
+    assert bank["after"]["validation_status"] and bank["after"]["version"] == 1    # what happened stays readable
+    assert "57282100" in sent                                                    # Public values are not masked
+
+    _, full = _audit(full_client, seeded.case.id, users.reviewer)
+    assert "180000000" in full and "Restricted" not in full
+
+
+def test_audit_masks_exceptions_about_confidential_values(full_client, engine, generated, users):  # noqa: F811
+    """The figure can sit in a description, a rationale or a reason, on a record linked to the bank's figure
+    directly, through a metric computed from it, or (no usable link) not at all."""
+    from app.core.audit_chain import append_event
+    from app.models.calculated_metric import CalculatedMetric
+    from app.models.enums import ExceptionType, Severity
+    from app.models.exception import ExceptionRecord
+
+    seeded, _ = generated
+    case_id = seeded.case.id
+    with Session(engine) as s:
+        bank = _bank_field(s, case_id)
+        metric = next(m for m in s.scalars(select(CalculatedMetric).where(CalculatedMetric.case_id == case_id))
+                      if any(i.get("record_id") == str(bank.record_id) for i in m.inputs or ()))
+        public = _bank_field(s, case_id, "issue.price_band_upper")
+        for text, links in (("secret 111", [("field", bank.record_id)]), ("secret 222", [("metric", metric.record_id)]),
+                            ("secret 333", []), ("public 444", [("field", public.record_id)])):
+            exc = ExceptionRecord(case_id=case_id, type=ExceptionType.POLICY_UNCERTAINTY, severity=Severity.LOW,
+                                  blocking=False, description=text, created_by="system:test",
+                                  linked_records=[{"record_type": t, "record_id": str(r), "version": 1}
+                                                  for t, r in links])
+            s.add(exc)
+            s.flush()
+            append_event(s, actor="system:test", case_id=case_id, record_type="exception", record_id=exc.record_id,
+                         action="exception.raised", after_value={"severity": "Low", "description": text}, reason=text)
+        s.commit()
+    events, sent = _audit(full_client, case_id, users.analyst)
+    assert "secret" not in sent and "public 444" in sent
+    assert all(e["after"]["severity"] == "Low" for e in events if e["actor"] == "system:test")
+    _, full = _audit(full_client, case_id, users.reviewer)
+    assert all(t in full for t in ("secret 111", "secret 222", "secret 333"))
+
+
+def test_audit_masks_a_reviewers_unsourced_bank_figure(full_client, engine, seeded, users):  # noqa: F811
+    """A bank figure typed in by a reviewer has no source document, and is still the bank's."""
+    from app.core.audit_chain import append_event
+    from app.models.extracted_field import ExtractedField
+
+    with Session(engine) as s:
+        rec = ExtractedField(case_id=seeded.case.id, field_name="bank.net_worth", created_by="user:x",
+                             reporting_basis="Not applicable", availability="Available",
+                             validation_status="Reviewer-entered")
+        s.add(rec)
+        s.flush()
+        append_event(s, actor=f"user:{users.reviewer.id}", case_id=seeded.case.id, record_type="field",
+                     record_id=rec.record_id, action="field.correct", reason="the CFO gave 987654321",
+                     before_value={"version": 1, "value": None}, after_value={"version": 2, "value": "987654321"})
+        s.commit()
+    assert "987654321" not in _audit(full_client, seeded.case.id, users.analyst)[1]
+    assert "987654321" in _audit(full_client, seeded.case.id, users.reviewer)[1]
+
+
+def test_audit_masking_never_touches_the_stored_events(full_client, engine, seeded, users):  # noqa: F811
+    from app.core.audit_chain import verify_stored_chain
+    from app.models.audit_event import AuditEvent
+
+    _audit(full_client, seeded.case.id, users.public_analyst)
+    with Session(engine) as s:
+        assert verify_stored_chain(s) == (True, None)
+        assert "180000000" in json.dumps([e.after_value for e in s.scalars(select(AuditEvent))])

@@ -325,7 +325,9 @@ The `Recommendation` section always has `requires_human: true` and no paragraphs
 `AuditEvent`: `seq, event_id, timestamp, actor, actor_type: "user"|"system", action, record_type, record_id, version,
 before, after, reason, source: { document_id, file_name, page_index, page_label, section } | null, model_id,
 prompt_version, code_version, prev_hash, hash`. Events are append-only and hash-chained (`prev_hash` of event *n* is
-`hash` of event *n−1*; the first uses 64 zeros).
+`hash` of event *n−1*; the first uses 64 zeros). In the list and the export, figures from a document above the user's
+clearance read "Restricted (Confidential)" inside `before`, `after` and `reason`; the stored event and its `hash` are
+unchanged.
 
 ### Outputs
 
