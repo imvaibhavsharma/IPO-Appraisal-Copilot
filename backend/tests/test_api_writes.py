@@ -282,6 +282,31 @@ def test_resolve_and_accept_as_risk(client, engine, seeded, users):  # noqa: F81
     assert {"exception.accepted_as_risk", "exception.resolved"} <= set(_actions(engine, cid))
 
 
+def test_a_printed_against_computed_conflict_is_resolved_by_choosing_the_computed_value(client, engine, seeded,
+                                                                                        users):  # noqa: F811
+    """Its links are metrics, so there is no reading to select: the reviewer chooses the computed value (the bank's
+    method, which the outputs use) with a reason. The printed one cannot be chosen here: the outputs would not use it."""
+    cid = seeded.case.id
+    with Session(engine) as s:
+        e = ExceptionRecord(case_id=cid, type=ExceptionType.CONFLICTING_VALUE, severity=Severity.HIGH, blocking=True,
+                            clear_before_final=True, description="printed and derived differ: P/E at the upper band",
+                            linked_records=[{"record_type": "metric", "record_id": str(uuid.uuid4()), "version": 1}],
+                            created_by="system:test")
+        s.add(e)
+        s.commit()
+        exc = str(e.record_id)
+    r = _resolve(client, cid, exc, users.reviewer, action="resolve", rationale="x")
+    assert r.status_code == 422 and r.json()["error"]["details"]["field"] == "chosen"
+    r = _resolve(client, cid, exc, users.reviewer, action="resolve", rationale="x", chosen="printed")
+    assert r.status_code == 422 and "computed" in r.json()["error"]["message"]
+    assert _resolve(client, cid, exc, users.reviewer, action="accept_as_risk", rationale="x",
+                    chosen="computed").status_code == 422
+    r = _resolve(client, cid, exc, users.reviewer, action="resolve", chosen="computed",
+                 rationale="bank method: computed P/E used; printed P/E kept as the cited reference")
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "Resolved" and r.json()["resolution"] == {"action": "resolve", "chosen": "computed"}
+
+
 # --- IC Note sections ----------------------------------------------------------------------------------------------
 def _sections(client, cid, user) -> list[dict]:
     return client.get(f"{V}/cases/{cid}/ic-note", headers=as_user(user)).json()["sections"]

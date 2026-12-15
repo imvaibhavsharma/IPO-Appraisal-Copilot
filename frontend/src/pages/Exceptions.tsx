@@ -16,7 +16,7 @@ export default function Exceptions() {
   const { caseId = "" } = useParams();
   const [show, setShow] = useState<"Open" | "All">("Open");
   const [source, setSource] = useState<Citation | null>(null);
-  const [action, setAction] = useState<{ record: ExceptionRecord; kind: "resolve" | "accept_as_risk" } | null>(null);
+  const [action, setAction] = useState<{ record: ExceptionRecord; kind: "resolve" | "accept_as_risk"; computed?: boolean } | null>(null);
   const q = useExceptions(caseId);
   const locked = useLocked(caseId);
   const resolve = useResolveException(caseId);
@@ -52,7 +52,9 @@ export default function Exceptions() {
                     : <span key={l.record_id} className="text-xs text-muted-foreground">{l.label}</span>)}
                   {e.source && <Button size="xs" variant="outline" onClick={() => setSource(e.source)}>Source {pageName(e.source)}</Button>}
                   {e.status === "Open" && !locked && (e.type === "Conflicting value"
-                    ? <span className="text-xs text-muted-foreground">Resolve by choosing a reading in the review workspace.</span>
+                    ? (e.linked_records.length > 0 && e.linked_records.every((l) => l.record_type === "metric")
+                      ? <Button size="xs" onClick={() => setAction({ record: e, kind: "resolve", computed: true })}>Use the computed value</Button>
+                      : <span className="text-xs text-muted-foreground">Resolve by choosing a reading in the review workspace.</span>)
                     : <>
                         <Button size="xs" onClick={() => setAction({ record: e, kind: "resolve" })}>Resolve</Button>
                         <Button size="xs" variant="outline" onClick={() => setAction({ record: e, kind: "accept_as_risk" })}>Accept as risk</Button>
@@ -66,14 +68,14 @@ export default function Exceptions() {
       <SourceDialog citation={source} onClose={() => setSource(null)} />
       {action && (
         <ActionDialog
-          title={action.kind === "resolve" ? "Resolve exception" : "Accept as known risk"}
+          title={action.computed ? "Use the computed value (the bank's method)" : action.kind === "resolve" ? "Resolve exception" : "Accept as known risk"}
           description={action.record.description}
           fields={[{ name: "rationale", label: "Reason", multiline: true }]}
           submitLabel="Save"
           onClose={() => setAction(null)}
           onSubmit={({ rationale }) => resolve.mutateAsync({
             exceptionId: action.record.exception_id,
-            body: { base_version: action.record.version, action: action.kind, rationale },
+            body: { base_version: action.record.version, action: action.kind, rationale, ...(action.computed ? { chosen: "computed" as const } : {}) },
           }).catch((err) => { void q.refetch(); throw err; })}
         />
       )}

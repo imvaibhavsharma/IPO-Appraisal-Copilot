@@ -288,7 +288,7 @@ null (date not known: `Manual review`).
 | Method and path | Request | Response | Mock |
 | --- | --- | --- | --- |
 | `GET /cases/{case_id}/exceptions` | optional `status`, `severity`, `type` | `{ case_id, items: ExceptionRecord[], counts: ExceptionCounts }` | `exceptions.json` |
-| `POST /cases/{case_id}/exceptions/{exception_id}/resolve` | `{ base_version, action: "resolve" \| "accept_as_risk", rationale }` | `ExceptionRecord` (new version) | none |
+| `POST /cases/{case_id}/exceptions/{exception_id}/resolve` | `{ base_version, action: "resolve" \| "accept_as_risk", rationale, chosen? }`; a printed-against-computed Conflicting value (links are metrics) needs `action: "resolve", chosen: "computed"` (the bank's method, which the outputs use); a field's Conflicting value is resolved by its `select_candidate` correction | `ExceptionRecord` (new version) | none |
 
 `ExceptionRecord`: `exception_id, version, type, severity, blocking, clear_before_final, status, description, linked_records: [{ record_type:
 "field"|"metric"|"rule"|"document"|"ic_note_section", record_id, version, label }], source: Citation | null,

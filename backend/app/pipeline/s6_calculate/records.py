@@ -38,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
 from app.models.calculated_metric import CalculatedMetric
-from app.models.enums import ExceptionStatus, ExceptionType, PriceBasis, Severity
+from app.models.enums import ExceptionType, PriceBasis, Severity
 from app.models.enums import MetricExceptionStatus as MS
 from app.models.exception import ExceptionRecord
 from app.pipeline.s5_validate.resolver import field_values, latest_fields
@@ -176,12 +176,14 @@ def raise_derived_conflicts(session: Session, case_id: Any, records: Iterable[Ca
         return []
     latest = (select(ExceptionRecord.record_id, func.max(ExceptionRecord.version).label("v"))
               .where(ExceptionRecord.case_id == case_id).group_by(ExceptionRecord.record_id).subquery())
-    open_ = {e.description for e in session.scalars(select(ExceptionRecord).join(
+    # Raised once per text: open, or already resolved by a reviewer (a resolution of the same values holds; else the
+    # next run would raise it again and the case could never be approved). Other values give another text.
+    known = {e.description for e in session.scalars(select(ExceptionRecord).join(
         latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))
-        if e.type == ExceptionType.CONFLICTING_VALUE and e.status == ExceptionStatus.OPEN}
+        if e.type == ExceptionType.CONFLICTING_VALUE}
     out = []
     for desc, recs in sorted(groups.items()):
-        if desc in open_:
+        if desc in known:
             continue
         exc = ExceptionRecord(
             case_id=case_id, type=ExceptionType.CONFLICTING_VALUE, severity=Severity.HIGH, blocking=True,

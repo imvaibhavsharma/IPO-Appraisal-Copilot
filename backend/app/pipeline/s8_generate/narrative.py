@@ -14,7 +14,8 @@ adapter and the narrative guard (design §4.9).
   placeholders and cited pages; narrative_guard checks each one. The request lists the case's own periods and
   dates (known_dates: full fiscal years and stubs of its period records, issue dates, appraisal as-of in IST):
   the only dates and period phrases the guard lets through. Blocked sentences are never printed: one
-  Narrative guard exception per section lists them (High, blocking, clear before final), raised once while open.
+  Narrative guard exception per section lists them (High, blocking, clear before final), raised once per blocked
+  text: a reviewer's resolution of that text holds on later runs.
 - No answer (no fixture, provider refused, error): the section says the narrative is not available and why; the
   reviewer writes it.
 - A section a reviewer has edited (IcNoteSection.locked) is never regenerated or refreshed: it is printed as
@@ -317,10 +318,9 @@ def _raise_blocked(session: Session, case_id: Any, n: SectionNarrative) -> None:
     latest = (select(ExceptionRecord.record_id, func.max(ExceptionRecord.version).label("v"))
               .where(ExceptionRecord.case_id == case_id, ExceptionRecord.type == ExceptionType.NARRATIVE_GUARD)
               .group_by(ExceptionRecord.record_id).subquery())
-    open_ = {e.description for e in session.scalars(select(ExceptionRecord).join(
-        latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))
-        if e.status == ExceptionStatus.OPEN}
-    if desc in open_:
+    known = {e.description for e in session.scalars(select(ExceptionRecord).join(        # open, or a reviewer
+        latest, (ExceptionRecord.record_id == latest.c.record_id) & (ExceptionRecord.version == latest.c.v)))}  # cleared it
+    if desc in known:                    # the same blocked text: raised once (other text gives another exception)
         return
     exc = ExceptionRecord(case_id=case_id, type=ExceptionType.NARRATIVE_GUARD, severity=Severity.HIGH, blocking=True,
                           clear_before_final=True, description=desc, linked_records=[], created_by=ACTOR)

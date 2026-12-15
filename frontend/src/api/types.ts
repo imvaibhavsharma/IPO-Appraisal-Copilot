@@ -488,6 +488,7 @@ export interface ResolveExceptionRequest {
   base_version: number;
   action: "resolve" | "accept_as_risk";
   rationale: string;
+  chosen?: "computed";                 // a printed-against-computed Conflicting value (its links are metrics)
 }
 
 // --- IC Note --------------------------------------------------------------------------------------------------

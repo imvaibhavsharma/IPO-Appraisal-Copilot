@@ -280,6 +280,12 @@ def test_printed_and_derived_borrowings_that_differ_raise_one_conflict(session, 
         in exc.description
     assert {link["record_type"] for link in exc.linked_records} == {"metric"}
     assert calculate_case(session, case.id).exceptions == []                        # not raised twice
+    from app.api.writes import new_version
+    from app.models.enums import ExceptionStatus
+
+    session.add(new_version(exc, "user:r", status=ExceptionStatus.RESOLVED, rationale="computed used"))
+    session.flush()
+    assert calculate_case(session, case.id).exceptions == []      # the reviewer's resolution of this text holds
 
 
 def test_a_metric_no_longer_produced_is_retired_and_never_read_as_latest(session, case):
@@ -512,6 +518,16 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
     assert again["Strengths"].log["provider"] == "mock" and not again["Strengths"].log["cached"]
     assert [s.text for s in again["Strengths"].printed] == [s.text for s in strengths.printed]
     assert len([e for e in session.query(ExceptionRecord) if e.type == ExceptionType.NARRATIVE_GUARD]) == 1
+
+    # resolved by a reviewer: the same blocked text is not raised again (else the case could never be approved)
+    from app.api.writes import new_version
+    from app.models.enums import ExceptionStatus
+
+    session.add(new_version(exc, "user:r", status=ExceptionStatus.RESOLVED, rationale="sentence left out"))
+    session.flush()
+    narrative.write_sections(session, store, frozen, [doc], "Example Ltd", provider=MockProvider(root))
+    assert {e.record_id for e in session.query(ExceptionRecord)
+            if e.type == ExceptionType.NARRATIVE_GUARD} == {exc.record_id}
 
 
 def test_pdf_text_with_control_characters_or_a_leading_equals_sign_never_fails_the_workbook(session, case,
