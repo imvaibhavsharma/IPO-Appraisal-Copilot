@@ -58,3 +58,32 @@ def test_the_fingerprint_carries_no_ids(session):
     a, summary = seed_demo.fingerprint(session, uuid.uuid4())
     b, _ = seed_demo.fingerprint(session, uuid.uuid4())
     assert a == b and len(a) == 16 and summary["fields"] == 0
+
+
+def test_reviewer_inputs_are_followed_by_a_regeneration_from_a_new_frozen_version(monkeypatch):
+    """A reviewer input changes a field after the outputs were built: the analyst regenerates, as in the app, so the
+    frozen version and the IC Note carry it (the rubric's "reviewer can correct, approve, regenerate")."""
+    from app.api import jobs
+
+    calls = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"job_id": "j-1"}
+
+    class Client:
+        def post(self, url, headers=None, json=None):
+            calls.append((url, headers, json))
+            return Response()
+
+    class Job:
+        status, error = "done", None
+
+    monkeypatch.setattr(jobs.JOBS, "get", lambda job_id: Job() if job_id == "j-1" else None)
+    assert seed_demo.regenerate(Client(), "case-1", {"X-Demo-User": "analyst"}) is True
+    assert calls == [("/api/v1/cases/case-1/outputs", {"X-Demo-User": "analyst"}, {})]
+    Job.status, Job.error = "failed", "boom"
+    assert seed_demo.regenerate(Client(), "case-1", {"X-Demo-User": "analyst"}) is False

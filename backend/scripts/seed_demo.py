@@ -16,7 +16,7 @@ API's own endpoints (in-process), so the case is exactly what an analyst would g
 - Reviewer inputs (--reviewer-inputs FILE, optional): a YAML with application_amount_inr and reason replaces the
   demo application, as a reviewer would enter the bank's own figure; with gmp_per_share, gmp_source and gmp_as_of
   the Demo Reviewer enters the grey market premium after the run (correction "correct", source and time in the
-  reason). For private evaluation runs only (the file
+  reason), and the analyst then regenerates the outputs from a new frozen version. For private evaluation runs only (the file
   stays in data/private); the fingerprint is then not comparable and says so.
 - Bank files (--bank-files DIR, optional, private evaluation runs only): DIR's exposure_summary.csv and
   pending_commitments.csv replace the simulated ones, filed as Confidential and not simulated.
@@ -220,6 +220,8 @@ def load(data: Path, amount: str = AMOUNT_TESTED, reason: str | None = None, gmp
     print(f"seed-demo: run done in {time.monotonic() - started:.0f} s; notes: {job.notes[-6:]}")
     if gmp:
         enter_gmp(client, case_id, {"X-Demo-User": users["reviewer"]}, gmp)
+        if not regenerate(client, case_id, analyst):
+            return 1
     with db_mod.SessionLocal() as s:
         fp, summary = fingerprint(s, DEMO_CASE_ID)
     print(f"seed-demo: Tonbo demo case {case_id} loaded; fingerprint {fp} ({_matches(fp)})")
@@ -243,6 +245,20 @@ def enter_gmp(client, case_id: str, reviewer: dict, gmp: dict) -> None:
                           "base_version": version})
     r.raise_for_status()
     print("seed-demo: reviewer entered the grey market premium", flush=True)
+
+
+def regenerate(client, case_id: str, analyst: dict) -> bool:
+    """After a reviewer input: the analyst regenerates the outputs from a new frozen version, as in the app."""
+    from app.api import jobs
+
+    r = client.post(f"/api/v1/cases/{case_id}/outputs", headers=analyst, json={})
+    r.raise_for_status()                              # TestClient runs the background job before returning
+    job = jobs.JOBS.get(r.json()["job_id"])
+    if job is None or job.status != "done":
+        print(f"seed-demo: the regeneration did not finish: {job and job.status}: {job and job.error}")
+        return False
+    print("seed-demo: outputs regenerated after the reviewer inputs", flush=True)
+    return True
 
 
 def create_case(session, analyst_id: str) -> None:
