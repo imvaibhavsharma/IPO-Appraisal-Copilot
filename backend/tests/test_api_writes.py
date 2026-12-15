@@ -375,7 +375,8 @@ def test_amount_tested_reevaluates_policy_checks(client, engine, generated, user
     assert body["amount_tested"]["value"] == "150000000" and body["amount_tested"]["set_by"] == "Demo Analyst"
     assert body["amount_tested"]["note"].startswith("Application amount entered by the reviewer")
     assert body["rules"] and all(set(t) == set(mock["rules"][0]) for t in body["rules"])
-    assert body["limits"] == []                                     # not computed by the pipeline yet
+    assert body["limits"] and all(set(r) == set(mock["limits"][0]) for r in body["limits"])     # the IC Note's tables
+    assert {r["amount_tested"] for r in body["limits"]} == {"150000000"}
     assert set(body["conclusion"]) == set(mock["conclusion"])
     assert "case.amount_tested" in _actions(engine, cid)
     detail = client.get(f"{V}/cases/{cid}", headers=as_user(users.analyst)).json()

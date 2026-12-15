@@ -81,6 +81,13 @@ class AuditMask:
         reason = e.reason if e.record_type in FILE_RECORDS or e.reason is None else MASKED
         return {"before": mask(e.before_value), "after": mask(e.after_value), "reason": reason}
 
+    def restricted(self, kind: str, record_id: Any) -> bool:
+        """Whether a record ("field", "metric", "ic_note_section", "exception", ...) rests on a document above the
+        user's clearance. The same rule as for events, for the screens that show the records themselves."""
+        if deps.is_cleared(self.user, Confidentiality.CONFIDENTIAL):
+            return False
+        return bool(self._record(kind, record_id, frozenset()))
+
     def _restricted(self, e: AuditEvent) -> bool:
         if deps.is_cleared(self.user, Confidentiality.CONFIDENTIAL):
             return False

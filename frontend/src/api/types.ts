@@ -399,18 +399,20 @@ export interface ComplianceTest {
 }
 
 export interface LimitRow {
+  table: string;                       // the IC Note table the row is printed in ("Limits", "Regulatory limits")
   name: string;
   clause: string;
-  limit: DecimalString;
-  utilisation: DecimalString;
-  pending: DecimalString;
+  limit: DecimalString | null;         // null: not available, or above the user's clearance
+  utilisation: DecimalString | null;
+  pending: DecimalString | null;
   amount_tested: DecimalString;
   headroom: DecimalString | null;
-  display: { limit: string; utilisation: string; pending: string; amount_tested: string; headroom: string | null };
+  display: { limit: string | null; utilisation: string | null; pending: string | null; amount_tested: string;
+             headroom: string | null };  // "Restricted (Confidential)" when hidden
   status: RuleStatus;
   status_reason: string;
   binding: boolean;
-  snapshot_as_on: IsoDate;
+  snapshot_as_on: IsoDate | null;
   simulated: boolean;
 }
 

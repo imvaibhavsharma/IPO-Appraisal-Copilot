@@ -105,19 +105,24 @@ export default function PolicyChecks() {
       </div>
       <Table>
         <TableHeader><TableRow>
-          <TableHead>Limit</TableHead><TableHead>Cap</TableHead><TableHead>Used</TableHead><TableHead>Pending</TableHead><TableHead>Headroom</TableHead><TableHead>Status</TableHead>
+          <TableHead>Table</TableHead><TableHead>Limit</TableHead><TableHead>Cap</TableHead><TableHead>Used</TableHead><TableHead>Pending</TableHead><TableHead>Headroom</TableHead><TableHead>Status</TableHead>
         </TableRow></TableHeader>
         <TableBody>
           {data.limits.map((l) => (
-            <TableRow key={l.name}>
-              <TableCell className="whitespace-normal">{l.name} ({l.clause}){l.binding && <strong className="ml-2 text-brand-accent">binding</strong>}</TableCell>
-              <TableCell>{l.display.limit}</TableCell><TableCell>{l.display.utilisation}</TableCell><TableCell>{l.display.pending}</TableCell>
+            <TableRow key={`${l.table}/${l.name}`}>
+              <TableCell>{l.table}</TableCell>
+              <TableCell className="whitespace-normal">
+                {l.name}{l.clause && ` (${l.clause})`}{l.binding && <strong className="ml-2 text-brand-accent">binding</strong>}
+                <div className="text-xs text-muted-foreground">{l.status_reason}</div>
+              </TableCell>
+              <TableCell>{l.display.limit ?? "Not available"}</TableCell><TableCell>{l.display.utilisation ?? "Not available"}</TableCell>
+              <TableCell>{l.display.pending ?? "—"}</TableCell>
               <TableCell>{l.display.headroom ?? "—"}</TableCell><TableCell><StatusBadge status={l.status} /></TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
-      {data.limits.length === 0 && <p className="text-sm text-muted-foreground">Headroom per limit is not calculated yet.</p>}
+      {data.limits.length === 0 && <p className="text-sm text-muted-foreground">No limits table in this case's template.</p>}
       {amountOpen && (
         <ActionDialog title="Change amount tested" description="A test input for the limits, not a recommendation."
           fields={[

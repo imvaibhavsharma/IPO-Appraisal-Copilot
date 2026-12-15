@@ -272,9 +272,14 @@ rating the result rests on) for R1. `inputs_used`
 entries may carry `basis` and `counted: false` for such other-basis records. An entry
 with `value: null` carries the metric `status` (for example `Unsupported (missing input)`). R7 is always `Conditional`.
 
-`LimitRow`: `name, clause, limit, utilisation, pending, amount_tested, headroom, display: { limit, utilisation, pending,
-amount_tested, headroom }, status, status_reason, binding, snapshot_as_on, simulated`. Headroom = limit − utilisation −
-pending commitments − amount tested. Exactly one row has `binding: true` (smallest headroom).
+`LimitRow`: `table, name, clause, limit, utilisation, pending, amount_tested, headroom, display: { limit, utilisation,
+pending, amount_tested, headroom }, status, status_reason, binding, snapshot_as_on, simulated`. The rows are the IC
+Note's limits tables (`table`: `Limits`, `Regulatory limits`), read from the latest records (backend
+`api/limits_view.py`). Headroom = limit − utilisation − pending commitments − amount tested; with no amount tested it
+is the amount available. Exactly one row has `binding: true` (smallest headroom) when any row has a headroom. A limit
+or current exposure the version lacks gives `Manual review` with nulls; amounts resting on a document above the
+user's clearance are null with display `Restricted (Confidential)` (status and reason stay). `snapshot_as_on` may be
+null (date not known: `Manual review`).
 
 `Conclusion`: `text, failing (rule IDs), failing_clauses, deviations, manual_review, conditions, reasons`.
 

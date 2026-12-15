@@ -358,6 +358,7 @@
   ],
   "limits": [
     {
+      "table": "Limits",
       "name": "Issuer limit",
       "clause": "SIM-4.4",
       "limit": "250000000",
@@ -379,6 +380,7 @@
       "simulated": true
     },
     {
+      "table": "Limits",
       "name": "Annual limit",
       "clause": "SIM-4.3",
       "limit": "5000000000",
@@ -400,6 +402,7 @@
       "simulated": true
     },
     {
+      "table": "Limits",
       "name": "Industry limit",
       "clause": "SIM-3.6",
       "limit": "500000000",
@@ -421,6 +424,7 @@
       "simulated": true
     },
     {
+      "table": "Limits",
       "name": "Capital market exposure limit",
       "clause": "SIM-4.2",
       "limit": "74000000000",

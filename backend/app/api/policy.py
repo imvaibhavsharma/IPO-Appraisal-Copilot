@@ -13,9 +13,10 @@ Policy checks: the case's compliance tests with the conclusion, the amount teste
   and who approved it on a new version of a Fail test. The status stays Fail; the conclusion shows "Eligible only
   under approved deviation". evaluate_case carries the deviation into later versions.
 
-Not here yet (questions to the pipeline owner, 13 Dec 2026):
-- `limits` (issuer, annual, industry, CME headroom): the pipeline does not compute or store them yet, so the list
-  is empty and the conclusion is drawn from the stored rule tests only.
+- `limits`: the IC Note's limits tables with headroom at the amount tested (limits_view.py), read from the latest
+  records; bank figures above the user's clearance are hidden. The conclusion is drawn from the stored rule tests.
+
+Not here yet (question to the pipeline owner, 13 Dec 2026):
 - POST .../override (Reviewer): evaluate_case would replace an overridden status on the next run (nothing marks a
   status as set by a reviewer), so it waits for that.
 
@@ -36,6 +37,7 @@ from sqlalchemy.orm import Session
 from app.api import deps, writes
 from app.api.case_view import AMOUNT_NOTE, CaseReader, amount_tested, conclusion_of, rules_for
 from app.api.errors import not_found, validation_error
+from app.api.limits_view import limit_rows
 from app.api.record_views import RecordContext, compliance_test
 from app.api.serializers import CaseContext, actor_display, dec, latest_versions, users_by_id
 from app.core.audit_chain import append_event
@@ -60,12 +62,13 @@ def _test_json(t: ComplianceTest, rc: RecordContext, users: dict, ruleset: Any) 
     return out
 
 
-def policy_checks(db: Session, case: Case) -> dict:
+def policy_checks(db: Session, case: Case, user: User) -> dict:
     from app.pipeline.s7_policy.confirmation import confirmation, is_confirmed
 
     rules = rules_for(case)
     users = users_by_id(db)
-    rc = RecordContext(CaseContext(db, case.id))
+    ctx = CaseContext(db, case.id)
+    rc = RecordContext(ctx)
     tests = sorted(latest_versions(db, ComplianceTest, case.id), key=lambda t: t.rule_id)
     items = [_test_json(t, rc, users, rules) for t in tests]
     simulated = any(i["simulated"] for i in items)
@@ -76,7 +79,7 @@ def policy_checks(db: Session, case: Case) -> dict:
             "simulated": simulated,
             "simulated_label": SIMULATED_LABEL if simulated else None,
             "amount_tested": amount_tested(db, case, users), "rules": items,
-            "limits": [],                              # not computed by the pipeline yet (see the header)
+            "limits": limit_rows(db, case, ctx, user, rules),
             "conclusion": {"text": c.text, "failing": list(c.failing), "failing_clauses": list(c.failing_clauses),
                            "deviations": list(c.deviations), "manual_review": list(c.manual_review),
                            "conditions": list(c.conditions), "reasons": list(c.reasons)}}
@@ -92,8 +95,8 @@ def _confirmation_json(c: dict | None, users: dict) -> dict | None:
 
 
 @router.get("/cases/{case_id}/policy-checks")
-def get_policy_checks(case: CaseReader, db: deps.DB) -> dict:
-    return policy_checks(db, case)
+def get_policy_checks(case: CaseReader, db: deps.DB, user: deps.CurrentUser) -> dict:
+    return policy_checks(db, case, user)
 
 
 class AmountTested(BaseModel):
@@ -122,7 +125,7 @@ def set_amount_tested(case_id: str, body: AmountTested, user: Analyst, db: deps.
                               "note": AMOUNT_NOTE})
     writes.rerun_downstream(db, case, actor)
     db.commit()
-    return policy_checks(db, case)
+    return policy_checks(db, case, user)
 
 
 class PolicyVersion(BaseModel):
@@ -156,7 +159,7 @@ def confirm_policy_version(case_id: str, body: PolicyVersion, user: Reviewer, db
                               "rules_version": rules.rules_version, "policy_version": rules.policy_version,
                               "fingerprint": fingerprint(rules)})
     db.commit()
-    return policy_checks(db, case)
+    return policy_checks(db, case, user)
 
 
 class Deviation(BaseModel):
