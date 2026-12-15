@@ -182,7 +182,7 @@ def test_ipo_summary_sheet_links_each_item_to_its_record_rounded_for_display_onl
                 if isinstance(c.value, str) and c.value.startswith("=")]
     assert formulas and all(re.search(r"(Calculations|Inputs)!\$[A-Z]+\$\d+", f) for f in formulas)
     summary = {k: v for k, v in seen.items() if k[0] == "IPO Summary"}
-    assert summary and all(isinstance(v, Decimal) for v in summary.values())
+    assert summary and all(isinstance(v, Decimal | date) for v in summary.values())
     assert len(summary) == len(formulas)                                       # every formula is reconciled
 
 

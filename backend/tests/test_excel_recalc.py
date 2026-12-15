@@ -2,6 +2,7 @@
 mismatch is an Excel mismatch. The real LibreOffice recalculation runs when LibreOffice is installed."""
 
 import io
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -68,3 +69,13 @@ def test_anchor_list_columns_and_constants_become_live_ranges_and_text():
     assert mix == ('=IFERROR(IFERROR(SUMIF(\'Anchor analysis\'!$G$3:$G$45,"MF",\'Anchor analysis\'!$E$3:$E$45)/'
                    'SUM(\'Anchor analysis\'!$E$3:$E$45),"NM"),"NM")')
     assert live_formula(m, reg["anchor_mix_mf"], {"r1": "Inputs!$E$3"}) is None     # no anchor rows: no formula
+
+
+def test_a_linked_date_matches_as_a_date_whatever_form_the_recalculated_cell_takes():
+    """A date field linked from the Inputs sheet (IPO Summary: anchor, bid, refund, listing dates) is reconciled as a
+    date: LibreOffice may give back a datetime, a date or the Excel serial number."""
+    formulas = book(A1=date(2026, 10, 14), E1="=A1", E2="=A1", E3="=A1", E4="=A1")
+    recalculated = book(E1=datetime(2026, 10, 14), E2=date(2026, 10, 14), E3=46309, E4=datetime(2026, 10, 15))
+    expected = {("Calculations", f"E{i}"): date(2026, 10, 14) for i in range(1, 5)}
+    r = reconcile(formulas, recalculated, expected)
+    assert r.checked == 4 and [(m.cell, m.reason) for m in r.mismatches] == [("E4", "dates differ")]

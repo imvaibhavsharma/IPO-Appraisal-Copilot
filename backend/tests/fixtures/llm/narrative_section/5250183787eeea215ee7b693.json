@@ -1,0 +1,53 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 4065,
+  "tokens_out": 942,
+  "recorded_at": "2026-12-15T10:24:09.100315+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The business is cyclical, driven by geopolitics and government budget cycles.",
+        "pages": [
+          26
+        ]
+      },
+      {
+        "text": "Revenue concentration risk exists as certain customers have contributed significantly to revenue despite a diversified customer base.",
+        "pages": [
+          27
+        ]
+      },
+      {
+        "text": "The company depends on limited global suppliers for critical components and is exposed to the performance of export markets where its products are sold.",
+        "pages": [
+          29,
+          31
+        ]
+      },
+      {
+        "text": "Operations are highly regulated and must meet stringent quality standards, which may require performance bank guarantees for defects or delivery delays, affecting reputation and cash flows.",
+        "pages": [
+          32,
+          33,
+          35
+        ]
+      },
+      {
+        "text": "A history of negative operating cash flows, reliance on R&D, and the risk of a research centre shutdown could impair financial condition.",
+        "pages": [
+          39,
+          41
+        ]
+      },
+      {
+        "text": "Allegations concerning the import of critical components and other complaints may affect the company's reputation and regulatory standing.",
+        "pages": [
+          42,
+          43
+        ]
+      }
+    ]
+  }
+}

@@ -30,6 +30,7 @@ import subprocess
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -113,6 +114,9 @@ def _number(v: Any) -> Decimal | None:
         return None
 
 
+EXCEL_EPOCH = date(1899, 12, 30)                       # day 0 of Excel's 1900 date system (as LibreOffice uses)
+
+
 def _compare(expected: Any, actual: Any) -> str | None:
     """None when they match, else the reason."""
     if actual is None:
@@ -126,6 +130,13 @@ def _compare(expected: Any, actual: Any) -> str | None:
         return None
     if expected == NM:
         return None if isinstance(actual, str) else "a number where Python has NM"
+    if isinstance(expected, date) and not isinstance(expected, datetime):   # a linked date field
+        got = actual.date() if isinstance(actual, datetime) else actual if isinstance(actual, date) else None
+        if got is None and (n := _number(actual)) is not None and n == n.to_integral_value():
+            got = EXCEL_EPOCH + timedelta(days=int(n))                     # the cell came back as a serial number
+        if got is None:
+            return "no date where Python has a date"
+        return None if got == expected else "dates differ"
     return None if str(actual) == str(expected) else "text differs"
 
 

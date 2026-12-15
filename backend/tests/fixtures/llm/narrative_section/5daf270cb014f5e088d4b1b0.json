@@ -1,0 +1,36 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 4309,
+  "tokens_out": 1319,
+  "recorded_at": "2026-12-15T10:23:47.445574+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The company owns {{P46}} of its intellectual property, eliminating reliance on external technology partners.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "It offers proprietary defence technology solutions, including optics, embedded software, AI‑accelerated image processing, and sub‑5 µrad multi‑axis gimbal stabilization.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "Tonbo is a software‑led, modular and scalable firm that designs and integrates core components such as infrared sensors, video processing electronics, and low‑SWaP optics.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "An R&D centre in Bengaluru focuses on cost‑reduction and advanced projects such as high‑performance EO/IR gimbals, multi‑spectral infrared seekers, and free‑space optical communications.",
+        "pages": [
+          258
+        ]
+      }
+    ]
+  }
+}

@@ -409,8 +409,11 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
                 value = None if f.validation_status.value == "Conflict" else f.value
                 if isinstance(value, Decimal) or str(f.record_id) not in cell_of:
                     put(2, f, value, display)
-                else:
-                    ws.cell(r, 2, f"={cell_of[str(f.record_id)]}" if value is not None else "Not available")
+                elif value is None:
+                    ws.cell(r, 2, "Not available")
+                else:                                  # a date or text field: a live link, reconciled as itself
+                    ws.cell(r, 2, f"={cell_of[str(f.record_id)]}")
+                    expected[("IPO Summary", f"B{r}")] = value
                 source = "Extracted: see the Inputs sheet for its document and page"
             else:
                 ws.cell(r, 2, "Not available")
