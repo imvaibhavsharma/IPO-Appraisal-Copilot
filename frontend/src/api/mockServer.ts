@@ -125,6 +125,23 @@ function counts(items: ExceptionRecord[]): ExceptionCounts {
     by_severity: { Critical: sev("Critical"), High: sev("High"), Medium: sev("Medium"), Low: sev("Low") }, by_type };
 }
 
+function editSection(id: string, body: { base_version: number; paragraphs: { paragraph_id: string; text: string }[]; reason: string }) {
+  requireReason(body.reason);
+  const s = store.icNote.sections.find((x) => x.section_id === id);
+  if (!s) throw new MockHttpError(404, "not_found", "Unknown section");
+  if (body.base_version !== s.version) conflict(s.version);
+  for (const p of body.paragraphs) {
+    const target = s.paragraphs.find((x) => x.paragraph_id === p.paragraph_id);
+    if (target) target.segments = [{ text: p.text, fact_id: null }];
+  }
+  Object.assign(s, { version: s.version + 1, reviewer_status: "In review", locked: true, approval: null });
+  return structuredClone(s);
+}
+
+function needsBackend(): never {
+  throw new MockHttpError(501, "not_mocked", "This needs the real backend. Set VITE_USE_MOCKS=false.");
+}
+
 const routes: [string, RegExp, (m: RegExpMatchArray, body: never) => unknown][] = [
   ["GET", /^\/me$/, () => clean(me)],
   ["GET", /^\/cases$/, () => clean(cases)],
@@ -135,7 +152,7 @@ const routes: [string, RegExp, (m: RegExpMatchArray, body: never) => unknown][] 
   ["GET", /^\/cases\/[^/]+\/fields\?basis=Standalone/, () => structuredClone({ ...clean<Json>(fieldsStandalone), items: store.fields.Standalone.items })],
   ["GET", /^\/cases\/[^/]+\/fields(\?.*)?$/, () => structuredClone({ ...clean<Json>(fieldsConsolidated), items: store.fields.Consolidated.items })],
   ["GET", /^\/cases\/[^/]+\/fields\/([^/]+)\/candidates$/, (m) => clean<{ by_field: Record<string, unknown> }>(candidates).by_field[m[1]] ?? { items: [] }],
-  ["GET", /^\/cases\/[^/]+\/fields\/([^/]+)\/history$/, (m) => ({ items: [...store.fields.Consolidated.items, ...store.fields.Standalone.items].filter((f) => f.record_id === m[1]) })],
+  ["GET", /^\/cases\/[^/]+\/fields\/([^/]+)\/history$/, (m) => ({ items: [...new Map([...store.fields.Consolidated.items, ...store.fields.Standalone.items].filter((f) => f.record_id === m[1]).map((f) => [f.version, f])).values()] })],
   ["POST", /^\/cases\/[^/]+\/fields\/([^/]+)\/corrections$/, (m, body: Correction) => correctField(m[1], body)],
   ["GET", /^\/cases\/[^/]+\/metrics(\?.*)?$/, () => clean(metrics)],
   ["GET", /^\/cases\/[^/]+\/policy-checks$/, () => clean(policyChecks)],
@@ -148,6 +165,9 @@ const routes: [string, RegExp, (m: RegExpMatchArray, body: never) => unknown][] 
   ["GET", /^\/cases\/[^/]+\/audit-events\/verify$/, () => clean(auditVerify)],
   ["GET", /^\/cases\/[^/]+\/audit-events(\?.*)?$/, () => clean(auditEvents)],
   ["GET", /^\/cases\/[^/]+\/outputs$/, () => clean(outputs)],
+  ["PUT", /^\/cases\/[^/]+\/ic-note\/sections\/([^/]+)$/, (m, body: Parameters<typeof editSection>[1]) => editSection(m[1], body)],
+  ["POST", /^\/cases\/[^/]+\/(outputs|run|documents)$/, needsBackend],
+  ["POST", /^\/cases\/[^/]+\/policy-checks\/[^/]+\/deviation$/, needsBackend],
 ];
 
 /** Resolve one request against the mock store, after a small delay so loading states are visible. */

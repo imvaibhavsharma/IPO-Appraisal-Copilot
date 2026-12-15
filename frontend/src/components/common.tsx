@@ -1,0 +1,122 @@
+// Shared screen parts: page header, loading/error states, reason dialog, source-page dialog, file helpers.
+import { type ReactNode, useState } from "react";
+
+import { ApiError } from "@/api/client";
+import type { Citation } from "@/api/types";
+import { PdfViewer } from "@/components/PdfViewer";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+
+export const inputClass = "w-full rounded-md border border-input bg-card px-3 py-2 text-sm";
+export const ist = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+export const pageName = (c: Citation) => (c.page_label ? `p. ${c.page_label}` : `PDF page ${c.page_index + 1}`);
+
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.code === "version_conflict") return "Someone else changed this record. It has been reloaded; check it and try again.";
+    if (e.status === 403) return `Not allowed for the current user: ${e.message}`;
+    return e.message;
+  }
+  return e instanceof Error ? e.message : "Something went wrong";
+}
+
+export function ErrorNote({ error }: { error: unknown }) {
+  if (!error) return null;
+  return <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{errorText(error)}</p>;
+}
+
+/** Use before reading query data: `if (!q.data) return <Pending q={q} />`. */
+export function Pending({ q }: { q: { error: unknown; refetch: () => unknown } }) {
+  if (!q.error) return <p className="p-4 text-sm text-muted-foreground">Loading…</p>;
+  return (
+    <div className="space-y-2">
+      <ErrorNote error={q.error} />
+      <Button variant="outline" size="sm" onClick={() => q.refetch()}>Try again</Button>
+    </div>
+  );
+}
+
+export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">{children}</div>
+    </header>
+  );
+}
+
+export interface DialogField {
+  name: string;
+  label: string;
+  initial?: string;
+  multiline?: boolean;
+  hint?: string;
+}
+
+/** Every write asks for its reason here. Stays open on error; closes on success. */
+export function ActionDialog({ title, description, fields, submitLabel, onSubmit, onClose }: {
+  title: string;
+  description?: ReactNode;
+  fields: DialogField[];
+  submitLabel: string;
+  onSubmit: (values: Record<string, string>) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, f.initial ?? ""])));
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const complete = fields.every((f) => values[f.name].trim());
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(values);
+      onClose();
+    } catch (e) {
+      setError(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {fields.map((f) => (
+          <label key={f.name} className="space-y-1 text-sm font-medium">
+            <span>{f.label}</span>
+            {f.multiline
+              ? <Textarea value={values[f.name]} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />
+              : <input className={inputClass} value={values[f.name]} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} />}
+            {f.hint && <span className="block text-xs font-normal text-muted-foreground">{f.hint}</span>}
+          </label>
+        ))}
+        <ErrorNote error={error} />
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={!complete || busy} onClick={submit}>{busy ? "Saving…" : submitLabel}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function SourceDialog({ citation, onClose }: { citation: Citation | null; onClose: () => void }) {
+  return (
+    <Dialog open={!!citation} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[92vh] overflow-auto sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Source page</DialogTitle>
+          <DialogDescription>The cited value is outlined.</DialogDescription>
+        </DialogHeader>
+        <PdfViewer citation={citation} />
+      </DialogContent>
+    </Dialog>
+  );
+}
