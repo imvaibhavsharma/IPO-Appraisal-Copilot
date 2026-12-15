@@ -8,8 +8,8 @@ GET /cases/{id}/outputs is derived from the audit trail: each outputs.generated 
 (record_id), its version number, manifest hash, draft flag and each file's SHA-256; the file's storage key is
 outputs/<case>/v<n>/<first 16 hex of sha256>-<name> (the orchestrator's naming). The list shows the latest file
 per version and format (the IC Note's stamp carries the generation time, so a regeneration is a new file); an
-earlier file's output_id still downloads. The Exception Report has its own event (outputs.report_generated,
-exception_report.py): it is produced even when the export is blocked. An outputs.blocked event (Excel
+earlier file's output_id still downloads. The Exception Report and the Audit Trail have their own
+events (exception_report.py, audit_export.py): they are produced even when the export is blocked. An outputs.blocked event (Excel
 mismatch: no IPO Working or IC Note stored) is reported in `notes` and `export_blocked`, never as an empty list
 without a reason.
 `label` says "Simulated data" when any of the case's documents is simulated (CLAUDE.md).
@@ -44,7 +44,7 @@ from app.models.case_version import CaseVersion
 from app.models.document import CaseDocument, Document
 from app.models.enums import Confidentiality, Role
 from app.models.user import User
-from app.pipeline.s8_generate import exception_report
+from app.pipeline.s8_generate import audit_export, exception_report
 
 router = APIRouter()
 StorageDep = Annotated[Storage, Depends(deps.get_storage)]
@@ -60,8 +60,11 @@ FILES = {
     "exceptions.xlsx": ("Exception Report", "xlsx", "exception_report.xlsx",
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     "exceptions.pdf": ("Exception Report", "pdf", "exception_report.pdf", "application/pdf"),
+    "audit.xlsx": ("Audit Trail", "xlsx", "audit_trail.xlsx",
+                   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
 }
-GENERATED = {"outputs.generated": "", exception_report.ACTION: "exceptions."}     # event -> its kinds' prefix
+REPORTS = {exception_report.ACTION: "exceptions.", audit_export.ACTION: "audit."}      # made even when blocked
+GENERATED = {"outputs.generated": "", **REPORTS}                                    # event -> its kinds' prefix
 _ORDER = {kind: i for i, kind in enumerate(FILES)}
 _NS = uuid.UUID("6f0c2a52-6b0e-4f0b-9d55-3d2f8a1c0e11")       # output_id = uuid5(_NS, storage key): stable
 OutputKind = Literal["IPO Working", "IC Note", "Exception Report", "Audit Trail"]
@@ -119,9 +122,9 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
         del i["_order"]
     notes: list[str] = []
     blocked = False
-    runs = [(e, cv) for e, cv in events if e.action != exception_report.ACTION]
-    if runs:
-        last, cv = runs[-1]
+    run = next((i for i in reversed(range(len(events))) if events[i][0].action not in REPORTS), None)
+    if run is not None:
+        last, cv = events[run]
         after = last.after_value or {}
         notes = list(after.get("notes") or [])
         if last.action == "outputs.blocked":
@@ -131,9 +134,9 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
                 notes.insert(0, f"Export blocked: Excel mismatch in case version {cv.version_number} "
                                 f"({count}{'+' if count >= 50 else ''} formula cells); see the Excel mismatch "
                                 f"exception." + (" Files from earlier versions are listed."
-                                                   if any(i["kind"] != "Exception Report" for i in items) else ""))
-        report = events[-1][0]                         # the run's own report follows it: its notes belong here too
-        if report.action == exception_report.ACTION:
+                                                   if any(i["kind"] in ("IPO Working", "IC Note") for i in items)
+                                                   else ""))
+        for report, _ in events[run + 1:]:             # the run's own reports follow it: their notes belong here too
             notes += (report.after_value or {}).get("notes") or []
     return items, files, notes, blocked
 

@@ -78,7 +78,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 69 | `backend/app/pipeline/s8_generate/ic_note.py` | 8 Generate | Builds the IC Note in the bank's section order (catalogue/ic_note_template.yaml, bank-order.1); keeps verified facts, calculations, AI narrative and reviewer judgement apart; PDF via LibreOffice; IC Note Section records | Vaibhav | done | ✓ |
 | 70 | `backend/app/pipeline/s8_generate/narrative_guard.py` | 8 Generate | LLM writes with placeholders; code fills numbers; post-check rejects unverified numbers and uncited claims; dates and period phrases only from the case's own records (KnownDates) | Vaibhav | done |  |
 | 71 | `backend/app/pipeline/s8_generate/exception_report.py` | 8 Generate | Exception Report grouped by type and severity with source links | Kushagra | done |  |
-| 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns | Kushagra | stub |  |
+| 72 | `backend/app/pipeline/s8_generate/audit_export.py` | 8 Generate | Audit log export with the problem statement's columns (CSV and the Audit Trail workbook), readable reviewer adjustments, hash chain result; the one definition of a case's events | Kushagra | done |  |
 | 73 | `backend/app/pipeline/s8_generate/stamping.py` | 8 Generate | Stamps outputs with case ID, version, manifest hash, template version, time; Draft watermark; Simulated data label | Vaibhav | done | ✓ |
 | 74 | `backend/app/llm/adapter.py` | LLM | Single interface for every LLM call (text and vision) | Vaibhav | done | ✓ |
 | 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality: Internal/Confidential documents can never reach the Groq or ChatGPT API | Vaibhav | done |  |
@@ -158,6 +158,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 137 | `backend/scripts/check_sources.py` + `backend/tests/test_check_sources.py` | Data | Checks local data/raw against data/sources.yaml | Vaibhav | done |  |
 | 138 | `backend/tests/test_storage.py` + `test_file_safety.py` + `test_ingest.py` | Tests | Storage contract (local and S3), file safety, ingest (checksum identity, versions, audit) | Vaibhav | done | ✓ |
 | 159 | `backend/tests/test_exception_report.py` | Tests | Exception Report: grouping, linked records and source pages, frozen version and stamp, exceptions raised after the freeze, PDF | Kushagra | done |  |
+| 160 | `backend/tests/test_audit_export.py` | Tests | Audit Trail export: equals the event list, problem statement's columns, tampered or deleted event shown as a broken chain | Kushagra | done |  |
 | 139 | `backend/tests/test_text_layer.py` + `test_page_labels.py` | Tests | Streaming, rotation, stored words, idempotent parse; printed labels incl. real RHP gold pages and the DRHP numbering jump | Vaibhav | done | ✓ |
 | 140 | `backend/tests/test_tables.py` | Tests | Header paths, spanning and partial headers, row groups, missed column rule, continued tables joined, rotated pages, cache; real RHP statements | Vaibhav | done | ✓ |
 | 141 | `backend/tests/test_classify_rules.py` | Tests | Contents parsing, heading matching, section mapping; real RHP matches gold and contents; DRHP | Vaibhav | done | ✓ |

@@ -325,7 +325,8 @@ The `Recommendation` section always has `requires_human: true` and no paragraphs
 `AuditEvent`: `seq, event_id, timestamp, actor, actor_type: "user"|"system", action, record_type, record_id, version,
 before, after, reason, source: { document_id, file_name, page_index, page_label, section } | null, model_id,
 prompt_version, code_version, prev_hash, hash`. Events are append-only and hash-chained (`prev_hash` of event *n* is
-`hash` of event *n−1*; the first uses 64 zeros). In the list and the export, figures from a document above the user's
+`hash` of event *n−1*; the first uses 64 zeros). The list, the CSV and the Audit Trail output show the same events: those
+logged on the case, its case versions and its documents. In the list and the export, figures from a document above the user's
 clearance read "Restricted (Confidential)" inside `before`, `after` and `reason`; the stored event and its `hash` are
 unchanged.
 
@@ -339,8 +340,10 @@ unchanged.
 
 `Output`: `output_id, kind: "IPO Working"|"IC Note"|"Exception Report"|"Audit Trail", format, case_version,
 manifest_hash, status, generated_at, label, download_url`. Outputs come from one frozen case version and carry its
-manifest hash; outputs built from simulated data say so in `label`. The Exception Report (xlsx and pdf) is produced by
-every run, also when an Excel mismatch blocks the IPO Working and IC Note: it then lists the mismatch.
+manifest hash; outputs built from simulated data say so in `label`. The Exception Report (xlsx and pdf) and
+the Audit Trail (xlsx) are produced by every run, also when an Excel mismatch blocks the IPO Working and IC Note: the
+report then lists the mismatch. The Audit Trail holds the events up to that run and the hash chain's result; the CSV
+export above is always current.
 
 ## 4. Changing this contract
 

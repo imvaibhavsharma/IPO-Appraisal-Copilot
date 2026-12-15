@@ -10,7 +10,8 @@ restricted event, so a key added later is hidden until it is listed here.
 An event is restricted when a document behind its record is above the user's clearance: the event's own source, the
 field's versions and candidates, or the records an exception or IC Note section is linked to. A bank figure with no
 source (typed in by a reviewer) counts as Confidential. An exception that cannot be traced is hidden when the case
-holds any document above the clearance.
+holds any document above the clearance, and so is an event about a whole case version (an Excel mismatch names the
+figures that differ).
 
 Inputs:   DB session (through CaseContext), user, Audit Events
 Outputs:  {"before", "after", "reason"} as this user may see them
@@ -48,6 +49,9 @@ SHOWN = frozenset("""
     file_name scope version_label document_date replaces_id source_owner confidentiality checksum simulated
     uploaded_by mime_type size_bytes page_count pages_needing_ocr storage_key malware_scan confidentiality_forced
     source_name url data_as_of retrieved_at
+    version_number manifest_hash draft files report notes chain_ok first_bad_seq events_checked
+    documents extracted_fields calculated_metrics compliance_tests exceptions
+    provider model prompt request_key tokens_in tokens_out cost_usd cached attempts
 """.split())
 NESTED = frozenset({"candidates", "left_out"})      # lists of records: masked key by key
 FILE_RECORDS = frozenset({"document", "snapshot"})
@@ -104,6 +108,8 @@ class AuditMask:
         if kind == "exception":
             found = self._any(self._exceptions.get(rid), seen)
             return self._case_holds_restricted if found is None else found       # nothing to trace: hide it
+        if kind == "case_version":                              # built from every record of the case
+            return self._case_holds_restricted
         return None
 
     def _any(self, links: set[tuple[str, str]] | None, seen: frozenset) -> bool | None:

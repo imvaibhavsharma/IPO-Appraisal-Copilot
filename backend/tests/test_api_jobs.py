@@ -233,7 +233,8 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
     body = client.get(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst)).json()
     items = body["items"]
     assert [(i["kind"], i["format"]) for i in items] == [
-        ("IPO Working", "xlsx"), ("IC Note", "docx"), ("Exception Report", "xlsx"), ("Exception Report", "pdf")]
+        ("IPO Working", "xlsx"), ("IC Note", "docx"), ("Exception Report", "xlsx"), ("Exception Report", "pdf"),
+        ("Audit Trail", "xlsx")]
     assert all(set(i) == set(_mock("outputs.json")["items"][0]) for i in items)
     with Session(engine) as s:
         cv = s.scalars(select(CaseVersion).where(CaseVersion.case_id == cid)).one()
@@ -246,7 +247,7 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
     client.post(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst))
     again = client.get(f"{V}/cases/{cid}/outputs", headers=as_user(users.analyst)).json()["items"]
     assert [(i["kind"], i["case_version"]) for i in again] == [
-        ("IPO Working", 1), ("IC Note", 1), ("Exception Report", 1), ("Exception Report", 1)]
+        ("IPO Working", 1), ("IC Note", 1), ("Exception Report", 1), ("Exception Report", 1), ("Audit Trail", 1)]
     assert all(client.get(i["download_url"], headers=as_user(users.reviewer)).status_code == 200 for i in items)
 
     # the case uses a Confidential document: downloads need clearance and are logged
@@ -259,6 +260,8 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
     report = client.get(items[3]["download_url"], headers=as_user(users.reviewer))
     assert report.content == b"%PDF-stub" and report.headers["content-type"] == "application/pdf"
     assert report.headers["content-disposition"] == 'attachment; filename="v1-exception_report.pdf"'
+    trail = client.get(items[4]["download_url"], headers=as_user(users.reviewer))
+    assert trail.headers["content-disposition"] == 'attachment; filename="v1-audit_trail.xlsx"'
     assert client.get(f"{V}/cases/{cid}/outputs/{uuid.uuid4()}/file",
                       headers=as_user(users.reviewer)).status_code == 404
     assert client.post(f"{V}/cases/{cid}/outputs", headers=as_user(users.reviewer)).status_code == 403
@@ -277,7 +280,7 @@ def test_export_blocked_is_shown_not_an_empty_list(client, engine, seeded, users
     assert _case(engine, seeded.case.id).state == CaseState.IN_REVIEW
 
     body = client.get(f"{V}/cases/{seeded.case.id}/outputs", headers=as_user(users.analyst)).json()
-    assert {i["kind"] for i in body["items"]} == {"Exception Report"} and body["export_blocked"] is True
+    assert {i["kind"] for i in body["items"]} == {"Exception Report", "Audit Trail"} and body["export_blocked"] is True
     assert body["notes"][0].startswith("Export blocked: Excel mismatch in case version 1")
     assert "earlier versions" not in body["notes"][0]             # no IPO Working or IC Note to fall back on
 
