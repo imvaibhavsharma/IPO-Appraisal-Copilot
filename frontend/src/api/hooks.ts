@@ -1,10 +1,11 @@
 // TanStack Query hooks over src/api/client.ts. Screens use these, never fetch() directly.
 // Status: done (see docs/file-ownership.md)
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { api } from "./client";
-import type { Correction, FinancialBasis, ResolveExceptionRequest } from "./types";
+import type { Correction, FinancialBasis, ResolveExceptionRequest, RunStage } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -41,7 +42,19 @@ export const useMetrics = (id: string) => useQuery({ queryKey: keys.metrics(id),
 export const usePolicyChecks = (id: string) => useQuery({ queryKey: keys.policy(id), queryFn: () => api.getPolicyChecks(id) });
 export const useExceptions = (id: string) => useQuery({ queryKey: keys.exceptions(id), queryFn: () => api.listExceptions(id) });
 export const useIcNote = (id: string) => useQuery({ queryKey: keys.icNote(id), queryFn: () => api.getIcNote(id) });
-export const useAuditEvents = (id: string) => useQuery({ queryKey: keys.audit(id), queryFn: () => api.listAuditEvents(id) });
+export const useAuditEvents = (id: string, recordType: string) =>
+  useInfiniteQuery({
+    queryKey: [...keys.audit(id), recordType],
+    queryFn: ({ pageParam }) => api.listAuditEvents(id, { cursor: pageParam, record_type: recordType || undefined }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+export const useHistory = (id: string, recordId: string | null) =>
+  useQuery({
+    queryKey: ["case", id, "history", recordId],
+    queryFn: () => api.fieldHistory(id, recordId!),
+    enabled: !!recordId,
+  });
 export const useAuditVerify = (id: string) => useQuery({ queryKey: keys.auditVerify(id), queryFn: () => api.verifyAudit(id) });
 export const useOutputs = (id: string) => useQuery({ queryKey: keys.outputs(id), queryFn: () => api.listOutputs(id) });
 
@@ -92,4 +105,23 @@ export function useSetAmountTested(id: string) {
     mutationFn: ({ amount, reason }: { amount: string; reason: string }) => api.setAmountTested(id, amount, reason),
     onSuccess: invalidate,
   });
+}
+
+/** Start a background job (run or generate), poll it, and refetch the case when it ends. */
+export function useJob(caseId: string, start: (arg: RunStage) => Promise<{ job_id: string }>) {
+  const invalidate = useInvalidateCase(caseId);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const begin = useMutation({ mutationFn: start, onSuccess: (r) => setJobId(r.job_id) });
+  const job = useQuery({
+    queryKey: ["job", jobId],
+    queryFn: () => api.getJob(jobId!),
+    enabled: !!jobId,
+    refetchInterval: (q) => (q.state.data?.status === "done" || q.state.data?.status === "failed" ? false : 1500),
+  });
+  const status = job.data?.status;
+  useEffect(() => {
+    if (status === "done" || status === "failed") invalidate();
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const running = begin.isPending || (!!jobId && status !== "done" && status !== "failed" && !job.isError);
+  return { begin, job: job.data, error: begin.error ?? job.error, running };
 }

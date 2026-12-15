@@ -506,6 +506,17 @@ export interface AuditVerifyResponse {
   first_bad_seq: number | null;
 }
 
+// --- jobs -----------------------------------------------------------------------------------------------------
+export type RunStage = "Ingestion" | "Extraction" | "Analytics" | "Compliance" | "Output";
+export interface Job {
+  job_id: string;
+  kind: "run" | "outputs";
+  status: "queued" | "running" | "done" | "failed";
+  stage: string | null;
+  notes: string[];
+  error: string | null;
+}
+
 // --- outputs --------------------------------------------------------------------------------------------------
 export interface Output {
   output_id: Uuid;
@@ -522,4 +533,6 @@ export interface Output {
 export interface OutputsResponse {
   case_id: Uuid;
   items: Output[];
+  notes?: string[];
+  export_blocked?: boolean;
 }

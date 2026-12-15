@@ -20,6 +20,8 @@ import type {
   FinancialBasis,
   IcNoteResponse,
   IcNoteSection,
+  Job,
+  RunStage,
   ListResponse,
   MeResponse,
   MetricsResponse,
@@ -31,7 +33,21 @@ import type {
 
 export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
 const BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api/v1";
-const DEMO_USER = (import.meta.env.VITE_DEMO_USER as string | undefined) ?? "";
+const ENV_USER = (import.meta.env.VITE_DEMO_USER as string | undefined) ?? "";
+const USER_KEY = "ipo.demoUser";
+
+/** Seeded demo users (docs/demo-script.md). The choice is kept per browser; it defaults to VITE_DEMO_USER. */
+export const DEMO_USERS = [
+  { id: "0c6b82af-bffa-5623-8c3b-831b63516abd", name: "Demo Analyst" },
+  { id: "84b8f6d4-bb07-5295-a2e3-0e00b547d0b2", name: "Demo Reviewer" },
+  { id: "4a00432d-bede-511f-9f4e-c92022a58a14", name: "Second Reviewer" },
+  { id: "d60e50ee-d74b-5fb7-a15c-c37a940f8b02", name: "IC Member" },
+];
+export const demoUser = () => localStorage.getItem(USER_KEY) ?? ENV_USER;
+export function setDemoUser(id: string) {
+  localStorage.setItem(USER_KEY, id);
+  window.location.reload(); // every cached answer depends on who is asking
+}
 
 /** Every failed call rejects with this; `code` is the contract's error code (version_conflict, reason_required, ...). */
 export class ApiError extends Error {
@@ -43,7 +59,7 @@ export class ApiError extends Error {
 function headers(json: boolean): Record<string, string> {
   const h: Record<string, string> = { Accept: "application/json" };
   if (json) h["Content-Type"] = "application/json";
-  if (DEMO_USER) h["X-Demo-User"] = DEMO_USER;
+  if (demoUser()) h["X-Demo-User"] = demoUser();
   return h;
 }
 
@@ -56,16 +72,30 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       throw e;
     }
   }
+  const form = body instanceof FormData; // the browser sets the multipart boundary itself
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: headers(body !== undefined),
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: headers(body !== undefined && !form),
+    body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new ApiError(res.status, err?.error?.code ?? "http_error", err?.error?.message ?? res.statusText, err?.error?.details);
-  }
+  if (!res.ok) throw await toApiError(res);
   return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+async function toApiError(res: Response) {
+  const err = await res.json().catch(() => null);
+  return new ApiError(res.status, err?.error?.code ?? "http_error", err?.error?.message ?? res.statusText, err?.error?.details);
+}
+
+/** A plain <a href> cannot send X-Demo-User, so files are fetched and then saved. */
+export async function downloadFile(path: string, fileName: string): Promise<void> {
+  if (USE_MOCKS) throw new ApiError(501, "not_mocked", "Files are produced by the backend. Set VITE_USE_MOCKS=false to download.");
+  const res = await fetch(path.startsWith("/api/") ? path : `${BASE}${path}`, { headers: headers(false) });
+  if (!res.ok) throw await toApiError(res);
+  const url = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement("a"), { href: url, download: fileName });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 const enc = encodeURIComponent;
@@ -87,7 +117,7 @@ export const api = {
   documentFile: (doc: { document_id: string; file_name: string }) =>
     USE_MOCKS
       ? { url: `/local/${doc.file_name}` }
-      : { url: `${BASE}/documents/${enc(doc.document_id)}/file`, httpHeaders: DEMO_USER ? { "X-Demo-User": DEMO_USER } : undefined },
+      : { url: `${BASE}/documents/${enc(doc.document_id)}/file`, httpHeaders: demoUser() ? { "X-Demo-User": demoUser() } : undefined },
   pageImageUrl: (documentId: string, pageIndex: number, dpi = 110) =>
     `${BASE}/documents/${enc(documentId)}/pages/${pageIndex}/image?dpi=${dpi}`,
 
@@ -118,7 +148,26 @@ export const api = {
     request<IcNoteSection>("POST", `/cases/${enc(caseId)}/ic-note/sections/${enc(sectionId)}/request-changes`, { base_version: baseVersion, note }),
 
   // audit and outputs
-  listAuditEvents: (caseId: string) => request<AuditEventsResponse>("GET", `/cases/${enc(caseId)}/audit-events`),
+  listAuditEvents: (caseId: string, filter: { cursor?: string; record_type?: string } = {}) => {
+    const q = new URLSearchParams({ limit: "100" });
+    if (filter.cursor) q.set("cursor", filter.cursor);
+    if (filter.record_type) q.set("record_type", filter.record_type);
+    return request<AuditEventsResponse>("GET", `/cases/${enc(caseId)}/audit-events?${q}`);
+  },
   verifyAudit: (caseId: string) => request<AuditVerifyResponse>("GET", `/cases/${enc(caseId)}/audit-events/verify`),
   listOutputs: (caseId: string) => request<OutputsResponse>("GET", `/cases/${enc(caseId)}/outputs`),
+  generateOutputs: (caseId: string) => request<{ job_id: string }>("POST", `/cases/${enc(caseId)}/outputs`, {}),
+  exportAudit: (caseId: string) => downloadFile(`/cases/${enc(caseId)}/audit-events/export?format=csv`, "audit-trail.csv"),
+
+  // pipeline, upload, section edit, deviation
+  runCase: (caseId: string, fromStage: RunStage) =>
+    request<{ job_id: string }>("POST", `/cases/${enc(caseId)}/run`, { from_stage: fromStage }),
+  getJob: (jobId: string) => request<Job>("GET", `/jobs/${enc(jobId)}`),
+  uploadDocument: (caseId: string, form: FormData) => request<DocumentRecord>("POST", `/cases/${enc(caseId)}/documents`, form),
+  editSection: (caseId: string, sectionId: string, baseVersion: number, paragraphId: string, text: string, reason: string) =>
+    request<IcNoteSection>("PUT", `/cases/${enc(caseId)}/ic-note/sections/${enc(sectionId)}`,
+      { base_version: baseVersion, paragraphs: [{ paragraph_id: paragraphId, text }], reason }),
+  recordDeviation: (caseId: string, ruleId: string, baseVersion: number, reference: string, note: string) =>
+    request<unknown>("POST", `/cases/${enc(caseId)}/policy-checks/${enc(ruleId)}/deviation`,
+      { base_version: baseVersion, deviation_reference: reference, reviewer_note: note }),
 };

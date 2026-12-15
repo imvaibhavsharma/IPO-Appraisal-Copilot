@@ -1,56 +1,126 @@
-// R1–R7 table with status per price band and limits/headroom.
-// Status: starter (data wired; design to do). See docs/file-ownership.md
-import { useParams } from "react-router-dom";
+// R1–R7 with status and actuals per price band, limits and headroom, amount tested, deviations.
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { usePolicyChecks } from "@/api/hooks";
-import type { ActualEntry } from "@/api/types";
+import { api } from "@/api/client";
+import { usePolicyChecks, useSetAmountTested } from "@/api/hooks";
+import type { ActualEntry, ComplianceTest } from "@/api/types";
+import { ActionDialog, PageHeader, Pending } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { StatusBadge } from "@/components/StatusBadge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-
-function actual(v: ActualEntry | string[]) {
-  return Array.isArray(v) ? v.join(", ") || "none" : v.display_value ?? v.status ?? "—";
-}
 
 export default function PolicyChecks() {
   const { caseId = "" } = useParams();
-  const { data } = usePolicyChecks(caseId);
-  if (!data) return <p>Loading…</p>;
+  const qc = useQueryClient();
+  const q = usePolicyChecks(caseId);
+  const setAmount = useSetAmountTested(caseId);
+  const [amountOpen, setAmountOpen] = useState(false);
+  const [deviating, setDeviating] = useState<ComplianceTest | null>(null);
+  const deviate = useMutation({
+    mutationFn: (v: { rule: ComplianceTest; reference: string; note: string }) =>
+      api.recordDeviation(caseId, v.rule.rule_id, v.rule.version, v.reference, v.note),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["case", caseId] }),
+  });
+  const data = q.data;
+  if (!data) return <Pending q={q} />;
+
+  const entry = (v: ActualEntry) => {
+    const text = v.display_value ?? v.status ?? "—";
+    return v.record_id ? <Link className="underline decoration-dotted" to={`/cases/${caseId}/metrics?metric=${v.record_id}`}>{text}</Link> : text;
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">Policy checks</h1>
-        <span className="text-sm text-muted-foreground">rules {data.rules_version} · policy {data.policy_version}</span>
+      <PageHeader title="Policy checks" sub={`rules ${data.rules_version} · policy ${data.policy_version}${data.policy_confirmed ? "" : " (not confirmed)"}`}>
         <SimulatedBadge show={data.simulated} />
+      </PageHeader>
+      <div className="rounded-md border border-brand-accent/40 bg-card p-4">
+        <p className="font-heading text-lg">{data.conclusion.text}</p>
+        <ul className="list-disc pl-5 text-sm text-muted-foreground">{data.conclusion.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
       </div>
-      <p className="font-heading text-lg">{data.conclusion.text}</p>
       <Table>
-        <TableHeader><TableRow><TableHead>Rule</TableHead><TableHead>Threshold</TableHead><TableHead>Actual</TableHead><TableHead>Status</TableHead><TableHead>Reason</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow>
+          <TableHead>Rule</TableHead><TableHead>Threshold</TableHead><TableHead>Lower band</TableHead><TableHead>Upper band</TableHead><TableHead>Status</TableHead>
+        </TableRow></TableHeader>
         <TableBody>
-          {data.rules.map((r) => (
-            <TableRow key={r.rule_id}>
-              <TableCell className="font-medium">{r.rule_id} {r.rule_description} <SimulatedBadge show={r.simulated} /></TableCell>
-              <TableCell>{r.threshold.display_value ?? ""}</TableCell>
-              <TableCell>{Object.entries(r.actual_value).map(([k, v]) => <div key={k}>{k === "value" ? "" : `${k}: `}{actual(v)}</div>)}</TableCell>
-              <TableCell><StatusBadge status={r.status} /></TableCell>
-              <TableCell className="max-w-md whitespace-normal text-xs text-muted-foreground">{r.status_reason}</TableCell>
-            </TableRow>
-          ))}
+          {data.rules.map((r) => {
+            const lower = r.actual_value["Lower band"];
+            const upper = r.actual_value["Upper band"];
+            const others = Object.entries(r.actual_value).filter(([k]) => k !== "Lower band" && k !== "Upper band");
+            return (
+              <TableRow key={r.rule_id}>
+                <TableCell className="max-w-sm whitespace-normal align-top">
+                  <div className="font-medium">{r.rule_id} {r.rule_description}</div>
+                  <div className="text-xs text-muted-foreground">{r.status_reason}</div>
+                  <div className="text-xs text-muted-foreground">Clause: {r.policy_clause}</div>
+                  {r.deviation_reference && <div className="text-xs text-brand-accent">Deviation {r.deviation_reference}, approved by {r.deviation_approved_by}</div>}
+                  <SimulatedBadge show={r.simulated} />
+                </TableCell>
+                <TableCell className="align-top">{r.threshold.display_value ?? "—"}</TableCell>
+                {lower && upper && !Array.isArray(lower) && !Array.isArray(upper) ? (
+                  <>
+                    <TableCell className="align-top">{entry(lower)}</TableCell>
+                    <TableCell className="align-top">{entry(upper)}</TableCell>
+                  </>
+                ) : (
+                  <TableCell colSpan={2} className="align-top whitespace-normal">
+                    {others.map(([k, v]) => (
+                      <div key={k}>{k === "value" ? "" : `${k === "ratings" ? "Ratings tested" : k === "not_tested" ? "Listed, not tested" : k}: `}{Array.isArray(v) ? v.join(", ") || "none" : entry(v)}</div>
+                    ))}
+                  </TableCell>
+                )}
+                <TableCell className="space-y-1 align-top">
+                  <StatusBadge status={r.status} />
+                  {r.status === "Fail" && !r.deviation_reference && (
+                    <Button size="xs" variant="outline" className="block" onClick={() => setDeviating(r)}>Record deviation</Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            );
+          })}
         </TableBody>
       </Table>
-      <h2 className="text-xl font-semibold">Limits and headroom (amount tested {data.amount_tested?.display_value}) <SimulatedBadge /></h2>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-xl font-semibold">Limits and headroom</h2>
+        <span className="text-sm">Amount tested: {data.amount_tested?.display_value ?? "not set"}</span>
+        <Button size="sm" variant="outline" onClick={() => setAmountOpen(true)}>Change amount</Button>
+        <SimulatedBadge show={data.simulated} />
+      </div>
       <Table>
-        <TableHeader><TableRow><TableHead>Limit</TableHead><TableHead>Limit</TableHead><TableHead>Utilisation</TableHead><TableHead>Pending</TableHead><TableHead>Headroom</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow>
+          <TableHead>Limit</TableHead><TableHead>Cap</TableHead><TableHead>Used</TableHead><TableHead>Pending</TableHead><TableHead>Headroom</TableHead><TableHead>Status</TableHead>
+        </TableRow></TableHeader>
         <TableBody>
           {data.limits.map((l) => (
             <TableRow key={l.name}>
-              <TableCell>{l.name} ({l.clause}){l.binding && <strong className="ml-2 text-brand-accent">binding</strong>}</TableCell>
+              <TableCell className="whitespace-normal">{l.name} ({l.clause}){l.binding && <strong className="ml-2 text-brand-accent">binding</strong>}</TableCell>
               <TableCell>{l.display.limit}</TableCell><TableCell>{l.display.utilisation}</TableCell><TableCell>{l.display.pending}</TableCell>
-              <TableCell>{l.display.headroom}</TableCell><TableCell><StatusBadge status={l.status} /></TableCell>
+              <TableCell>{l.display.headroom ?? "—"}</TableCell><TableCell><StatusBadge status={l.status} /></TableCell>
             </TableRow>
           ))}
         </TableBody>
       </Table>
+      {amountOpen && (
+        <ActionDialog title="Change amount tested" description="A test input for the limits, not a recommendation."
+          fields={[
+            { name: "amount", label: "Application amount in rupees", hint: "Digits only, in rupees (not crore)." },
+            { name: "reason", label: "Reason", multiline: true },
+          ]}
+          submitLabel="Re-run checks" onClose={() => setAmountOpen(false)}
+          onSubmit={({ amount, reason }) => /^\d+$/.test(amount.trim())
+            ? setAmount.mutateAsync({ amount: amount.trim(), reason })
+            : Promise.reject(new Error("Enter digits only, with no commas or symbols."))} />
+      )}
+      {deviating && (
+        <ActionDialog title={`Record a deviation for ${deviating.rule_id}`}
+          description="Only an IC member can do this. The rule stays Fail and the deviation is shown beside it."
+          fields={[{ name: "reference", label: "Deviation reference" }, { name: "note", label: "Note", multiline: true }]}
+          submitLabel="Record" onClose={() => setDeviating(null)}
+          onSubmit={({ reference, note }) => deviate.mutateAsync({ rule: deviating, reference, note })} />
+      )}
     </div>
   );
 }
