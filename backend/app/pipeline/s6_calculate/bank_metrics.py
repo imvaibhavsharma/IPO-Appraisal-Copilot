@@ -152,6 +152,12 @@ def pending_commitments_total(commitments: Iterable[Any], *, snapshot_as_on: dat
     return sum((D(c.amount) for c in commitments if selected(c) and _counts(c, snapshot_as_on, as_of)), Decimal(0))
 
 
+def params_from_ruleset(rules: Any) -> dict[str, Decimal]:
+    """As params_from_policy, from a loaded RuleSet (the committed rules merged with the bank's overlay and the
+    case's board type: an SME holding limit reaches the metrics too)."""
+    return params_from_policy({"rules": [{"input": r.input, "threshold": dict(r.threshold)} for r in rules.rules]})
+
+
 def params_from_policy(rules: Mapping[str, Any]) -> dict[str, Decimal]:
     """Calculation parameters taken from the policy rules YAML: the stop-loss factor is R7's threshold, the holding
     limit R5's."""

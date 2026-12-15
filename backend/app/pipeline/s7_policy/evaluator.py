@@ -14,6 +14,14 @@ Evaluates R1â€“R7 with a fixed operator set and band handling; uncertain input â
   after the as-of, gives Manual review. The reason names agency, grade, outlook, instrument and date basis.
 - Rules run on the consolidated basis; where standalone data exists and gives another status, the difference is
   written into the reason for the reviewer.
+- all_gt with years_basis as_presented (R3, decision 14 Dec 2026): a full year the offer document presents only on
+  the other basis (Tonbo FY24, standalone) counts, and the reason names the year and its basis. With "primary" it
+  is shown beside the counted years and the rule gives its on_missing status.
+- alternative: when its condition holds on a resolved field (issuer.tech_led == yes, set by a reviewer), the rule
+  reads the alternative input instead, and the reason carries its note. An unresolved condition field leaves the
+  rule as written.
+- checklist: a qualitative condition, always Manual review, never Pass; its evidence is the offer document's pages
+  in the rule's sections (inputs_used kind "section"), so the reviewer opens them in one click.
 
 Inputs:   rules, metrics, fields
 Outputs:  RuleResult per rule, field names matching the Compliance Test Record
@@ -24,14 +32,16 @@ Status:   done (see docs/file-ownership.md)
 
 import operator
 import re
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from typing import Any
 
 from app.config import settings
 from app.core.errors import NormalisationError
 from app.models.enums import MetricExceptionStatus, PeriodType, PriceBasis, ReportingBasis, RuleStatus
+from app.pipeline.s5_validate.availability import evaluate_rule as evaluate_condition
+from app.pipeline.s5_validate.availability import parse_rule as parse_condition
 from app.pipeline.s5_validate.normalise import comparable_for_growth
 from app.pipeline.s6_calculate.engine import MetricResult, Results, Value
 from app.pipeline.s6_calculate.registry import Registry, load_registry
@@ -98,8 +108,10 @@ def _dated(e: dict[str, Any]) -> str:
 
 class _Evaluator:
     def __init__(self, rules: RuleSet, metrics: Results, fields: Iterable[Value], as_of: date,
-                 uncertain_keys: Iterable[str], registry: Registry, rating_max_age_days: int):
+                 uncertain_keys: Iterable[str], registry: Registry, rating_max_age_days: int,
+                 evidence: Mapping[str, list[dict[str, Any]]] | None = None):
         self.rules, self.metrics, self.as_of = rules, metrics, as_of
+        self.evidence = dict(evidence or {})
         self.fields: dict[str, list[Value]] = {}
         for v in fields:
             self.fields.setdefault(v.key, []).append(v)
@@ -182,6 +194,10 @@ class _Evaluator:
             earlier = sorted((v for v in self.fields.get(key, []) if v.basis not in (basis, NA) and v.value is not None
                               and v.period is not None and v.period.type == PeriodType.FULL_YEAR
                               and v.period.end < last[0].period.end), key=lambda v: v.period.end)[-(n - len(last)):]
+            if earlier and basis != NA and rule.years_basis == "as_presented" and len(earlier) == n - len(last) \
+                    and all(v.value is not None for v in last):
+                return self._as_presented(rule, basis, sorted([*earlier, *last], key=lambda v: v.period.end), n,
+                                          key, stubs)
             if earlier and basis != NA:
                 other = earlier[0].basis.value
                 above = all(v.value > rule.value for v in earlier)
@@ -207,6 +223,48 @@ class _Evaluator:
         if stub_losses:
             reason += f"; note: stub period below the threshold ({', '.join(stub_losses)})"
         return _Outcome(status, reason, actual, used)
+
+    def _as_presented(self, rule: Rule, basis: ReportingBasis, years: list[Value], n: int, key: str,
+                      stubs: list[Value]) -> _Outcome:
+        """The last n full years, each on the basis the offer document presents it (decision 14 Dec 2026)."""
+        actual = {(v.period.label if v.basis in (basis, NA) else f"{v.period.label} ({v.basis.value})"):
+                  (None if v.value is None else str(v.value)) for v in years}
+        used = [{**_field_ref(v), "basis": v.basis.value} for v in years]
+        if not all(comparable_for_growth(a.period, b.period) for a, b in zip(years, years[1:], strict=False)):
+            return _Outcome(RuleStatus.MANUAL_REVIEW, f"the last {n} full years are not consecutive", actual, used)
+        others = [v for v in years if v.basis not in (basis, NA)]
+        note = "; ".join(f"{v.period.label} on the {v.basis.value} basis, as presented in the offer document"
+                         for v in others)
+        ok = all(v.value > rule.value for v in years)
+        status, reason = ((RuleStatus.PASS, f"above {rule.value} in each of the last {n} full years ({note})") if ok
+                          else (RuleStatus.FAIL, "not above the threshold in " + ", ".join(
+                              v.period.label for v in years if not v.value > rule.value) + f" ({note})"))
+        stub_losses = [v.period.label for v in stubs if v.value is not None and v.period.end > years[-1].period.end
+                       and not v.value > rule.value]
+        if stub_losses:
+            reason += f"; note: stub period below the threshold ({', '.join(stub_losses)})"
+        return _Outcome(status, reason, actual, used)
+
+    # --- checklist: qualitative conditions --------------------------------------------------------------------
+    def checklist_rule(self, rule: Rule) -> _Outcome:
+        refs = [ref for section in rule.evidence for ref in self.evidence.get(section, [])]
+        where = ", ".join(rule.evidence) or "the offer document"
+        found = f"{len(refs)} page(s) in {where}" if refs else f"no pages found in {where}"
+        recorded = [v for v in self.fields.get(rule.input, []) if v.value is not None]
+        if rule.input in self.uncertain or len({str(v.value) for v in recorded}) > 1 or any(v.conflict for v in recorded):
+            return _uncertain(f"{rule.input} is under review")
+        if recorded:                                   # the reviewer's recorded judgement on the evidence
+            answer = str(recorded[0].value).strip().casefold()
+            used = [_field_ref(recorded[0]), *refs]
+            if answer == "confirmed":
+                return _Outcome(RuleStatus.PASS, f"confirmed by the reviewer from the evidence ({found})",
+                                {"reviewer": "confirmed"}, used)
+            if answer == "not_met":
+                return _Outcome(RuleStatus.FAIL, f"not met, as recorded by the reviewer from the evidence ({found})",
+                                {"reviewer": "not_met"}, used)
+            return _uncertain(f"{rule.input} reads {recorded[0].value!r}: neither confirmed nor not_met")
+        return _Outcome(RuleStatus.MANUAL_REVIEW, f"checklist item: a reviewer confirms it from the evidence ({found})",
+                        {}, refs)
 
     # --- R1 credit rating ---------------------------------------------------------------------------------------
     def rating_rule(self, rule: Rule) -> _Outcome:
@@ -284,6 +342,16 @@ class _Evaluator:
 
     # --- dispatch -------------------------------------------------------------------------------------------------
     def outcome(self, rule: Rule, basis: ReportingBasis) -> _Outcome:
+        if rule.operator == "checklist":
+            return self.checklist_rule(rule)
+        if rule.alternative:
+            cond = parse_condition(rule.alternative["when"])
+            resolved = {k: vs[0].value for k, vs in self.fields.items() if vs and vs[0].value is not None}
+            holds, _ = evaluate_condition(cond, resolved)
+            if holds:
+                alt = replace(rule, input=rule.alternative["input"], alternative=None)
+                out = self.outcome(alt, basis)
+                return _Outcome(out.status, f"{rule.alternative['note']}: {out.reason}", out.actual, out.used)
         if rule.operator == "rating_at_least":
             return self.rating_rule(rule)
         if rule.operator == "all_gt":
@@ -293,6 +361,8 @@ class _Evaluator:
         return _uncertain(f"{rule.input} cannot be read by operator {rule.operator}")
 
     def has_basis(self, rule: Rule, basis: ReportingBasis) -> bool:
+        if rule.operator == "checklist":
+            return False
         m = _LAST_N_FY.match(rule.input)
         key = m["key"] if m else rule.input
         if key.startswith("metric."):
@@ -317,9 +387,11 @@ class _Evaluator:
 def evaluate_rules(rules: RuleSet, *, metrics: Results, fields: Iterable[Value], as_of: date,
                    uncertain_keys: Iterable[str] = (), registry: Registry | None = None,
                    rating_max_age_days: int | None = None,
-                   primary_basis: ReportingBasis = ReportingBasis.CONSOLIDATED) -> list[RuleResult]:
-    """Every rule once, on the primary basis. uncertain_keys: fields with an open conflict or low confidence."""
+                   primary_basis: ReportingBasis = ReportingBasis.CONSOLIDATED,
+                   evidence: Mapping[str, list[dict[str, Any]]] | None = None) -> list[RuleResult]:
+    """Every rule once, on the primary basis. uncertain_keys: fields with an open conflict or low confidence.
+    evidence: section name -> page references of the offer document (checklist rules)."""
     ev = _Evaluator(rules, metrics, fields, as_of, uncertain_keys, registry or load_registry(),
-                    settings.rating_max_age_days if rating_max_age_days is None else rating_max_age_days)
+                    settings.rating_max_age_days if rating_max_age_days is None else rating_max_age_days, evidence)
     return [ev.evaluate(rule, primary_basis) for rule in rules.rules]
 

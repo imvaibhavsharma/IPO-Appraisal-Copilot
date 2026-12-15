@@ -21,6 +21,14 @@ Extracts non-table fields (issuer, issue terms, dates, rating) from the text lay
   subscription, with no total. Code sums the printed rows (approved 13 Dec 2026), only when every row is the
   same at both ends and the rows' pre-offer shares add up to the RHP's printed promoter and promoter group
   total; otherwise nothing is stored and the reason is an issue. Run once the RHP figure is resolved.
+- Shares offered by the promoters and the promoter group (promoter_offered): the RHP cover's offer sentence
+  names each selling shareholder's "UP TO <n> EQUITY SHARES ... BY <name>" and labels the groups ("(COLLECTIVELY
+  REFERRED TO AS THE "PROMOTER SELLING SHAREHOLDERS")", "(THE "PROMOTER GROUP SELLING SHAREHOLDER")"). Code sums
+  the promoter and promoter group items, only when every item has a label and all items add up to the offer for
+  sale shares; the post-offer promoter holding is then derived (s6 promoter_post_shares_derived), so a scanned
+  ad whose OCR misreads the rows does not leave it missing.
+- OCR of a scanned ad reads the rupee sign as "$", "%" or "#": the employee discount rule accepts those glyphs
+  before the amount (the printed text is kept as read; the unit is the rupee the RHP prices the offer in).
 - The LLM is not involved: these fields are printed in fixed SEBI formats. The issuer's industry is its own
   sentence "Our Company operates in the <words> sector|industry" (risk factors, our business), kept as worded;
   the bank's category is mapped from it by an explicit table (industry_map.py). Fields that need reading prose
@@ -246,6 +254,14 @@ def _rupee(m: re.Match) -> str | None:
     return "₹"
 
 
+_OCR_RUPEE = r"[$%#](?=\s?\d)"                  # the rupee sign as OCR of a scanned ad reads it
+
+
+def _ocr_amount(raw: str) -> Decimal:
+    """An amount whose rupee sign OCR read as "$", "%" or "#" ("$65"): the glyph dropped, then parsed."""
+    return _number(re.sub(r"^\s*[$%#]\s?", "", raw))
+
+
 def _upper_names(raw: str) -> list[str]:
     """Names printed in capitals, "ANKIT KUMAR, ARVIND KONDANGI LAKSHMIKUMAR AND CECILIA D’SOUZA", in title case."""
     parts = re.split(r"\s*,\s*(?:AND\s+)?|\s+AND\s+", " ".join(raw.split()))
@@ -358,8 +374,9 @@ RULES: tuple[Rule, ...] = (
     # "*Offer size has been calculated considering the employee discount of ₹65 per Equity Share" (the ad; the RHP
     # prints [●]).
     Rule("ad.employee_discount", _AD, None,
-         _rx(rf"employee\s+discount\s+of\s+(?P<disc>{_RUPEE}\s?[\d,]+(?:\.\d+)?)\s+per\s+Equity\s+Share", re.I),
-         (Output("issue.employee_discount", "disc", _number, base_unit="INR_per_share", unit=_rupee),)),
+         _rx(rf"employee\s+discount\s+of\s+(?P<disc>(?:{_RUPEE}|{_OCR_RUPEE})\s?[\d,]+(?:\.\d+)?)\s+per\s+Equity\s+"
+             r"Share", re.I),
+         (Output("issue.employee_discount", "disc", _ocr_amount, base_unit="INR_per_share", unit=_rupee),)),
     # "THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE UPPER END OF
     # THE PRICE BAND IS 78.83 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 74.89 TIMES" (the ad's risk box).
     Rule("ad.pe_printed", _AD, None,
@@ -464,6 +481,75 @@ def promoter_post_offer(pages: Iterable[TextPage], *, rhp_pre_shares: Decimal | 
                 f"{shown} (sum of {len(rows)} printed rows, Promoters (A) and Promoter Group (B), the same at both "
                 f"ends of the price band; assuming full subscription, as printed)", None, "shares", page.page_index,
                 box, POST_RULE))
+        return out
+    return out
+
+
+# The cover's offer for sale sentence: "... OF UP TO 1,150,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO
+# ₹[●] MILLION BY ARVIND KONDANGI LAKSHMIKUMAR, UP TO ... BY CECILIA D'SOUZA (COLLECTIVELY REFERRED TO AS THE
+# "PROMOTER SELLING SHAREHOLDERS"), UP TO 339,700 ... BY VINIMAYA ADVISORY LLP (THE "PROMOTER GROUP SELLING
+# SHAREHOLDER"), ...". An item is "UP TO <n> EQUITY SHARES OF FACE VALUE OF ₹2 EACH [AGGREGATING TO ₹[●] MILLION]
+# BY <name>" (the amount is not always printed); a label names the items since the previous label. The offer's own
+# total ("OFFER OF UP TO 12,174,046 EQUITY SHARES OF FACE VALUE OF ₹2 EACH ("EQUITY SHARES") OF ...") is not an item.
+_OFS_ITEM = _rx(r"\bUP\s+TO\s+(?P<n>\d[\d,]*)\s+EQUITY\s+SHARES\b[^()]{0,60}?\bEACH\b[^()]{0,60}?\bBY\s+"
+                r"(?P<name>[^(]+?)(?=\s*(?:,\s*(?:AND\s+)?UP\s+TO\b|\(|,?\s+AND\s+UP\s+TO\b))")
+_OFS_LABEL = _rx(r"\((?:[^()“”\"]{0,60})[“\"](?P<label>[A-Z][A-Z ]*?SELLING\s+SHAREHOLDERS?)[”\"]")
+_PROMOTER_LABEL = re.compile(r"^PROMOTER\s+(?:GROUP\s+)?SELLING\s+SHAREHOLDERS?$")
+OFFERED_RULE = "cover.promoter_offered"
+
+
+def promoter_offered(pages: Iterable[TextPage], *, ofs_shares: Decimal | None) -> TextResult:
+    """Shares the promoters and the promoter group offer for sale, from the RHP cover's offer sentence: one
+    candidate, or an issue saying why there is none. ofs_shares is the resolved offer for sale share count."""
+    out = TextResult()
+    field_name = "issue.promoter_ofs_shares"
+    for page in pages:
+        if page.section not in _COVER:
+            continue
+        rt = reading_text(page.words)
+        events = sorted([(m.start(), "item", m) for m in _OFS_ITEM.finditer(rt.text)]
+                        + [(m.start(), "label", m) for m in _OFS_LABEL.finditer(rt.text)], key=lambda e: e[0])
+        items, pending = [], []
+        for _, kind, m in events:
+            if kind == "item":
+                pending.append(m)
+                continue
+            label = " ".join(m.group("label").split()).upper()
+            if label == "SELLING SHAREHOLDERS":       # the collective term for all of them: the list has ended
+                break
+            items += [(label, it) for it in pending]
+            pending = []
+        if not items:
+            continue
+        promoters = [(lab, it) for lab, it in items if _PROMOTER_LABEL.match(lab)]
+        spans = [it.span() for _, it in promoters] or [items[0][1].span()]
+        box = rt.box(spans)
+        if box is None:
+            continue
+        shown = "; ".join(f"{' '.join(it.group('name').split())} {it.group('n')}" for _, it in promoters)
+        reason = None
+        try:
+            total = sum((_number(it.group("n")) for _, it in items), Decimal(0))
+            offered = sum((_number(it.group("n")) for _, it in promoters), Decimal(0))
+        except Refused as e:
+            reason = str(e)
+        else:
+            if pending:
+                reason = f"{len(pending)} selling shareholder(s) printed without a group label: not stored"
+            elif ofs_shares is None:
+                reason = "no offer for sale share count to check the items against: not stored"
+            elif total != ofs_shares:
+                reason = (f"the selling shareholders' items add up to {total:,} but the offer for sale is "
+                          f"{ofs_shares:,}: not stored")
+        if reason:
+            out.issues.append(TextIssue(field_name, page.page_index, box, shown or None, f"{OFFERED_RULE}: {reason}"))
+        else:
+            out.candidates.append(TextCandidate(
+                field_name, offered,
+                (f"{shown} (sum of {len(promoters)} promoter and promoter group items of the offer for sale; all "
+                 f"{len(items)} items add up to the offer for sale of {total:,} shares)") if promoters else
+                f"no promoter or promoter group selling shareholder among the {len(items)} items of the offer for sale",
+                None, "shares", page.page_index, box, OFFERED_RULE))
         return out
     return out
 

@@ -131,6 +131,11 @@ def test_price_band_ad_reads_the_printed_pe_and_the_employee_discount():
     assert got["valuation.pe_printed_lower"].value == D("74.89")
     assert got["issue.employee_discount"].value == D("65") and got["issue.employee_discount"].raw_text == "`65"
     assert all(c.bbox for c in res.candidates)
+    ocr = extract_document("price_band_ad_en", [page(                               # a scanned ad: OCR reads ₹ as $
+        "Offer size has been calculated considenng ihe employee discount of $65 per Equity Share at Floor price",
+        section="Price band advertisement")])
+    disc = by_field(ocr)["issue.employee_discount"]
+    assert (disc.value, disc.raw_text, disc.unit_as_printed) == (D("65"), "$65", "₹")
     rhp = extract_document("rhp", [page("THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR "
                                         "THE COMPANY AT THE UPPER END OF THE PRICE BAND IS 78.83 TIMES AND AT THE "
                                         "LOWER END OF THE PRICE BAND IS 74.89 TIMES")])
@@ -323,6 +328,59 @@ def test_promoter_post_offer_shares_sum_the_ads_promoter_and_group_rows_checked_
     res = promoter_post_offer(uneven, rhp_pre_shares=D("10642300"))
     assert not res.candidates and "differs between the ends of the price band" in res.issues[0].reason
     assert not promoter_post_offer([page("no such table", section=None)], rhp_pre_shares=D("1")).candidates
+
+
+OFS_SENTENCE = (
+    "INITIAL PUBLIC OFFER OF UP TO 12,174,046 EQUITY SHARES OF FACE VALUE OF ₹2 EACH (“EQUITY SHARES”) OF TONBO",
+    "IMAGING INDIA LIMITED FOR CASH AGGREGATING TO ₹[●] MILLION THROUGH AN OFFER FOR SALE (THE “OFFER”) OF UP TO",
+    "1,150,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY ARVIND KONDANGI LAKSHMIKUMAR,",
+    "UP TO 580,000 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY ANKIT KUMAR, UP TO 230,000",
+    "EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY CECILIA D’SOUZA (COLLECTIVELY REFERRED",
+    "TO AS THE “PROMOTER SELLING SHAREHOLDERS”), UP TO 339,700 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING",
+    "TO ₹[●] MILLION BY VINIMAYA ADVISORY LLP (THE “PROMOTER GROUP SELLING SHAREHOLDER”), UP TO 9,153,196 EQUITY",
+    "SHARES OF FACE VALUE OF ₹2 EACH BY CEAQ TECHNOLOGIES PTE. LTD. (COLLECTIVELY, “INVESTOR SELLING",
+    "SHAREHOLDERS”), AND UP TO 721,150 EQUITY SHARES OF FACE VALUE OF ₹2 EACH AGGREGATING TO ₹[●] MILLION BY",
+    "SOME OTHER HOLDER (“OTHER SELLING SHAREHOLDERS” AND TOGETHER WITH THE PROMOTER SELLING SHAREHOLDERS,",
+    "REFERRED TO AS THE “SELLING SHAREHOLDERS” AND SUCH EQUITY SHARES, THE “OFFERED SHARES”).")
+
+
+def test_promoter_offered_sums_the_promoter_and_group_items_of_the_cover_offer_sentence():
+    from app.pipeline.s4_extract.text_fields import promoter_offered
+
+    res = promoter_offered([page(*OFS_SENTENCE, index=2)], ofs_shares=D("12174046"))
+    (c,) = res.candidates
+    assert (c.field_name, c.value, c.base_unit, c.page_index) == ("issue.promoter_ofs_shares", D("2299700"),
+                                                                  "shares", 2)
+    assert "VINIMAYA ADVISORY LLP 339,700" in c.raw_text and "CEAQ" not in c.raw_text
+    assert "all 6 items add up to the offer for sale of 12,174,046" in c.raw_text
+    _, y0, _, y1 = c.bbox
+    assert y0 < 140 and y1 > 160                                          # the promoter items' lines
+
+    wrong = promoter_offered([page(*OFS_SENTENCE, index=2)], ofs_shares=D("12174047"))
+    assert not wrong.candidates and "add up to 12,174,046 but the offer for sale is 12,174,047" in wrong.issues[0].reason
+    assert "no offer for sale share count" in promoter_offered([page(*OFS_SENTENCE)], ofs_shares=None).issues[0].reason
+    unlabelled = [r.replace("(“OTHER SELLING SHAREHOLDERS” AND TOGETHER", "(AND TOGETHER") for r in OFS_SENTENCE]
+    res = promoter_offered([page(*unlabelled)], ofs_shares=D("12174046"))
+    assert not res.candidates and "without a group label" in res.issues[0].reason
+    assert not promoter_offered([page(*OFS_SENTENCE, section="Risk factors")], ofs_shares=D("12174046")).candidates
+
+    investors = ("OFFER FOR SALE OF UP TO 500 EQUITY SHARES OF FACE VALUE OF ₹10 EACH AGGREGATING TO ₹[●] MILLION",
+                 "BY A FUND (THE “INVESTOR SELLING SHAREHOLDER”) AND SUCH SHARES BY THE “SELLING SHAREHOLDERS”")
+    (none,) = promoter_offered([page(*investors)], ofs_shares=D("500")).candidates
+    assert none.value == D("0") and "no promoter or promoter group selling shareholder" in none.raw_text
+
+
+@pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
+def test_real_rhp_cover_promoters_and_group_offer_2_299_700_shares():
+    import pymupdf
+
+    from app.pipeline.s2_parse.text_layer import page_words
+    from app.pipeline.s4_extract.text_fields import promoter_offered
+
+    with pymupdf.open(RAW / "rhp.pdf") as doc:
+        pages = [TextPage(i, "Cover page", page_words(doc[i])) for i in range(4)]
+    (c,) = promoter_offered(pages, ofs_shares=D("12174046")).candidates
+    assert c.value == D("2299700")
 
 
 @pytest.mark.skipif(not (RAW / "price_band_ad_en.pdf").exists(), reason="Tonbo ad not in data/raw (shared via Drive)")

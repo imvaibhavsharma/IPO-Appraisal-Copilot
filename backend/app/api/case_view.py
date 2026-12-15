@@ -72,14 +72,19 @@ CaseReader = Annotated[Case, Depends(readable_case)]
 
 
 # --- pieces ----------------------------------------------------------------------------------------------------
-@lru_cache(maxsize=1)
-def _rules() -> Any:
-    return load_rules()
+@lru_cache(maxsize=4)
+def _rules(board: str | None = None) -> Any:
+    """The rules for a board type (Mainboard, SME): committed rules, the bank's overlay, the board's overrides."""
+    return load_rules(board=board)
+
+
+def rules_for(case: Case) -> Any:
+    return _rules(case.ipo_type.value if case.ipo_type is not None else None)
 
 
 def conclusion_of(db: Session, case: Case) -> Any:
     """design §8.2, computed by the policy package from the stored compliance tests."""
-    return conclude(latest_tests(db, case.id), policy_confirmed=_rules().confirmed)
+    return conclude(latest_tests(db, case.id), policy_confirmed=rules_for(case).confirmed)
 
 
 def exception_counts(excs: list[ExceptionRecord]) -> dict:
@@ -172,7 +177,7 @@ def case_summary(db: Session, case: Case) -> dict:
 def case_detail(db: Session, case: Case) -> dict:
     ctx = CaseContext(db, case.id)
     users = users_by_id(db)
-    rules = _rules()
+    rules = rules_for(case)
     concl = conclusion_of(db, case)
     exposure = ctx.document(case.exposure_document_id)
     from app.pipeline.s8_generate.ic_note import TEMPLATE_VERSION

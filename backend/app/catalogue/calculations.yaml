@@ -98,6 +98,18 @@ metrics:
   # Tolerance (confirmed 13 Dec 2026): the printed total sums up to 4 row percentages, each printed to 2 decimals,
   # so each carries a rounding error of at most +/-0.005 percentage points: 4 x 0.005 pp = 0.02 pp = 0.0002 as a
   # ratio. Beyond it, a Conflicting value exception.
+  # Decision 15 Dec 2026: a scanned ad's OCR misreads the promoter rows; the RHP cover prints each selling
+  # shareholder's offered shares, so the post-offer holding is derived from text-layer figures. The ad's printed
+  # rows, where read and checked, win; printed and derived differing is a Conflicting value.
+  - key: promoter_post_shares_derived
+    definition_source: "RHP cover offer sentence and capital structure (design §14.1, 15 Dec 2026)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Promoter and promoter group pre-offer shares - Shares they offer for sale (full subscription)"
+    excel: '=IF({offered}>{pre},"NM",{pre}-{offered})'
+    unit: shares
+    period: none
+    inputs: {pre: shareholding.promoter_pre_shares, offered: issue.promoter_ofs_shares}
+    note: "derived: RHP pre-offer holding less the shares offered for sale (full subscription)"
   - key: promoter_pre_pct_computed
     definition_source: "cross-check of the RHP's shareholding pattern total (design §14.1)"
     display: {unit: pct, dp: 2, rounding: half_up}
@@ -416,7 +428,8 @@ metrics:
     excel: '=IF({post_issue_shares}<=0,"NM",1-{promoter_shares}/{post_issue_shares})'
     unit: ratio
     period: none
-    inputs: {promoter_shares: shareholding.promoter_post_shares, post_issue_shares: metric.post_issue_shares}
+    inputs: {promoter_shares: "shareholding.promoter_post_shares|metric.promoter_post_shares_derived",
+             post_issue_shares: metric.post_issue_shares}
   - key: public_holding_pre_issue
     definition_source: "bank working IPO Summary C67"
     display: {unit: pct, dp: 2, rounding: half_up}
@@ -440,7 +453,8 @@ metrics:
     excel: '=IF({post_issue_shares}<=0,"NM",{held}/{post_issue_shares})'
     unit: ratio
     period: none
-    inputs: {held: shareholding.promoter_post_shares, post_issue_shares: metric.post_issue_shares}
+    inputs: {held: "shareholding.promoter_post_shares|metric.promoter_post_shares_derived",
+             post_issue_shares: metric.post_issue_shares}
   - key: share_capital_pre_issue
     definition_source: "bank working IPO Summary G38"
     display: {unit: crore, dp: 2, rounding: half_up}

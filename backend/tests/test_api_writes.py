@@ -372,7 +372,11 @@ def test_policy_checks_shape_matches_the_mock(client, generated, users):  # noqa
     body = client.get(f"{V}/cases/{generated.case.id}/policy-checks", headers=as_user(users.reviewer)).json()
     mock = _mock("policy-checks.json")
     by_id = {t["rule_id"]: t for t in body["rules"]}
-    assert set(by_id) == {t["rule_id"] for t in mock["rules"]}
+    assert {t["rule_id"] for t in mock["rules"]} <= set(by_id)               # the mock's R1-R7, plus checklist items
+    shape = set(mock["rules"][0])
+    assert all(shape <= set(t) for t in body["rules"])
+    track = by_id["TRACK_RECORD"]                                              # a qualitative condition: the reviewer's
+    assert track["status"] == "Manual review" and "checklist item" in track["status_reason"]
     r2 = by_id["R2"]
     assert set(r2["actual_value"]) == {"Lower band", "Upper band"} and r2["price_band_handling"] == "both"
     assert r2["threshold"]["display_value"] == "₹2,000.00 crore"

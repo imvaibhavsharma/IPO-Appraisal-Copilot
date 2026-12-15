@@ -66,8 +66,8 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 58 | `backend/app/pipeline/s6_calculate/issue_valuation.py` | 6 Calculate | Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV/EBITDA, P/B, free float | Vaibhav | done | ✓ |
 | 59 | `backend/app/pipeline/s6_calculate/anchor_metrics.py` | 6 Calculate | Anchor share of issue/QIB, top-5 concentration, mix by category | Vaibhav | done |  |
 | 60 | `backend/app/pipeline/s6_calculate/bank_metrics.py` | 6 Calculate | Bank holding after allotment, stop-loss trigger, headroom per limit | Vaibhav | done |  |
-| 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects | Vaibhav | done | ✓ |
-| 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 with a fixed operator set and band handling; uncertain input → Manual review | Vaibhav | done | ✓ |
+| 61 | `backend/app/pipeline/s7_policy/loader.py` | 7 Policy | Safe-loads catalogue/policy_rules.yaml into versioned rule objects; merges the bank's private overlay and the case's board type (Mainboard, SME) | Vaibhav | done | ✓ |
+| 62 | `backend/app/pipeline/s7_policy/evaluator.py` | 7 Policy | Evaluates R1–R7 and the checklist rules with a fixed operator set and band handling; uncertain input → Manual review; checklist items take the reviewer's recorded judgement | Vaibhav | done | ✓ |
 | 63 | `backend/app/pipeline/s7_policy/rating_scale.py` | 7 Policy | Normalises agency ratings and outlooks to one ordinal scale | Vaibhav | done | ✓ |
 | 64 | `backend/app/pipeline/s7_policy/limits.py` | 7 Policy | Issuer, annual, industry/group and CME limits with headroom and binding limit | Vaibhav | done | ✓ |
 | 65 | `backend/app/pipeline/s7_policy/conclusion.py` | 7 Policy | Overall eligibility statement from rule statuses and deviations | Vaibhav | done | ✓ |

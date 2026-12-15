@@ -419,6 +419,28 @@ def test_free_float_public_and_promoter_holdings_follow_the_bank_working():
     assert res.one("share_capital_pre_issue").value == res.one("share_capital_post_issue").value == D("114564200")
 
 
+def test_promoter_post_shares_derived_from_the_rhp_where_the_ad_rows_are_not_read_and_checked_where_they_are():
+    """Tonbo: 10,642,300 pre-offer less 2,299,700 offered by the promoters and the promoter group = 8,342,600."""
+    from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT
+
+    base = tonbo() + [Value("shareholding.promoter_pre_shares", D("10642300")),
+                      Value("issue.promoter_ofs_shares", D("2299700"))]
+    res = run(base)
+    derived = res.one("promoter_post_shares_derived")
+    assert derived.value == D("8342600") and "full subscription" in derived.note
+    post = res.one("promoter_post_pct")
+    assert post.value.scaleb(2).quantize(D("0.01")) == D("14.56")
+    assert "metric.promoter_post_shares_derived" in [v.key for v in post.inputs]
+    assert res.one("public_holding_post_issue").value.scaleb(2).quantize(D("0.01")) == D("85.44")
+    agree = run(base + [Value("shareholding.promoter_post_shares", D("8342600"))]).one("promoter_post_pct")
+    assert "shareholding.promoter_post_shares" in [v.key for v in agree.inputs]           # the printed rows win
+    differ = run(base + [Value("shareholding.promoter_post_shares", D("8000000"))]).one("promoter_post_pct")
+    assert differ.status == MS.CONFLICT_IN_INPUT and differ.note.startswith(DERIVED_CONFLICT)
+    over = run(tonbo() + [Value("shareholding.promoter_pre_shares", D("100")),
+                          Value("issue.promoter_ofs_shares", D("101"))])
+    assert over.one("promoter_post_shares_derived").status == MS.UNSUPPORTED
+
+
 def test_float_inputs_are_refused():
     with pytest.raises(TypeError):
         Value("issue.price_band_upper", 700.0)

@@ -24,14 +24,14 @@ Status:   in progress (see docs/file-ownership.md)
 """
 
 from decimal import InvalidOperation
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api import deps, writes
-from app.api.case_view import AMOUNT_NOTE, CaseReader, _rules, amount_tested, conclusion_of
+from app.api.case_view import AMOUNT_NOTE, CaseReader, amount_tested, conclusion_of, rules_for
 from app.api.errors import not_found, validation_error
 from app.api.record_views import RecordContext, compliance_test
 from app.api.serializers import CaseContext, actor_display, dec, latest_versions, users_by_id
@@ -48,8 +48,8 @@ IcMember = Annotated[User, Depends(deps.require_role(Role.IC_MEMBER))]
 SIMULATED_LABEL = "Simulated data"
 
 
-def _test_json(t: ComplianceTest, rc: RecordContext, users: dict) -> dict:
-    rules = {r.id: r for r in _rules().rules}
+def _test_json(t: ComplianceTest, rc: RecordContext, users: dict, ruleset: Any) -> dict:
+    rules = {r.id: r for r in ruleset.rules}
     out = compliance_test(t, rc, rules.get(t.rule_id))
     if t.deviation_approved_by:
         out["deviation_approved_by"] = actor_display(t.deviation_approved_by, users)[0]
@@ -57,11 +57,11 @@ def _test_json(t: ComplianceTest, rc: RecordContext, users: dict) -> dict:
 
 
 def policy_checks(db: Session, case: Case) -> dict:
-    rules = _rules()
+    rules = rules_for(case)
     users = users_by_id(db)
     rc = RecordContext(CaseContext(db, case.id))
     tests = sorted(latest_versions(db, ComplianceTest, case.id), key=lambda t: t.rule_id)
-    items = [_test_json(t, rc, users) for t in tests]
+    items = [_test_json(t, rc, users, rules) for t in tests]
     simulated = any(i["simulated"] for i in items)
     c = conclusion_of(db, case)
     return {"case_id": str(case.id), "rules_version": rules.rules_version, "policy_version": rules.policy_version,
@@ -138,4 +138,4 @@ def record_deviation(case_id: str, rule_id: str, body: Deviation, user: IcMember
                  before_value={"deviation_reference": t.deviation_reference},
                  after_value={"rule_id": rule_id, "status": row.status.value, "deviation_reference": ref})
     db.commit()
-    return _test_json(row, RecordContext(CaseContext(db, case.id)), users_by_id(db))
+    return _test_json(row, RecordContext(CaseContext(db, case.id)), users_by_id(db), rules_for(case))

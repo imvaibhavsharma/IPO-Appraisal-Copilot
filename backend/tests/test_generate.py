@@ -69,7 +69,8 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
     g = _generate(session, store, case, monkeypatch)
     assert g.version_number == 1 and g.draft and set(g.outputs) == {"xlsx", "docx"}
     assert "LibreOffice" in g.notes[0]
-    assert set(g.tests) == {f"R{i}" for i in range(1, 8)}
+    assert set(g.tests) == {f"R{i}" for i in range(1, 8)} | {                    # R1-R7 and the checklist
+        "RBI_DEFAULTER", "TRACK_RECORD", "LITIGATION", "DEFAULTS", "LISTING", "CONFLICT_OF_INTEREST"}
     assert "Pass" not in g.conclusion or "Eligible" in g.conclusion                  # never a recommendation
 
     wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))

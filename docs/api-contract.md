@@ -223,7 +223,7 @@ the caveat and a click-to-source link (Tonbo: FY25 revenue growth 9.55%, RHP pri
 
 | Method and path | Request | Response | Mock |
 | --- | --- | --- | --- |
-| `GET /cases/{case_id}/policy-checks` |  | `PolicyChecks` | `policy-checks.json` |
+| `GET /cases/{case_id}/policy-checks` |  | `PolicyChecks` | `policy-checks.json` (R1–R7; the live API also returns the six checklist rules, RBI_DEFAULTER … CONFLICT_OF_INTEREST, in the same shape) |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/override` | `{ base_version, status, reviewer_note }` (Reviewer) | `ComplianceTest` | none |
 | `POST /cases/{case_id}/policy-checks/{rule_id}/deviation` | `{ base_version, deviation_reference, reviewer_note }` (IC member) | `ComplianceTest`; the status stays `Fail`, the deviation is shown beside it | none |
 

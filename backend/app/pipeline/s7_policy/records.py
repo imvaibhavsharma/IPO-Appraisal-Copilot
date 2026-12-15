@@ -78,15 +78,46 @@ def store_results(session: Session, case_id: Any, results: Iterable[RuleResult],
     return sorted(out.values(), key=lambda t: t.rule_id)
 
 
+def board_of(case: Case | None) -> str | None:
+    return case.ipo_type.value if case is not None and case.ipo_type is not None else None
+
+
+def evidence_pages(session: Session, case_id: Any, sections: Iterable[str]) -> dict[str, list[dict[str, Any]]]:
+    """The offer document's pages in each section (RHP first, then an addendum or the DRHP), as references a
+    checklist rule cites."""
+    from app.models.document import CaseDocument, Document
+    from app.models.enums import DocumentType
+    from app.models.page import Page
+
+    sections = set(sections)
+    if not sections:
+        return {}
+    order = {DocumentType.RHP: 0, DocumentType.RHP_ADDENDUM: 1, DocumentType.DRHP: 2}
+    docs = sorted((d for d in session.scalars(select(Document).join(CaseDocument, CaseDocument.document_id == Document.id)
+                                              .where(CaseDocument.case_id == case_id)) if d.doc_type in order),
+                  key=lambda d: order[d.doc_type])
+    out: dict[str, list[dict[str, Any]]] = {}
+    for section in sorted(sections):
+        for d in docs:
+            pages = session.scalars(select(Page).where(Page.document_id == d.id, Page.section == section)
+                                    .order_by(Page.page_index)).all()
+            if pages:
+                out[section] = [{"kind": "section", "section": section, "document_id": str(d.id),
+                                 "page_index": p.page_index, "page_label": p.printed_label} for p in pages]
+                break
+    return out
+
+
 def evaluate_case(session: Session, case_id: Any, metrics: Results, *, rules: RuleSet | None = None) -> list[ComplianceTest]:
-    rules = rules or load_rules()
     case = session.get(Case, case_id)
+    rules = rules or load_rules(board=board_of(case))
     records = latest_fields(session, case_id)
     uncertain = {r.field_name for r in records
                  if r.validation_status == ValidationStatus.CONFLICT or r.confidence == Confidence.LOW}
     as_of = case.appraisal_as_of.date() if case and case.appraisal_as_of else None
     if as_of is None:
         raise ValueError("the case has no appraisal as-of time")
+    evidence = evidence_pages(session, case_id, {s for r in rules.rules for s in r.evidence})
     results = evaluate_rules(rules, metrics=metrics, fields=field_values(records), as_of=as_of,
-                             uncertain_keys=uncertain, primary_basis=primary_basis(records))
+                             uncertain_keys=uncertain, primary_basis=primary_basis(records), evidence=evidence)
     return store_results(session, case_id, results)

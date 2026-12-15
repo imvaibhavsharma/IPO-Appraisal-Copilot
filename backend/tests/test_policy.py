@@ -15,7 +15,7 @@ from app.core.errors import NormalisationError
 from app.models.enums import ReportingBasis, RuleStatus
 from app.models.policy_rule import PolicyRule
 from app.pipeline.s5_validate.normalise import fiscal_year, parse_period
-from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+from app.pipeline.s6_calculate.bank_metrics import params_from_policy, params_from_ruleset
 from app.pipeline.s6_calculate.engine import Value, compute
 from app.pipeline.s7_policy.conclusion import (
     CONCLUSIONS,
@@ -82,8 +82,13 @@ rules:
 """
 
 
-def test_catalogue_loads_seven_rules_with_decimal_thresholds():
-    assert [r.id for r in RULES.rules] == [f"R{i}" for i in range(1, 8)]
+CHECKLIST = ["RBI_DEFAULTER", "TRACK_RECORD", "LITIGATION", "DEFAULTS", "LISTING", "CONFLICT_OF_INTEREST"]
+ALL_CONFIRMED = [Value(f"checklist.{c.lower()}", "confirmed", ref=(f"chk-{c}", 1)) for c in CHECKLIST]
+
+
+def test_catalogue_loads_seven_rules_and_the_checklist_with_decimal_thresholds():
+    assert [r.id for r in RULES.rules] == [f"R{i}" for i in range(1, 8)] + CHECKLIST
+    assert all(RULES[c].operator == "checklist" and RULES[c].evidence for c in CHECKLIST)
     assert RULES["R2"].value == D("20000000000") and RULES["R7"].value == D("0.95")
     assert RULES.confirmed is False and CONFIRMED.confirmed is True
     assert {r.operator for r in RULES.rules} <= OPERATORS
@@ -103,9 +108,63 @@ def test_loader_rejects_unsafe_or_unknown_rules(bad, match):
         parse_rules(bad)
 
 
+CATALOGUE_TEXT = (Path(__file__).resolve().parents[1] / "app" / "catalogue" / "policy_rules.yaml").read_text(
+    encoding="utf-8")
+OVERLAY = """
+policy_version: "BANK-TEST-1"
+rules:
+  - {id: R3, alternative: {when: "issuer.tech_led == yes", input: financial.pat_last_2_fy,
+                           note: "technology-led issuer: two years (test clause)"}}
+  - {id: R5, clause: "Test policy clause 9.9, page 3"}
+  - {id: X1, description: test limit, clause: "Test clause", input: metric.market_cap_post_issue, operator: gte,
+     threshold: {value: "1", unit: INR}, price_band: both, on_missing: manual_review}
+boards:
+  SME:
+    - {id: R4, threshold: {value: "0.3"}}
+    - {id: R5, threshold: {value: "0.04"}}
+"""
+
+
+def test_overlay_merges_by_id_and_board_overrides_apply_only_to_that_board():
+    main = parse_rules(CATALOGUE_TEXT, OVERLAY, "Mainboard")
+    assert main.policy_version == "BANK-TEST-1" and main.rules_version == RULES.rules_version
+    assert main["R5"].clause == "Test policy clause 9.9, page 3" and main["R5"].value == RULES["R5"].value
+    assert main.rules[-1].id == "X1" and main["R3"].alternative["input"] == "financial.pat_last_2_fy"
+    sme = parse_rules(CATALOGUE_TEXT, OVERLAY, "SME")
+    assert sme.rules_version == f"{RULES.rules_version}/SME"
+    assert (sme["R4"].value, sme["R5"].value) == (D("0.3"), D("0.04"))
+    assert sme["R5"].clause == "Test policy clause 9.9, page 3"                  # the overlay, then the board
+    assert params_from_ruleset(sme)["holding_limit"] == D("0.04")
+    assert params_from_ruleset(main)["holding_limit"] == RULES["R5"].value
+    assert parse_rules(CATALOGUE_TEXT).policy_version == RULES.policy_version   # no overlay: the committed file
+
+
+@pytest.mark.parametrize("overlay, match", [
+    ("secret: 1", "unknown keys"),
+    ("rules: {R5: x}", "each with an id"),
+    ("rules:\n  - {id: R3, alternative: {when: 'issuer.tech_led == yes', input: financial.pat_last_2_fy}}",
+     "alternative"),
+    ("rules:\n  - {id: R3, alternative: {when: 'eval(1)', input: a, note: b}}", "alternative"),
+    ("rules:\n  - {id: R3, years_basis: whichever}", "years_basis"),
+])
+def test_overlay_is_validated_like_the_committed_rules(overlay, match):
+    with pytest.raises(PolicyLoadError, match=match):
+        parse_rules(CATALOGUE_TEXT, overlay)
+
+
+def test_tech_led_alternative_applies_only_on_the_reviewers_recorded_judgement():
+    rules = replace(parse_rules(CATALOGUE_TEXT, OVERLAY), policy_version="T")
+    two = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
+    assert run(two, rules=rules)["R3"].status == MANUAL                         # two years, no judgement recorded
+    tech = run(two + [Value("issuer.tech_led", "yes", ref=("tl", 1))], rules=rules)["R3"]
+    assert tech.status == PASS and tech.status_reason.startswith("technology-led issuer: two years")
+    no = run(two + [Value("issuer.tech_led", "no", ref=("tl", 1))], rules=rules)["R3"]
+    assert no.status == MANUAL
+
+
 def test_rules_become_policy_rule_rows():
     rows = to_records(RULES, created_by="system:test")
-    assert len(rows) == 7 and all(isinstance(r, PolicyRule) for r in rows)
+    assert len(rows) == 13 and all(isinstance(r, PolicyRule) for r in rows)
     r7 = next(r for r in rows if r.rule_id == "R7")
     assert (r7.input_ref, r7.operator, r7.threshold, r7.policy_version) == (
         "metric.stop_loss_trigger_price", "monitoring_condition", {"value": "0.95"}, "UNCONFIRMED")
@@ -222,13 +281,29 @@ def test_r3_profit_in_each_of_three_full_years():
     assert run(two_years)["R3"].status == MANUAL
 
 
-def test_r3_year_only_on_the_other_basis_is_named_for_the_reviewer_never_combined():
-    """Tonbo: FY24 restated on a standalone basis only; FY25 and FY26 consolidated."""
+def test_r3_as_presented_counts_the_year_the_rhp_prints_only_standalone_and_names_the_basis():
+    """Tonbo (decision 14 Dec 2026): FY24 restated on a standalone basis only, as presented in the RHP; FY25 and
+    FY26 consolidated. R3 (years_basis: as_presented) passes on the three years and says so."""
     values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
     standalone = Value("financial.pat", D("685430000"), basis=ReportingBasis.STANDALONE, period=FY24,
                        ref=("pat-fy24-sa", 1), printed="₹685.43 million",
                        cite="RHP printed page 89 (PDF page index 93), Restated financial information")
     r3 = run(values + [standalone])["R3"]
+    assert r3.status == PASS and "FY24 on the Standalone basis, as presented" in r3.status_reason
+    assert r3.actual_value == {"FY25": "700", "FY26": "520", "FY24 (Standalone)": "685430000"}
+    loss = replace(standalone, value=D("-1"))
+    assert run(values + [loss])["R3"].status == FAIL
+
+
+def test_r3_year_only_on_the_other_basis_is_named_for_the_reviewer_never_combined():
+    """With years_basis: primary, a year on the other basis only is shown to the reviewer, never counted."""
+    values = [v for v in case_values() if not (v.key == "financial.pat" and v.period == FY24)]
+    standalone = Value("financial.pat", D("685430000"), basis=ReportingBasis.STANDALONE, period=FY24,
+                       ref=("pat-fy24-sa", 1), printed="₹685.43 million",
+                       cite="RHP printed page 89 (PDF page index 93), Restated financial information")
+    primary = replace(RULES, rules=tuple(replace(r, years_basis="primary") if r.id == "R3" else r
+                                         for r in RULES.rules))
+    r3 = run(values + [standalone], rules=primary)["R3"]
     assert r3.status == MANUAL
     # the counted years, then the other-basis year labelled with its basis: shown, never counted
     assert r3.actual_value == {"FY25": "700", "FY26": "520", "FY24 (Standalone)": "685430000"}
@@ -353,11 +428,26 @@ def test_stale_or_future_exposure_snapshot_is_manual_review():
 
 # --- conclusion -----------------------------------------------------------------------------------------------
 def test_best_possible_conclusion_is_eligible_subject_to_conditions():
-    values = case_values()
-    results = list(run(values, rules=CONFIRMED).values())
+    unconfirmed = conclude(list(run(case_values(), rules=CONFIRMED).values()), policy_confirmed=True)
+    assert unconfirmed.text == MANUAL_REVIEW and set(CHECKLIST) <= set(unconfirmed.manual_review)
+    results = list(run(case_values() + ALL_CONFIRMED, rules=CONFIRMED).values())   # the reviewer's checklist
     c = conclude(results, policy_confirmed=True)
     assert c.text == ELIGIBLE_WITH_CONDITIONS
     assert "R7" in c.conditions
+
+
+def test_checklist_item_links_its_evidence_and_takes_the_reviewers_recorded_judgement():
+    evidence = {"Outstanding litigation": [{"kind": "section", "document_id": "rhp", "page_index": 401}]}
+    lit = run(case_values(), evidence=evidence)["LITIGATION"]
+    assert lit.status == MANUAL and "1 page(s) in Outstanding litigation" in lit.status_reason
+    assert lit.inputs_used == evidence["Outstanding litigation"]
+    assert "no pages found" in run(case_values())["LISTING"].status_reason
+    met = run(case_values() + [Value("checklist.litigation", "confirmed", ref=("chk", 1))], evidence=evidence)
+    assert met["LITIGATION"].status == PASS and met["LITIGATION"].inputs_used[0]["key"] == "checklist.litigation"
+    unmet = run(case_values() + [Value("checklist.litigation", "not_met", ref=("chk", 1))])["LITIGATION"]
+    assert unmet.status == FAIL
+    odd = run(case_values() + [Value("checklist.litigation", "maybe", ref=("chk", 1))])["LITIGATION"]
+    assert odd.status == MANUAL and "neither confirmed nor not_met" in odd.status_reason
 
 
 def test_unconfirmed_policy_caps_at_manual_review():

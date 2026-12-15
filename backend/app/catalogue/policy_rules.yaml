@@ -2,6 +2,9 @@
 # Clause references are placeholders until the bank's policy extract arrives;
 # until then the overall result is capped at Manual review (design §8).
 # Loaded with yaml.safe_load and evaluated with a fixed operator set. Never code.
+# The bank's own policy values (internal limits, the SME set, the tech-led alternative) and clause citations are
+# confidential: they live in a private overlay (settings.policy_overlay, under data/private) merged over this file
+# (s7_policy/loader.py). This file keeps the problem statement's thresholds.
 rules_version: "0.1.0-draft"
 policy_version: "UNCONFIRMED"
 rules:
@@ -29,6 +32,7 @@ rules:
     threshold: {value: "0"}
     price_band: none
     on_missing: manual_review
+    years_basis: as_presented  # decision 14 Dec 2026: a year presented only standalone (Tonbo FY24) counts, noted
   - id: R4
     description: Post-issue free float >= 10%
     clause: "Problem statement, Task 4"
@@ -61,3 +65,60 @@ rules:
     threshold: {value: "0.95"}
     price_band: both_before_allotment
     on_missing: conditional
+  # Qualitative conditions of the bank's policy (decision 14 Dec 2026): checklist items, Manual review with the
+  # offer document's pages in the named sections as evidence until the reviewer records checklist.<item> as
+  # confirmed (Pass) or not_met (Fail). Clause citations come from the bank's overlay.
+  - id: RBI_DEFAULTER
+    description: Issuer, promoters and directors not on the RBI wilful defaulter list
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.rbi_defaulter
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Outstanding litigation, Promoters and promoter group]
+  - id: TRACK_RECORD
+    description: Track record of the issuer and its promoters
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.track_record
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Promoters and promoter group, Our business]
+  - id: LITIGATION
+    description: No material legal proceedings against the issuer, promoters or directors
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.litigation
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Outstanding litigation]
+  - id: DEFAULTS
+    description: No defaults in repayment of borrowings by the issuer
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.defaults
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Outstanding litigation, Risk factors]
+  - id: LISTING
+    description: Shares to be listed on a recognised stock exchange
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.listing
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Cover page, Offer structure]
+  - id: CONFLICT_OF_INTEREST
+    description: No conflict of interest with the bank
+    clause: "Bank policy extract (clause in the bank overlay)"
+    input: checklist.conflict_of_interest
+    operator: checklist
+    threshold: {}
+    price_band: none
+    on_missing: manual_review
+    evidence: [Management, Promoters and promoter group]

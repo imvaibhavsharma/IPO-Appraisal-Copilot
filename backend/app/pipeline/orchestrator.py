@@ -29,7 +29,6 @@ Status:   in progress (see docs/file-ownership.md)
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
-from pathlib import Path
 from typing import Any
 
 import pymupdf
@@ -171,6 +170,7 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
                          llm_provider=llm_provider, record_llm=record_llm)
     resolved = resolve_case(session, case_id)
     again = _read_promoter_rows(session, storage, case_id, docs, out) > 0
+    again = _read_promoter_offered(session, storage, case_id, docs, out) > 0 or again
     if bank_docs:
         out.documents += len(bank_docs)
         out.table_candidates += _read_bank_files(session, storage, case_id, bank_docs, out.issues)
@@ -205,6 +205,27 @@ def _read_promoter_rows(session: Session, storage: Storage, case_id: Any, docs: 
                                           rhp_pre_shares=pre if isinstance(pre, Decimal) else None)
     out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
     added = text_fields.store_candidates(session, case_id, doc, res, action="document.promoter_rows_read")
+    out.text_candidates += len(added)
+    return len(added)
+
+
+def _read_promoter_offered(session: Session, storage: Storage, case_id: Any, docs: list[Document],
+                           out: ExtractionSummary) -> int:
+    """Shares the promoters and the promoter group offer for sale, from the latest RHP's cover offer sentence,
+    checked against the resolved offer for sale share count (text_fields.promoter_offered); 0 when no RHP."""
+    from app.models.enums import Availability
+    from app.pipeline.s5_validate.resolver import latest_fields
+
+    rhps = [d for d in docs if d.doc_type == DocumentType.RHP]
+    if not rhps:
+        return 0
+    ofs = next((f.value for f in latest_fields(session, case_id)
+                if f.field_name == "issue.ofs_shares" and f.availability == Availability.AVAILABLE), None)
+    doc = rhps[-1]                                     # in ingestion order: the later RHP wins
+    res = text_fields.promoter_offered(text_fields.load_pages(session, storage, doc),
+                                       ofs_shares=ofs if isinstance(ofs, Decimal) else None)
+    out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+    added = text_fields.store_candidates(session, case_id, doc, res, action="document.promoter_offered_read")
     out.text_candidates += len(added)
     return len(added)
 
@@ -263,17 +284,16 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
                  record_llm: bool = False) -> GenerateSummary:
     """Stages 6–8 inline. The caller commits. amount_tested is the analyst's assumption for headroom tests;
     when not given, the case's stored amount tested (Case.amount_tested) is used."""
-    import yaml
 
     from app.core.audit_chain import append_event
     from app.core.hashing import sha256_bytes
     from app.models.case import Case
-    from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+    from app.pipeline.s6_calculate.bank_metrics import params_from_ruleset
     from app.pipeline.s6_calculate.engine import Value
     from app.pipeline.s6_calculate.records import calculate_case
     from app.pipeline.s7_policy.conclusion import conclude
     from app.pipeline.s7_policy.loader import load_rules
-    from app.pipeline.s7_policy.records import evaluate_case
+    from app.pipeline.s7_policy.records import board_of, evaluate_case
     from app.pipeline.s8_generate import excel_recalc, excel_working, ic_note, narrative
     from app.pipeline.s8_generate.freeze import draft_reasons, freeze, load_frozen
     from app.pipeline.s8_generate.stamping import make_stamp
@@ -283,7 +303,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         amount_tested = case.amount_tested
     extra = [Value("case.amount_tested", amount_tested)] if amount_tested is not None else []
     calc = calculate_case(session, case_id, extra=extra)
-    rules = load_rules()
+    rules = load_rules(board=board_of(case))
     evaluate_case(session, case_id, calc.results, rules=rules)
     cv = freeze(session, case_id)
     frozen = load_frozen(session, cv)
@@ -295,8 +315,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
                        template_version=case.template_version or ic_note.TEMPLATE_VERSION,
                        generated_at=generated_at or datetime.now(UTC), issuer=legal)
     conclusion = conclude(frozen.tests, policy_confirmed=rules.confirmed).text
-    params = params_from_policy(yaml.safe_load((Path(__file__).resolve().parents[1] / "catalogue" /
-                                                "policy_rules.yaml").read_text(encoding="utf-8")))
+    params = params_from_ruleset(rules)
     assumptions = {f"param.{k}": v for k, v in params.items()}
     if amount_tested is not None:
         assumptions["case.amount_tested"] = amount_tested

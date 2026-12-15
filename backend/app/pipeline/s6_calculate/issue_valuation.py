@@ -213,6 +213,17 @@ def promoter_pre_pct(held: Decimal, total: Decimal) -> Decimal:
     return div(held, total)
 
 
+@metric("promoter_post_shares_derived")
+def promoter_post_shares_derived(pre: Decimal, offered: Decimal) -> tuple[Decimal, str]:
+    """Promoter and promoter group shares after the offer: the RHP's pre-offer holding less the shares they offer
+    for sale (a fresh issue adds no promoter shares). Assumes the offer for sale is fully subscribed, as the ad's
+    post-offer rows do; the printed rows, where read, win and are checked against it."""
+    if offered > pre:
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED,
+                            "promoters offer more shares than they hold before the offer")
+    return pre - offered, "derived: RHP pre-offer holding less the shares offered for sale (full subscription)"
+
+
 @metric("promoter_post_pct")
 def promoter_post_pct(held: Decimal, post_issue_shares: Decimal) -> Decimal:
     return div(held, post_issue_shares)

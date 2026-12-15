@@ -235,7 +235,7 @@ def test_catalogue_derived_entries_name_registered_metrics_with_catalogued_input
     keys = {f.key for f in cat}
     derived = {f.key: f.derived for f in cat if f.derived}
     assert set(derived) == {"financial.pat_attributable_to_owners", "financial.total_borrowings",
-                            "issue.qib_portion_shares"}
+                            "issue.qib_portion_shares", "shareholding.promoter_post_shares"}
     for field, (metric, inputs, when) in derived.items():
         assert metric in reg.keys() and set(inputs) <= keys and set(inputs) <= set(reg[metric].input_keys)
         assert any(field in g and f"metric.{metric}" in g for s in reg for g in s.input_groups)   # used as alternative

@@ -31,10 +31,8 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
-import yaml
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -44,12 +42,11 @@ from app.models.enums import ExceptionStatus, ExceptionType, PriceBasis, Severit
 from app.models.enums import MetricExceptionStatus as MS
 from app.models.exception import ExceptionRecord
 from app.pipeline.s5_validate.resolver import field_values, latest_fields
-from app.pipeline.s6_calculate.bank_metrics import params_from_policy
+from app.pipeline.s6_calculate.bank_metrics import params_from_ruleset
 from app.pipeline.s6_calculate.engine import DERIVED_CONFLICT, MetricResult, Results, Value, compute
 
 ACTOR = "system:s6_calculate"
 RETIRED_NOTE = "retired: not produced by the latest calculation run (its inputs changed)"
-_POLICY = Path(__file__).resolve().parents[2] / "catalogue" / "policy_rules.yaml"
 
 
 @dataclass
@@ -156,8 +153,12 @@ def store_results(session: Session, case_id: Any, results: Iterable[MetricResult
 
 def calculate_case(session: Session, case_id: Any, *, extra: Iterable[Value] = ()) -> StoredMetrics:
     """The engine on the case's latest fields (plus `extra` inputs such as the amount tested), stored."""
+    from app.models.case import Case
+    from app.pipeline.s7_policy.loader import load_rules
+
     values = [*field_values(latest_fields(session, case_id)), *extra]
-    params = params_from_policy(yaml.safe_load(_POLICY.read_text(encoding="utf-8")))
+    case = session.get(Case, case_id)
+    params = params_from_ruleset(load_rules(board=case.ipo_type.value if case and case.ipo_type else None))
     out = store_results(session, case_id, compute(values, params=params))
     out.exceptions = raise_derived_conflicts(session, case_id, out.records)
     return out

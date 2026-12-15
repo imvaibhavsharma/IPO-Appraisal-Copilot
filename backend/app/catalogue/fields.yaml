@@ -5,6 +5,17 @@ fields:
   - {key: issuer.legal_name, label: "Legal name", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.cin, label: "CIN", group: issuer, type: text, critical: true, slice: true}
   - {key: issuer.industry, label: "Industry (bank classification)", group: issuer, type: text, critical: true, slice: true}
+  # Whether the issuer is technology-led, for the policy's shorter profitability record: a reviewer's judgement,
+  # never extracted (decision 14 Dec 2026). Read by a rule's alternative (s7_policy/loader.py).
+  - {key: issuer.tech_led, label: "Technology-led issuer (reviewer judgement)", group: issuer, type: "enum[yes,no]", critical: false, slice: false}
+  # Checklist confirmations (decision 15 Dec 2026): the reviewer records each qualitative policy condition from the
+  # evidence pages the checklist rule links; none recorded leaves the rule at Manual review.
+  - {key: checklist.rbi_defaulter, label: "Not on the RBI wilful defaulter list (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
+  - {key: checklist.track_record, label: "Track record of the issuer and promoters (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
+  - {key: checklist.litigation, label: "No material legal proceedings (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
+  - {key: checklist.defaults, label: "No defaults in repayment (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
+  - {key: checklist.listing, label: "Listing on a recognised exchange (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
+  - {key: checklist.conflict_of_interest, label: "No conflict of interest with the bank (reviewer judgement)", group: checklist, type: "enum[confirmed,not_met]", critical: false, slice: false}
   - {key: issuer.nse_symbol, label: "NSE symbol", group: issuer, type: text, critical: false, slice: true}
   - {key: issuer.registered_office, label: "Registered office", group: issuer, type: text, critical: false, slice: true}
   - {key: issuer.promoters, label: "Promoters", group: issuer, type: list, critical: false, slice: true}
@@ -46,7 +57,9 @@ fields:
   - {key: shareholding.pre_issue_shares, label: "Pre-issue shares", group: shareholding, type: count, critical: true, slice: true}
   - {key: shareholding.promoter_pre_pct, label: "Promoter and promoter group holding (pre-issue)", group: shareholding, type: ratio, critical: true, slice: true}
   - {key: shareholding.promoter_pre_shares, label: "Promoter and promoter group shares (pre-issue)", group: shareholding, type: count, critical: false, slice: false}
-  - {key: shareholding.promoter_post_shares, label: "Promoter and promoter group shares (post-issue)", group: shareholding, type: count, critical: true, slice: true}
+  - {key: shareholding.promoter_post_shares, label: "Promoter and promoter group shares (post-issue)", group: shareholding, type: count, critical: true, slice: true,
+     derived: {metric: promoter_post_shares_derived, from: [shareholding.promoter_pre_shares, issue.promoter_ofs_shares]}}
+  - {key: issue.promoter_ofs_shares, label: "Shares offered by the promoters and promoter group", group: issue, type: count, critical: false, slice: false}
   - {key: financial.revenue_from_operations, label: "Revenue from operations", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.other_income, label: "Other income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.total_income, label: "Total income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
