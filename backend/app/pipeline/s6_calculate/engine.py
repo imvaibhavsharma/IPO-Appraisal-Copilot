@@ -205,6 +205,9 @@ def evaluate(spec: MetricSpec, args: Mapping[str, Value | None], *, basis: Repor
         kwargs["years"] = Decimal(period.end.year - other_period.end.year)
         note = f"{other_period.label} to {period.label}"
     for name in spec.params:
+        if name not in (params or {}) and name in spec.optional_params:
+            return done(None, MS.UNSUPPORTED, f"no {name} in the policy rules: the bank's limit percentages come "
+                                              f"from its policy overlay")
         kwargs[name] = (params or {})[name]
     kwargs.update(spec.constants)
 
@@ -389,7 +392,7 @@ def compute(values: Iterable[Value], *, params: Mapping[str, Decimal] | None = N
     for name, value in params.items():
         if not isinstance(value, Decimal):
             raise TypeError(f"parameter {name} must be Decimal, not {type(value).__name__}")
-    needed = {p for spec in registry for p in spec.params}
+    needed = {p for spec in registry for p in spec.params if p not in spec.optional_params}
     if missing := needed - params.keys():
         raise ValueError(f"missing calculation parameters: {sorted(missing)}")
     return _Run(values, registry, bases, fy_end_month).run(params)

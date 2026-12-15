@@ -36,7 +36,8 @@ def fingerprint(rules: Any) -> str:
     body = [{"id": r.id, "input": r.input, "operator": r.operator, "threshold": dict(r.threshold),
              "price_band": r.price_band, "clause": r.clause, "years_basis": r.years_basis,
              "alternative": dict(r.alternative) if r.alternative else None} for r in rules.rules]
-    raw = json.dumps({"rules_version": rules.rules_version, "rules": body}, sort_keys=True, default=str)
+    raw = json.dumps({"rules_version": rules.rules_version, "rules": body,
+                      "bank_limits": [list(x) for x in getattr(rules, "bank_limits", ())]}, sort_keys=True, default=str)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

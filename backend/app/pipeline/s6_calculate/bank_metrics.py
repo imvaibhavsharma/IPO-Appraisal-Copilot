@@ -36,6 +36,55 @@ def lots_down(shares: Decimal, lot_size: Decimal) -> Decimal:
     return (div(shares, lot_size) // 1) * lot_size
 
 
+# --- the bank's own limits (decision 15 Dec 2026): percentage from the policy overlay x the bank figure ---------
+@metric("bank_limit_direct_cme")
+def bank_limit_direct_cme(base: Decimal, direct_cme_pct: Decimal) -> Decimal:
+    return base * direct_cme_pct
+
+
+@metric("bank_limit_total_cme")
+def bank_limit_total_cme(base: Decimal, total_cme_pct: Decimal) -> Decimal:
+    return base * total_cme_pct
+
+
+@metric("bank_limit_single_ipo")
+def bank_limit_single_ipo(base: Decimal, single_ipo_pct: Decimal) -> Decimal:
+    return base * single_ipo_pct
+
+
+@metric("bank_limit_mainboard_ipo")
+def bank_limit_mainboard_ipo(base: Decimal, mainboard_ipo_pct: Decimal) -> Decimal:
+    return base * mainboard_ipo_pct
+
+
+@metric("bank_limit_sme_ipo")
+def bank_limit_sme_ipo(base: Decimal, sme_ipo_pct: Decimal) -> Decimal:
+    return base * sme_ipo_pct
+
+
+@metric("bank_limit_single_borrower")
+def bank_limit_single_borrower(base: Decimal, single_borrower_pct: Decimal) -> Decimal:
+    return base * single_borrower_pct
+
+
+@metric("bank_limit_group_borrower")
+def bank_limit_group_borrower(base: Decimal, group_borrower_pct: Decimal) -> Decimal:
+    return base * group_borrower_pct
+
+
+@metric("bank_available_direct_cme", "bank_available_total_cme", "bank_available_mainboard_ipo",
+        "bank_available_sme_ipo")
+def bank_available(limit: Decimal, current: Decimal) -> Decimal:
+    """Limit less the current exposure the bank states for it (negative: the limit is exceeded)."""
+    return limit - current
+
+
+@metric("bank_net_worth_implied")
+def bank_net_worth_implied(exposure: Decimal, pct_of_net_worth: Decimal) -> Decimal:
+    """The net worth the CME deck implies: its exposure over its own utilisation (% of net worth)."""
+    return div(exposure, pct_of_net_worth)
+
+
 @metric("bank_holding_post_allotment")
 def bank_holding_post_allotment(existing_shares: Decimal, allotted_shares: Decimal,
                                 post_issue_shares: Decimal) -> Decimal:
@@ -155,7 +204,8 @@ def pending_commitments_total(commitments: Iterable[Any], *, snapshot_as_on: dat
 def params_from_ruleset(rules: Any) -> dict[str, Decimal]:
     """As params_from_policy, from a loaded RuleSet (the committed rules merged with the bank's overlay and the
     case's board type: an SME holding limit reaches the metrics too)."""
-    return params_from_policy({"rules": [{"input": r.input, "threshold": dict(r.threshold)} for r in rules.rules]})
+    out = params_from_policy({"rules": [{"input": r.input, "threshold": dict(r.threshold)} for r in rules.rules]})
+    return {**out, **{name: value for name, value, _ in getattr(rules, "bank_limits", ())}}
 
 
 def params_from_policy(rules: Mapping[str, Any]) -> dict[str, Decimal]:

@@ -37,6 +37,7 @@ CASE_INPUTS = frozenset({"case.price", "case.amount_tested"})
 CONTEXT_ARGS = {"days": {"each", "latest_fy"}, "years": {"span"}}   # argument -> period rules that supply it
 SUFFIXES = {"prior": "pair", "first": "span"}
 _SPEC_KEYS = frozenset({"key", "formula", "excel", "unit", "period", "price_basis", "inputs", "na_as_zero", "params",
+                        "bank_params",
                         "constants", "note", "display", "definition_source"})
 DISPLAY_UNITS = frozenset({"crore", "lakh", "pct", "x", "inr", "shares", "days"})
 DISPLAY_ROUNDING = frozenset({"half_up", "truncate", "down"})
@@ -101,6 +102,7 @@ class MetricSpec:
     na_as_zero: frozenset[str] = frozenset()
     params: tuple[str, ...] = ()
     constants: Mapping[str, str] = field(default_factory=dict)
+    optional_params: frozenset[str] = frozenset()   # bank_params: from the bank's policy overlay; absent -> Unsupported
     note: str | None = None
     display: Mapping[str, Any] | None = None      # {unit, dp, rounding}: display only; results stay unrounded
     definition_source: str | None = None          # where the definition comes from (bank working, RHP, design)
@@ -166,7 +168,8 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
     if period not in PERIOD_RULES or price not in PRICE_RULES or raw["unit"] not in UNITS:
         raise RegistryError(f"{where}: bad period, price_basis or unit")
     inputs: dict[str, str] = dict(raw.get("inputs") or {})
-    params = tuple(raw.get("params") or ())
+    bank_params = tuple(raw.get("bank_params") or ())
+    params = tuple(raw.get("params") or ()) + bank_params
     constants = {k: str(v) for k, v in (raw.get("constants") or {}).items()}
     na_as_zero = frozenset(raw.get("na_as_zero") or ())
     display = raw.get("display")
@@ -220,7 +223,7 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
 
     return MetricSpec(key=key, formula=raw["formula"], excel=excel, unit=raw["unit"], period=period,
                       price_basis=price, inputs=inputs, func=fn, na_as_zero=na_as_zero, params=params,
-                      constants=constants, note=raw.get("note"), display=display,
+                      constants=constants, note=raw.get("note"), display=display, optional_params=frozenset(bank_params),
                       definition_source=raw.get("definition_source"))
 
 

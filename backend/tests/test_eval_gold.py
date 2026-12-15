@@ -158,3 +158,23 @@ def test_a_section_counts_as_complete_only_when_it_prints_no_gap():
     assert proposal.correct and proposal.got == "present"
     assert risks.found and not risks.correct and risks.got == "present, with gaps (Not available)"
     assert not limits.found and not limits.correct
+
+
+def test_a_bank_limit_is_scored_on_its_limit_current_and_available_through_the_documented_mapping():
+    cr = Decimal("10000000")
+    key = {"limits": [{"limit": "regulatory_direct_cme_20pct", "expected_limit": "2000.00",
+                       "expected_current": "1500.00", "expected_available": "500.00"},
+                      {"limit": "group_borrower_15pct_cf", "expected_limit": "1799.99",
+                       "display": ["crore", 2, "truncate"]},
+                      {"limit": "internal_sme_1_5pct_nw", "expected_limit": "135.00", "expected_current": "1.00"}]}
+    metrics = [metric("bank_limit_direct_cme", str(2000 * cr)), metric("bank_available_direct_cme", str(500 * cr)),
+               metric("bank_limit_group_borrower", str(Decimal("1799.999") * cr)),
+               metric("bank_limit_sme_ipo", str(135 * cr))]
+    fields = [rec("bank.cme_portfolio_tentative", 1500 * cr, "bank", 0, [0, 0, 1, 1]),
+              rec("bank.cme_sme_ipo", Decimal(0), "bank", 0, [0, 0, 1, 1])]
+    cme, group, sme = eval_gold.score_expected(fields, metrics, [], [], key)
+    assert cme.correct and cme.traced and cme.got == "2000.00; current 1500.00; available 500.00"
+    assert group.correct and group.got == "1799.99"                      # the bank truncates this row
+    assert sme.found and not sme.correct and "current 0.00" in sme.got
+    assert set(eval_gold.LIMIT_SOURCES) >= {"regulatory_direct_cme_20pct", "regulatory_cme_40pct",
+                                            "single_borrower_10pct_cf", "statutory_shareholding_30pct"}

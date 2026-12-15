@@ -16,6 +16,10 @@ pending-commitment ledger into commitments; gives the case's bank fields as cite
   appraisal as-of is excluded; allotted counts only after the snapshot date). Names match exactly after
   whitespace and case folding; a missing row is an issue and the field stays missing (R5/R6 then give Manual
   review), never zero. An unresolved industry or group gives no industry or group fields, with the reason.
+- Bank-level figures (decision 15 Dec 2026): rows of category bank_figure (paid-up capital and reserves, net
+  worth, capital funds) and cme (portfolio tentative exposure, main-board IPO exposure, SME IPO exposure, reported
+  exposure, reported exposure % of net worth) give the bank.* fields of BANK_FIGURES, amount in utilisation_inr,
+  cited to the cell; an unknown or repeated name is an issue, never guessed.
 - Point-in-time: a summary dated after the appraisal as-of time gives no candidates (an issue). One as-on date
   per summary; mixed dates are an issue.
 - Simulated data: a file whose notes say "Simulated data" must be ingested as simulated (Document.simulated), so
@@ -53,6 +57,16 @@ CODE_VERSION = "exposure.1"
 ACTOR = "system:s4_extract"
 SIMULATED = "Simulated data"
 SUMMARY_COLUMNS = ("as_on_date", "category", "name", "limit_inr", "utilisation_inr", "clause", "notes")
+# Bank-level figures (decision 15 Dec 2026): category, name as written (case and spaces ignored) -> field, unit.
+# The amount is in utilisation_inr (the figure as the bank states it); notes carry its source and caveat.
+BANK_FIGURES = {("bank_figure", "paid-up capital and reserves"): ("bank.paid_up_capital_reserves", "INR"),
+                ("bank_figure", "net worth"): ("bank.net_worth", "INR"),
+                ("bank_figure", "capital funds"): ("bank.capital_funds", "INR"),
+                ("cme", "portfolio tentative exposure"): ("bank.cme_portfolio_tentative", "INR"),
+                ("cme", "main-board ipo exposure"): ("bank.cme_mainboard_ipo", "INR"),
+                ("cme", "sme ipo exposure"): ("bank.cme_sme_ipo", "INR"),
+                ("cme", "reported exposure"): ("bank.cme_reported", "INR"),
+                ("cme", "reported exposure % of net worth"): ("bank.cme_reported_pct_net_worth", "ratio")}
 LEDGER_COLUMNS = ("commitment_ref", "issuer", "group", "industry", "amount_inr", "status", "as_of", "notes")
 _EXCEL_EPOCH = date(1899, 12, 30)
 
@@ -284,6 +298,20 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
         out.candidates.append(BankCandidate(field_name, r.utilisation, r.utilisation_cell.raw, unit,
                                             (r.utilisation_cell,), f"{label}: {r.category}, {r.name}"[:80],
                                             f"exposure.{r.category}", scope))
+
+    seen: set[str] = set()
+    for r in summary.rows:
+        if r.category not in {c for c, _ in BANK_FIGURES}:
+            continue
+        known = BANK_FIGURES.get((r.category, _norm(r.name)))
+        if known is None:
+            out.issues.append(f"{r.category} row {r.name!r} (row {r.row}) is not a known bank figure: not read")
+        elif known[0] in seen:
+            out.issues.append(f"{known[0]}: more than one {r.category} row named {r.name!r}: not read")
+            out.candidates = [c for c in out.candidates if c.field_name != known[0]]
+        else:
+            seen.add(known[0])
+            add(known[0], r, known[1])
 
     holding = row("holding_shares", issuer)
     if holding is None:

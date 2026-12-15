@@ -227,3 +227,29 @@ def test_ambiguous_industry_with_nil_exposure_in_every_candidate_is_resolved_wit
         other = bank_fields(*files, **kw)
         assert other.industry_mapping.status == AMBIGUOUS
         assert "bank.industry_utilisation" not in by_field(other)
+
+
+BANK_ROWS = (b"as_on_date,category,name,limit_inr,utilisation_inr,clause,notes\n"
+             b"2026-09-30,holding_shares,Tonbo Imaging India Limited,,0,C,\n"
+             b"2026-09-30,bank_figure,Net worth,,90000000000,C,bank working (synthetic)\n"
+             b"2026-09-30,bank_figure,Paid-up capital and reserves,,100000000000,C,\n"
+             b"2026-09-30,bank_figure,Capital funds,,120000000000,C,\n"
+             b"2026-09-30,cme,Portfolio tentative exposure,,15000000000,C,includes pending IPO amounts\n"
+             b"2026-09-30,cme,Reported exposure,,6000000000,C,CME deck as on 30 Sep\n"
+             b"2026-09-30,cme,Reported exposure % of net worth,,0.065,C,CME deck\n"
+             b"2026-09-30,cme,Main-board IPO exposure,,12000000000,C,\n"
+             b"2026-09-30,cme,SME IPO exposure,,0,C,\n"
+             b"2026-09-30,cme,Something else,,1,C,\n")
+
+
+def test_bank_figures_and_cme_rows_become_cited_bank_fields_and_unknown_names_are_reported():
+    summary = read_exposure(BANK_ROWS, "exposure_summary.csv")
+    found = bank_fields(summary, None, issuer=TONBO, industry=None, group=None, as_of=AS_OF)
+    got = by_field(found)
+    assert got["bank.net_worth"].value == D("90000000000") and got["bank.net_worth"].cells[0].ref == "E3"
+    assert got["bank.cme_portfolio_tentative"].value == D("15000000000")
+    assert got["bank.cme_reported_pct_net_worth"].value == D("0.065")
+    assert got["bank.cme_reported_pct_net_worth"].base_unit == "ratio"
+    assert {"bank.paid_up_capital_reserves", "bank.capital_funds", "bank.cme_reported", "bank.cme_mainboard_ipo",
+            "bank.cme_sme_ipo"} <= set(got)
+    assert any("cme row 'Something else'" in i and "not a known bank figure" in i for i in found.issues)

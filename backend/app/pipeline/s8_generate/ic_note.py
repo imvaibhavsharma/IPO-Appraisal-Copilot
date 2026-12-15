@@ -66,9 +66,6 @@ DOC_SHORT = {"rhp": "RHP", "drhp": "DRHP", "rhp_addendum": "RHP addendum", "pric
              "investment_policy": "Investment policy"}
 NARRATIVE_PENDING = ("AI narrative not generated: the narrative guard (placeholders filled by code, every number "
                      "post-checked) is not built yet. To be written by the reviewer.")
-BANK_PENDING = ("Bank-level figures (paid-up capital and reserves, net worth, capital funds, the current capital "
-                "market exposure) are inputs from the bank's files, cited to them; none is filed for this version, "
-                "so these limits are not computed. Pending the bank's confirmation.")
 
 
 def load_sections(path: Path | None = None) -> list[dict[str, Any]]:
@@ -346,10 +343,50 @@ def _narrative(doc: Any, n: Any) -> None:
                           f"are listed in the exceptions.").runs[0].italic = True
 
 
+def _limit_table(doc: Any, rows: list[dict[str, Any]], metrics: list[Any], fields: list[Any],
+                 docs: dict[Any, Any], clauses: dict[str, str]) -> tuple[list[Any], list[Any]]:
+    """The bank's limits (decision 15 Dec 2026): limit (its % from the bank's overlay x the bank figure), the
+    current exposure the bank states for it with its caveat and citation, and the amount available. A limit the
+    version cannot compute says why below the table (Not available), never a guess."""
+    by_metric = {m.metric: m for m in metrics if m.price_basis == PriceBasis.NONE}
+    by_field = {f.field_name: f for f in fields if f.availability == Availability.AVAILABLE}
+    t = doc.add_table(rows=1, cols=5)
+    t.style = "Light Grid Accent 1"
+    for i, h in enumerate(("Limit", "Clause", "Limit amount", "Current exposure", "Available")):
+        t.rows[0].cells[i].text = h
+    used_m: list[Any] = []
+    used_f: list[Any] = []
+    missing: list[str] = []
+
+    def shown(m: Any) -> str:
+        return display(m.result, m.unit) if m is not None and m.result is not None else "Not available"
+
+    for r in rows:
+        lim = by_metric.get(r["limit"])
+        avail = by_metric.get(r["available"]) if r.get("available") else None
+        cur = by_field.get(r["current"]) if r.get("current") else None
+        used_m += [m for m in (lim, avail) if m is not None and m not in used_m]
+        if cur is not None and cur not in used_f:
+            used_f.append(cur)
+        cells = t.add_row().cells
+        cells[0].text, cells[1].text, cells[2].text = r["label"], clauses.get(r.get("param", ""), ""), shown(lim)
+        if r.get("current"):
+            note = "; ".join(x for x in (r.get("caveat"), _cite(cur, docs) if cur is not None else None) if x)
+            cells[3].text = (display(cur.value, cur.unit) if cur is not None else "Not available") + \
+                (f" ({note})" if note else "")
+        cells[4].text = shown(avail) if r.get("available") else ""
+        if lim is None or lim.result is None:
+            why = lim.note if lim is not None and lim.note else "not computed in this version"
+            missing.append(f"{r['label']}: Not available ({why})")
+    for line in missing:
+        _tag(doc.add_paragraph(line), "Not available")
+    return used_m, used_f
+
+
 def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclusion: str,
                sections: list[dict[str, Any]] | None = None, narratives: dict[str, Any] | None = None,
                evidence: dict[str, list[dict[str, Any]]] | None = None,
-               memo_date: Any = None) -> tuple[bytes, list[dict[str, Any]]]:
+               memo_date: Any = None, limit_clauses: dict[str, str] | None = None) -> tuple[bytes, list[dict[str, Any]]]:
     """The IC Note .docx and, per section, the records it cited (for the IC Note Section records). narratives:
     by narrative name (Strengths, Key risks); evidence: offer document pages by section (records.evidence_pages)."""
     docs = {d.id: d for d in documents}
@@ -437,8 +474,13 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
             else:
                 _tag(doc.add_paragraph("No deviation recorded against any rule in this version."), "Calculated")
             tags.append("Calculated")
-        elif builder == "bank_limits":
-            _tag(doc.add_paragraph(BANK_PENDING), "Not available")
+        if spec.get("limit_rows"):
+            _part(doc, "The bank's limits")
+            m_used, f_used = _limit_table(doc, spec["limit_rows"], frozen.metrics, frozen.fields, docs,
+                                          limit_clauses or {})
+            metrics_used += m_used
+            fields_used += f_used
+            tags.append("Calculated")
         if spec.get("facts"):
             fields_used += _facts(doc, spec["facts"], frozen.fields, docs)
             tags.append("Extracted")

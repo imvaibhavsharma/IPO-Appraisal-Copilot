@@ -5,9 +5,10 @@
 # (Calculated, from the frozen records) and the reviewer's judgement (an empty box, never filled by the system).
 #
 # Keys per section: name; facts (field keys or prefixes "issue.*"); calculations (metric keys); builder (memo,
-# limits, policy, deviation, bank_limits, recommendation, sign_off, annexure, anchors, financials); narrative (the
-# AI narrative it prints: Strengths or Key risks); evidence (offer document sections whose pages are listed for
-# the reviewer); judgement (what the reviewer writes in the box).
+# limits, policy, deviation, recommendation, sign_off, annexure, anchors, financials); limit_rows (the bank's
+# limits table: label, param (its % in the bank's overlay), limit and available metrics, current field, caveat);
+# narrative (the AI narrative it prints: Strengths or Key risks); evidence (offer document sections whose pages
+# are listed for the reviewer); judgement (what the reviewer writes in the box).
 template_version: "bank-order.1"
 memo: {to: "Investment Committee", from: "Treasury Front Office"}
 sections:
@@ -61,11 +62,25 @@ sections:
     builder: limits
     calculations: [allotment_amount_25x, industry_group_exposure_after, bank_holding_post_allotment,
                    max_holding_shares]
+    # The bank's limits table (decision 15 Dec 2026): current exposure = the portfolio tentative exposure, which
+    # includes pending IPO amounts (the bank's working); percentages and clauses from the bank's policy overlay.
+    limit_rows:
+      - {label: "Direct capital market exposure (regulatory)", param: direct_cme_pct, limit: bank_limit_direct_cme,
+         current: bank.cme_portfolio_tentative, available: bank_available_direct_cme,
+         caveat: "portfolio tentative exposure, includes pending IPO amounts"}
+      - {label: "Single IPO (internal)", param: single_ipo_pct, limit: bank_limit_single_ipo,
+         available: bank_limit_single_ipo}
+      - {label: "Total main-board IPOs (internal)", param: mainboard_ipo_pct, limit: bank_limit_mainboard_ipo,
+         current: bank.cme_mainboard_ipo, available: bank_available_mainboard_ipo,
+         caveat: "current main-board IPO holdings (the bank's working)"}
+      - {label: "SME IPOs (internal)", param: sme_ipo_pct, limit: bank_limit_sme_ipo, current: bank.cme_sme_ipo,
+         available: bank_available_sme_ipo}
   - name: Current exposure summary
     facts: [bank.existing_holding_shares, bank.industry_category, bank.industry_utilisation,
             bank.industry_pending_commitments, bank.group_utilisation, bank.group_pending_commitments]
   - name: Capital market exposure
-    builder: bank_limits
+    facts: [bank.cme_reported, bank.cme_reported_pct_net_worth, bank.cme_portfolio_tentative, bank.net_worth]
+    calculations: [bank_net_worth_implied]
     judgement: "The bank's outstanding capital market exposure (policy: required content)."
   - name: Proposal
     facts: [issue.refund_date, issue.listing_date]
@@ -81,8 +96,16 @@ sections:
   - name: Deviation
     builder: deviation
   - name: Regulatory limits
-    builder: bank_limits
     calculations: [statutory_cap_issuer_fv, max_holding_fv_amount]
+    # The regulatory table (decision 15 Dec 2026): current exposure = the reported CME as on the deck's date.
+    limit_rows:
+      - {label: "Aggregate capital market exposure", param: total_cme_pct, limit: bank_limit_total_cme,
+         current: bank.cme_reported, available: bank_available_total_cme,
+         caveat: "reported capital market exposure, as on the CME deck's date"}
+      - {label: "Direct capital market exposure", param: direct_cme_pct, limit: bank_limit_direct_cme,
+         current: bank.cme_reported, caveat: "reported capital market exposure, as on the CME deck's date"}
+      - {label: "Single borrower", param: single_borrower_pct, limit: bank_limit_single_borrower}
+      - {label: "Group borrower", param: group_borrower_pct, limit: bank_limit_group_borrower}
   - name: Recommendation
     builder: recommendation
     calculations: [max_application_shares_lot, application_shares]

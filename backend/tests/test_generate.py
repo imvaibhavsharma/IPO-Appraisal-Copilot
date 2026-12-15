@@ -662,3 +662,38 @@ def test_a_field_the_documents_do_not_print_points_to_its_derivation_not_to_not_
     assert "Not printed; derived in System calculations (Promoter post shares derived)" in derived
     assert "[Calculated]" in derived and "Not available" not in derived
     assert missing.endswith("Not available  [Not available]")
+
+
+def test_a_limit_table_shows_limit_current_with_its_caveat_and_available_and_says_why_a_limit_is_missing():
+    from types import SimpleNamespace
+
+    from docx import Document as Docx
+
+    from app.models.enums import Availability, PriceBasis
+    from app.pipeline.s8_generate.ic_note import _limit_table
+
+    cr = Decimal("10000000")
+
+    def m(name, value, note=None):
+        return SimpleNamespace(metric=name, result=value, unit="INR", is_nm=False, price_basis=PriceBasis.NONE,
+                               exception_status=SimpleNamespace(value="Unsupported"), note=note)
+
+    cur = SimpleNamespace(field_name="bank.cme_portfolio_tentative", value=1500 * cr, unit="INR",
+                          availability=Availability.AVAILABLE, source_document_id=None, page_label=None,
+                          page_index=None)
+    rows = [{"label": "Direct capital market exposure", "param": "direct_cme_pct", "limit": "bank_limit_direct_cme",
+             "current": "bank.cme_portfolio_tentative", "available": "bank_available_direct_cme",
+             "caveat": "portfolio tentative exposure, includes pending IPO amounts"},
+            {"label": "Group borrower", "param": "group_borrower_pct", "limit": "bank_limit_group_borrower"}]
+    metrics = [m("bank_limit_direct_cme", 2000 * cr), m("bank_available_direct_cme", 500 * cr),
+               m("bank_limit_group_borrower", None, "no group_borrower_pct in the policy rules")]
+    doc = Docx()
+    used_m, used_f = _limit_table(doc, rows, metrics, [cur], {}, {"direct_cme_pct": "Policy p1"})
+    (table,) = doc.tables
+    first = [c.text for c in table.rows[1].cells]
+    assert first[0] == "Direct capital market exposure" and first[1] == "Policy p1"
+    assert "includes pending IPO amounts" in first[3] and first[2] != first[4]
+    assert [c.text for c in table.rows[2].cells][2] == "Not available"
+    assert any(p.text.startswith("Group borrower: Not available (no group_borrower_pct") and
+               p.text.endswith("[Not available]") for p in doc.paragraphs)
+    assert len(used_m) == 3 and used_f == [cur]

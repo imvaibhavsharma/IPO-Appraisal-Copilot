@@ -755,3 +755,110 @@ metrics:
     inputs: {industry_utilisation: bank.industry_utilisation, industry_pending: bank.industry_pending_commitments,
              allotment: metric.allotment_amount_25x, group_utilisation: bank.group_utilisation,
              group_pending: bank.group_pending_commitments}
+  # The bank's own limits (decision 15 Dec 2026). The percentage is the bank's (its policy overlay, bank_params:
+  # absent -> Unsupported, never guessed); the base and the current exposure are bank figures from its files, cited.
+  # Limits table: the portfolio tentative exposure (includes pending IPO amounts); regulatory table: the reported
+  # CME as on the deck's date. The two are kept apart and their difference is an exception (bank_figures.py).
+  - key: bank_limit_direct_cme
+    definition_source: "policy extract 8.6 (vi) Regulatory; bank IC Note limits and regulatory tables"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Paid-up capital and reserves x direct CME limit %"
+    excel: '={base}*{direct_cme_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.paid_up_capital_reserves}
+    bank_params: [direct_cme_pct]
+  - key: bank_limit_total_cme
+    definition_source: "bank IC Note regulatory limits table; CME deck"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Paid-up capital and reserves x aggregate CME limit %"
+    excel: '={base}*{total_cme_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.paid_up_capital_reserves}
+    bank_params: [total_cme_pct]
+  - key: bank_limit_single_ipo
+    definition_source: "policy extract 8.6 (vi) Internal limit; bank IC Note limits table"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Net worth x single IPO internal limit %"
+    excel: '={base}*{single_ipo_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.net_worth}
+    bank_params: [single_ipo_pct]
+  - key: bank_limit_mainboard_ipo
+    definition_source: "policy extract 8.6 (vi) Internal limit; bank IC Note limits table"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Net worth x total main-board IPO internal limit %"
+    excel: '={base}*{mainboard_ipo_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.net_worth}
+    bank_params: [mainboard_ipo_pct]
+  - key: bank_limit_sme_ipo
+    definition_source: "policy extract (vii) SME IPO; bank IC Note limits table"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Net worth x SME IPO internal limit %"
+    excel: '={base}*{sme_ipo_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.net_worth}
+    bank_params: [sme_ipo_pct]
+  - key: bank_limit_single_borrower
+    definition_source: "policy extract 8.6 (iv)/(vi) Regulatory; bank IC Note regulatory limits table"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Capital funds x single borrower limit %"
+    excel: '={base}*{single_borrower_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.capital_funds}
+    bank_params: [single_borrower_pct]
+  - key: bank_limit_group_borrower
+    definition_source: "policy extract 8.6 (iv)/(vi) Regulatory; bank IC Note regulatory limits table"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Capital funds x group borrower limit %"
+    excel: '={base}*{group_borrower_pct}'
+    unit: INR
+    period: none
+    inputs: {base: bank.capital_funds}
+    bank_params: [group_borrower_pct]
+  - key: bank_available_direct_cme
+    definition_source: "bank working IPO Summary and IC Note limits tables (decision 15 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Direct CME limit - portfolio tentative exposure (includes pending IPO amounts)"
+    excel: '={limit}-{current}'
+    unit: INR
+    period: none
+    inputs: {limit: metric.bank_limit_direct_cme, current: bank.cme_portfolio_tentative}
+  - key: bank_available_total_cme
+    definition_source: "bank working IPO Summary and IC Note limits tables (decision 15 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Aggregate CME limit - reported CME (as on the deck's date)"
+    excel: '={limit}-{current}'
+    unit: INR
+    period: none
+    inputs: {limit: metric.bank_limit_total_cme, current: bank.cme_reported}
+  - key: bank_available_mainboard_ipo
+    definition_source: "bank working IPO Summary and IC Note limits tables (decision 15 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Main-board IPO limit - current main-board IPO exposure"
+    excel: '={limit}-{current}'
+    unit: INR
+    period: none
+    inputs: {limit: metric.bank_limit_mainboard_ipo, current: bank.cme_mainboard_ipo}
+  - key: bank_available_sme_ipo
+    definition_source: "bank working IPO Summary and IC Note limits tables (decision 15 Dec 2026)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "SME IPO limit - current SME IPO exposure"
+    excel: '={limit}-{current}'
+    unit: INR
+    period: none
+    inputs: {limit: metric.bank_limit_sme_ipo, current: bank.cme_sme_ipo}
+  - key: bank_net_worth_implied
+    definition_source: "CME deck: exposure stated as a % of net worth (a cross-check of the stated net worth)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Reported CME / its stated utilisation (% of net worth)"
+    excel: '=IF({pct_of_net_worth}=0,"NM",{exposure}/{pct_of_net_worth})'
+    unit: INR
+    period: none
+    inputs: {exposure: bank.cme_reported, pct_of_net_worth: bank.cme_reported_pct_net_worth}

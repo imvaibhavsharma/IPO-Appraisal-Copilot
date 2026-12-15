@@ -722,3 +722,43 @@ def test_gmp_premium_is_a_reviewer_input_with_the_non_reliance_caveat():
     gmp = res.one("gmp_premium_pct", price=UPPER)
     assert gmp.value == D("0.1") and "not relied upon" in gmp.note
     assert not [m for m in run(tonbo()).find("gmp_premium_pct") if m.value is not None]   # never without the input
+
+
+BANK_PARAMS = {"direct_cme_pct": D("0.20"), "total_cme_pct": D("0.40"), "single_ipo_pct": D("0.10"),
+               "mainboard_ipo_pct": D("0.15"), "sme_ipo_pct": D("0.015"), "single_borrower_pct": D("0.10"),
+               "group_borrower_pct": D("0.15")}                    # synthetic, like the bank's overlay supplies
+
+
+def bank_figures():
+    """Synthetic bank figures (crore x 1e7): capital and reserves 10,000; net worth 9,000; capital funds 12,000;
+    portfolio exposure 1,500 (of which main-board IPOs 1,200, SME 0); reported CME 600 = 6.50% of net worth."""
+    cr = D("10000000")
+    return [Value("bank.paid_up_capital_reserves", 10000 * cr), Value("bank.net_worth", 9000 * cr),
+            Value("bank.capital_funds", 12000 * cr), Value("bank.cme_portfolio_tentative", 1500 * cr),
+            Value("bank.cme_mainboard_ipo", 1200 * cr), Value("bank.cme_sme_ipo", D("0")),
+            Value("bank.cme_reported", 600 * cr), Value("bank.cme_reported_pct_net_worth", D("0.065"))]
+
+
+def test_bank_limits_take_their_percentages_from_the_policy_and_their_bases_from_the_bank_figures():
+    cr = D("10000000")
+    res = compute(tonbo() + bank_figures(), params={**PARAMS, **BANK_PARAMS})
+    got = {k: res.one(k).value / cr for k in (
+        "bank_limit_direct_cme", "bank_available_direct_cme", "bank_limit_total_cme", "bank_available_total_cme",
+        "bank_limit_single_ipo", "bank_limit_mainboard_ipo", "bank_available_mainboard_ipo", "bank_limit_sme_ipo",
+        "bank_available_sme_ipo", "bank_limit_single_borrower", "bank_limit_group_borrower")}
+    assert got == {"bank_limit_direct_cme": 2000, "bank_available_direct_cme": 500, "bank_limit_total_cme": 4000,
+                   "bank_available_total_cme": 3400, "bank_limit_single_ipo": 900, "bank_limit_mainboard_ipo": 1350,
+                   "bank_available_mainboard_ipo": 150, "bank_limit_sme_ipo": 135, "bank_available_sme_ipo": 135,
+                   "bank_limit_single_borrower": 1200, "bank_limit_group_borrower": 1800}
+    implied = res.one("bank_net_worth_implied")
+    assert (implied.value / cr).quantize(D("0.01")) == D("9230.77")       # 600 / 6.5%, the deck's own ratio
+    assert [v.key for v in res.one("bank_available_direct_cme").inputs] == ["metric.bank_limit_direct_cme",
+                                                                            "bank.cme_portfolio_tentative"]
+
+
+def test_a_bank_limit_without_its_percentage_in_the_policy_is_unsupported_never_guessed():
+    res = compute(tonbo() + bank_figures(), params=PARAMS)               # the committed rules carry no bank limits
+    lim = res.one("bank_limit_direct_cme")
+    assert lim.value is None and lim.status == MS.UNSUPPORTED and "direct_cme_pct" in lim.note
+    assert res.one("bank_available_direct_cme").value is None
+    assert res.one("stop_loss_trigger_price", price=UPPER).value == D("665.00")     # the rest is unaffected

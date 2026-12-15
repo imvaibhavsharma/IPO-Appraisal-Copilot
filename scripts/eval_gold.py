@@ -17,6 +17,9 @@ Scores extraction against data/gold/*.yaml: field-level accuracy, coverage and c
   key's representation before comparing, and the row shows both. One entry today: R7, where the bank states the
   stop loss per share (₹35) and the rule records the trigger price (₹665 = price × 0.95): stop loss per share =
   trigger × (1 − factor) / factor, the factor being R7's own threshold. Nothing else is converted.
+- Limit rows: LIMIT_SOURCES maps each of the key's limits to the records holding it (the limit metric, the bank
+  field of its current exposure, the available metric); a row is correct when every part the key states matches,
+  in the key's display (default ₹ crore, 2 dp, half up; the bank truncates some rows and the key says so).
 - A field the documents do not print, recorded as "not printed" because catalogue/fields.yaml declares how it is
   derived (`derived: {metric, from}`), is scored on that metric's value, traced to its inputs; the row is labelled
   "derived by <metric>". Only a catalogue-declared derivation is used, and only when the field itself is absent.
@@ -246,6 +249,23 @@ def _stop_loss_per_share(trigger: Decimal, test: Any) -> Decimal | None:
     return trigger * (1 - f) / f if 0 < f < 1 else None
 
 
+# The key's limit rows -> the records that hold them (documented in the module header): the limit's metric, the
+# bank field giving its current exposure, the metric giving the amount available.
+LIMIT_SOURCES: dict[str, dict[str, str]] = {
+    "regulatory_direct_cme_20pct": {"limit": "bank_limit_direct_cme", "current": "bank.cme_portfolio_tentative",
+                                    "available": "bank_available_direct_cme"},
+    "internal_single_ipo_10pct_nw": {"limit": "bank_limit_single_ipo", "available": "bank_limit_single_ipo"},
+    "internal_total_mainboard_15pct_nw": {"limit": "bank_limit_mainboard_ipo", "current": "bank.cme_mainboard_ipo",
+                                          "available": "bank_available_mainboard_ipo"},
+    "internal_sme_1_5pct_nw": {"limit": "bank_limit_sme_ipo", "current": "bank.cme_sme_ipo",
+                               "available": "bank_available_sme_ipo"},
+    "statutory_shareholding_30pct": {"limit": "statutory_cap_issuer_fv"},
+    "regulatory_cme_40pct": {"limit": "bank_limit_total_cme", "current": "bank.cme_reported",
+                             "available": "bank_available_total_cme"},
+    "single_borrower_10pct_cf": {"limit": "bank_limit_single_borrower"},
+    "group_borrower_15pct_cf": {"limit": "bank_limit_group_borrower"},
+}
+
 # rule -> (the key's representation, conversion of the system's recorded value). Documented in the module header.
 EQUIVALENT_REPRESENTATIONS: dict[str, tuple[str, Any]] = {
     "R7": ("stop loss per share", _stop_loss_per_share),
@@ -322,12 +342,28 @@ def score_expected(fields: list[Any], metrics: list[Any], tests: list[Any], sect
                            e.get("status", "scored"), t is not None, ok, ok and bool(t.inputs_used)))
     for e in key.get("limits", []):
         status = e.get("status", "scored")
-        m = _pick(by_metric.get(e["metric"], []), None, None, None) if e.get("metric") else None
-        got = None if m is None or m.is_nm else m.result               # a limit the engine computes (its metric)
-        ok = status == "scored" and got is not None and matches(got, e.get("expected_limit"), e.get("display"))
-        rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"),
-                           shown(got, e.get("display")) if got is not None else None, status, got is not None, ok,
-                           ok and bool(m.inputs)))
+        src = {**LIMIT_SOURCES.get(e["limit"], {}), **({"limit": e["metric"]} if e.get("metric") else {})}
+        disp = e.get("display") or ["crore", 2, "half_up"]
+
+        def metric_value(name: str | None) -> tuple[Any, Any]:
+            m = _pick(by_metric.get(name, []), None, None, None) if name else None
+            return (None if m is None or m.is_nm else m.result), m
+
+        got, m = metric_value(src.get("limit"))
+        ok = status == "scored" and got is not None and matches(got, e.get("expected_limit"), disp)
+        text = shown(got, disp) if got is not None else None
+        for part in ("current", "available"):
+            if f"expected_{part}" not in e or got is None:
+                continue
+            if part == "current":
+                r = _pick(by_field.get(src.get("current"), []), None, None, None)
+                value = r.value if r is not None and r.availability == Availability.AVAILABLE else None
+            else:
+                value = metric_value(src.get("available"))[0]
+            ok = ok and value is not None and matches(value, e[f"expected_{part}"], disp)
+            text += f"; {part} {shown(value, disp) if value is not None else 'missing'}"
+        rows.append(KeyRow("policy", f"limit {e['limit']}", e.get("expected_limit"), text, status, got is not None,
+                           ok, ok and bool(m.inputs)))
     have = {(s if isinstance(s, str) else s.section_name).casefold():
             [] if isinstance(s, str) else list(s.paragraph_tags or []) for s in sections}
     sec = key.get("sections", {})

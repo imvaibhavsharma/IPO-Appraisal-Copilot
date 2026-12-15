@@ -127,4 +127,15 @@ fields:
   - {key: bank.industry_pending_commitments, label: "Industry pending commitments", group: bank, type: currency, critical: true, slice: true}
   - {key: bank.group_utilisation, label: "Group exposure utilised", group: bank, type: currency, critical: false, slice: true}
   - {key: bank.group_pending_commitments, label: "Group pending commitments", group: bank, type: currency, critical: false, slice: true}
+  # Bank-level figures (decision 15 Dec 2026): from the bank's exposure file (category bank_figure or cme), each
+  # cited to its cell, the row's notes carrying the source and caveat. Not critical: a missing one leaves its limit
+  # Not available.
+  - {key: bank.paid_up_capital_reserves, label: "Bank's paid-up capital and reserves", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.net_worth, label: "Bank's net worth", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.capital_funds, label: "Bank's capital funds", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.cme_portfolio_tentative, label: "Portfolio tentative exposure (includes pending IPO amounts)", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.cme_mainboard_ipo, label: "Current main-board IPO exposure", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.cme_sme_ipo, label: "Current SME IPO exposure", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.cme_reported, label: "Reported capital market exposure", group: bank, type: currency, critical: false, slice: true}
+  - {key: bank.cme_reported_pct_net_worth, label: "Reported CME as % of net worth (deck)", group: bank, type: ratio, critical: false, slice: true}
   # ... remaining groups from design §6 (valuation peers, risk, objects, market, bank internal)

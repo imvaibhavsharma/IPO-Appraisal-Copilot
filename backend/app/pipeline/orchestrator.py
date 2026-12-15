@@ -303,6 +303,9 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         amount_tested = case.amount_tested
     extra = [Value("case.amount_tested", amount_tested)] if amount_tested is not None else []
     calc = calculate_case(session, case_id, extra=extra)
+    from app.pipeline.s7_policy import bank_figures
+
+    bank_figures.check(session, case_id, calc.results)          # the bank's own figures: non-blocking exceptions
     rules = load_rules(board=board_of(case))
     evaluate_case(session, case_id, calc.results, rules=rules)
     cv = freeze(session, case_id)
@@ -338,7 +341,8 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     evidence = evidence_pages(session, case_id, {e for s in template for e in s.get("evidence", [])})
     files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
                                              sections=template, narratives=narratives, evidence=evidence,
-                                             memo_date=case.appraisal_as_of)
+                                             memo_date=case.appraisal_as_of,
+                                             limit_clauses={n: c for n, _, c in rules.bank_limits})
     ic_note.store_sections(session, frozen, used, docs)
     notes: list[str] = []
     recon = excel_recalc.check(files["xlsx"], expected)

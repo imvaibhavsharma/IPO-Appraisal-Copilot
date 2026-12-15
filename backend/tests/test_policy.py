@@ -146,6 +146,10 @@ def test_overlay_merges_by_id_and_board_overrides_apply_only_to_that_board():
      "alternative"),
     ("rules:\n  - {id: R3, alternative: {when: 'eval(1)', input: a, note: b}}", "alternative"),
     ("rules:\n  - {id: R3, years_basis: whichever}", "years_basis"),
+    ("bank_limits: {made_up_pct: {value: '0.1', clause: c}}", "unknown bank limit"),
+    ("bank_limits: {direct_cme_pct: {value: 0.2, clause: c}}", "quoted decimal"),
+    ("bank_limits: {direct_cme_pct: {value: '1.5', clause: c}}", "between 0 and 1"),
+    ("bank_limits: {direct_cme_pct: {value: '0.2'}}", "clause"),
 ])
 def test_overlay_is_validated_like_the_committed_rules(overlay, match):
     with pytest.raises(PolicyLoadError, match=match):
@@ -475,3 +479,16 @@ def test_limit_breach_counts_as_fail_and_nothing_is_ever_plain_eligible():
     assert conclude(no_monitoring, policy_confirmed=True).text == MANUAL_REVIEW
     assert conclude([], policy_confirmed=True).text == MANUAL_REVIEW
     assert set(CONCLUSIONS) == {NOT_ELIGIBLE, UNDER_DEVIATION, MANUAL_REVIEW, ELIGIBLE_WITH_CONDITIONS}
+
+
+def test_bank_limit_percentages_come_from_the_overlay_with_clauses_and_reach_the_calculations():
+    from app.pipeline.s6_calculate.bank_metrics import params_from_ruleset
+    from app.pipeline.s7_policy.confirmation import fingerprint
+
+    over = "bank_limits:\n  direct_cme_pct: {value: '0.2', clause: 'synthetic clause p1'}\n"
+    rules = parse_rules(CATALOGUE_TEXT, over)
+    assert rules.bank_limit("direct_cme_pct") == (Decimal("0.2"), "synthetic clause p1")
+    assert params_from_ruleset(rules)["direct_cme_pct"] == Decimal("0.2")
+    assert "direct_cme_pct" not in params_from_ruleset(parse_rules(CATALOGUE_TEXT))   # committed: none
+    moved = parse_rules(CATALOGUE_TEXT, over.replace("'0.2'", "'0.25'"))
+    assert fingerprint(rules) != fingerprint(moved)                     # a confirmation covers the limits too

@@ -11,6 +11,8 @@ quoted strings so YAML never turns them into floats. Rules can never run code.
   evidence (checklist: the offer document sections the reviewer opens).
 - checklist: a qualitative condition (litigation, defaults, track record, ...): always Manual review, with links to
   its evidence; threshold may be empty.
+- Bank limits (decision 15 Dec 2026): the overlay's bank_limits ({name: {value, clause}}, names in
+  BANK_LIMIT_PARAMS) are the percentages of the bank's own limits; they reach the calculations as bank_params.
 - Bank overlay (decision 14 Dec 2026): the bank's own policy values and clause citations are confidential, so they
   live in a private YAML (settings.policy_overlay, under data/private) merged over this file: rules by id (keys
   replaced, new ids appended), policy_version and rules_version replaced. boards: {SME: [partial rules by id]}
@@ -73,6 +75,10 @@ class RuleSet:
     rules_version: str
     policy_version: str
     rules: tuple[Rule, ...]
+    bank_limits: tuple[tuple[str, Decimal, str], ...] = ()     # (parameter, value, clause): the overlay's
+
+    def bank_limit(self, name: str) -> tuple[Decimal, str] | None:
+        return next(((v, c) for n, v, c in self.bank_limits if n == name), None)
 
     @property
     def confirmed(self) -> bool:
@@ -166,10 +172,10 @@ def merge(base: Mapping[str, Any], overlay: Mapping[str, Any] | None, board: str
     if overlay:
         if not isinstance(overlay, Mapping):
             raise PolicyLoadError("the policy overlay must be a mapping")
-        if unknown := set(overlay) - {"rules_version", "policy_version", "rules", "boards"}:
+        if unknown := set(overlay) - {"rules_version", "policy_version", "rules", "boards", "bank_limits"}:
             raise PolicyLoadError(f"policy overlay: unknown keys {sorted(unknown)}")
         raw["rules"] = _merge_rules(raw.get("rules") or [], overlay.get("rules", []), "policy overlay rules")
-        for key in ("rules_version", "policy_version"):
+        for key in ("rules_version", "policy_version", "bank_limits"):
             if key in overlay:
                 raw[key] = overlay[key]
         for name, changes in (overlay.get("boards") or {}).items():
@@ -193,7 +199,36 @@ def parse_rules(text: str, overlay: str | None = None, board: str | None = None)
     ids = [r.id for r in rules]
     if len(set(ids)) != len(ids):
         raise PolicyLoadError(f"duplicate rule id in {ids}")
-    return RuleSet(raw["rules_version"], raw["policy_version"], rules)
+    return RuleSet(raw["rules_version"], raw["policy_version"], rules, _bank_limits(raw.get("bank_limits")))
+
+
+# The bank's own limit percentages (decision 15 Dec 2026), named as the calculations' bank_params; values and
+# clauses come only from the bank's private overlay.
+BANK_LIMIT_PARAMS = frozenset({"direct_cme_pct", "total_cme_pct", "single_ipo_pct", "mainboard_ipo_pct",
+                               "sme_ipo_pct", "single_borrower_pct", "group_borrower_pct"})
+
+
+def _bank_limits(raw: Any) -> tuple[tuple[str, Decimal, str], ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, Mapping):
+        raise PolicyLoadError("bank_limits must map a limit name to {value, clause}")
+    out = []
+    for name, spec in sorted(raw.items()):
+        if name not in BANK_LIMIT_PARAMS:
+            raise PolicyLoadError(f"unknown bank limit {name!r}; known: {sorted(BANK_LIMIT_PARAMS)}")
+        if not isinstance(spec, Mapping) or not isinstance(spec.get("clause"), str) or not spec["clause"]:
+            raise PolicyLoadError(f"bank limit {name}: needs a value and a clause")
+        if not isinstance(spec.get("value"), str):
+            raise PolicyLoadError(f"bank limit {name}: value must be a quoted decimal, e.g. '0.15'")
+        try:
+            value = Decimal(spec["value"])
+        except InvalidOperation as e:
+            raise PolicyLoadError(f"bank limit {name}: value {spec['value']!r} is not a number") from e
+        if not 0 < value < 1:
+            raise PolicyLoadError(f"bank limit {name}: value must be between 0 and 1")
+        out.append((name, value, spec["clause"]))
+    return tuple(out)
 
 
 def load_rules(path: str | Path | None = None, *, board: str | None = None,
