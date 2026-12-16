@@ -105,6 +105,7 @@ export const api = {
   me: () => request<MeResponse>("GET", "/me"),
   listCases: () => request<ListResponse<CaseSummary>>("GET", "/cases"),
   createCase: (body: CreateCaseRequest) => request<Case>("POST", "/cases", body),
+  archiveCase: (caseId: string, reason: string) => request<Case>("POST", `/cases/${enc(caseId)}/archive`, { reason }),
   getCase: (caseId: string) => request<Case>("GET", `/cases/${enc(caseId)}`),
   setAmountTested: (caseId: string, amount: string, reason: string) =>
     request<PolicyChecks>("PUT", `/cases/${enc(caseId)}/amount-tested`, { amount, reason }),

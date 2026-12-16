@@ -48,7 +48,7 @@ A correction re-runs only the steps downstream of what changed: a wrong table ch
 
 ### Case states
 
-Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived. Each processing state can move to a named Failed state (for example Failed: OCR) that keeps all completed work and can be retried from the failed stage. An approved case is read-only; changes after approval open a new case version that needs fresh approval.
+Draft → Ingesting → Extracting → Analysing → In review → Approved → Archived. Each processing state can move to a named Failed state (for example Failed: OCR) that keeps all completed work and can be retried from the failed stage. An approved case is read-only; changes after approval open a new case version that needs fresh approval. No case is ever deleted (the audit trail is append-only): a Reviewer or Admin archives one instead, with a reason, from any state but a running one; it stays listed under Show archived and readable, read-only (`POST /cases/{id}/archive`; decided 17 Dec 2026).
 
 ## 4. Module design
 

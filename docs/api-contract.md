@@ -102,6 +102,7 @@ navigate.
 | `GET /cases` |  | `{ items: CaseSummary[], next_cursor }` | `cases.json` |
 | `POST /cases` | `{ issuer_name, ipo_type: "Mainboard"\|"SME", issue_type?: "fresh"\|"ofs"\|"both", appraisal_as_of }` | `201 Case` | `case.json` |
 | `GET /cases/{case_id}` |  | `Case` | `case.json` |
+| `POST /cases/{case_id}/archive` | `{ reason }` (Reviewer or Admin; any state but a running one, Approved included) | `Case` (`state: "Archived"`, read-only from then on; still listed and readable: no case is ever deleted) | none |
 | `POST /cases/{case_id}/run` | `{ from_stage?: "Ingestion"\|"Extraction"\|"Analytics"\|"Compliance"\|"Output" }` | `202 { job_id, state }` | none (returns `case.json`'s state) |
 | `PUT /cases/{case_id}/amount-tested` | `{ amount: "150000000", reason }` (Analyst) | `PolicyChecks` (re-evaluated) | `policy-checks.json` |
 

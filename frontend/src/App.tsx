@@ -1,15 +1,17 @@
 // App shell: sign-in until a demo user is chosen, the case list at /, then one case per URL: /cases/:caseId/<screen>,
 // framed by the top bar, a grouped menu, the case banner and the footer.
-import { Navigate, NavLink, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { useState } from "react";
+import { Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, Calculator, ChevronRight, Download, FileSearch, FileText, LayoutDashboard, ScrollText, ShieldCheck,
+  Archive, ArrowLeft, Calculator, ChevronRight, Download, FileSearch, FileText, LayoutDashboard, ScrollText, ShieldCheck,
   TriangleExclamationPoint,
 } from "lucide-react";
 
 import { demoUser, USE_MOCKS } from "@/api/client";
-import { useCase } from "@/api/hooks";
+import { useArchiveCase, useCase, useMe } from "@/api/hooks";
 import { Footer, SignIn, TopBar } from "@/components/AppShell";
-import { ist } from "@/components/common";
+import { ActionDialog, ist } from "@/components/common";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { cn } from "@/lib/utils";
 import AuditTrail from "@/pages/AuditTrail";
@@ -40,9 +42,35 @@ const MENU = [
 
 const ISSUE = { fresh: "Fresh issue", ofs: "Offer for sale", both: "Fresh issue and offer for sale" } as const;
 
+const RUNNING = ["Ingesting", "Extracting", "Analysing"];
+
+/** Archive: Reviewer or Admin, with a reason. The case is kept and read-only; nothing is ever deleted. */
+function ArchiveButton({ caseId, issuer }: { caseId: string; issuer: string }) {
+  const [open, setOpen] = useState(false);
+  const archive = useArchiveCase(caseId);
+  const navigate = useNavigate();
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Archive />Archive case</Button>
+      {open && (
+        <ActionDialog
+          title={`Archive ${issuer}?`}
+          description="The case becomes read-only and leaves the main case list. Nothing is deleted: it stays readable under Show archived, and the reason goes into the audit trail."
+          fields={[{ name: "reason", label: "Reason", multiline: true, hint: "For example: test case created by mistake" }]}
+          submitLabel="Archive case"
+          onClose={() => setOpen(false)}
+          onSubmit={({ reason }) => archive.mutateAsync(reason).then(() => navigate("/"))}
+        />
+      )}
+    </>
+  );
+}
+
 function CaseBanner({ caseId }: { caseId: string }) {
   const { data: c } = useCase(caseId);
+  const me = useMe();
   if (!c) return <div className="h-[92px] border-b bg-card" />;
+  const canArchive = ["Reviewer", "Admin"].includes(me.data?.user.role ?? "") && c.state !== "Archived" && !RUNNING.includes(c.state);
   const facts = [
     c.ipo_type,
     c.issue_type ? ISSUE[c.issue_type] : null,
@@ -63,8 +91,14 @@ function CaseBanner({ caseId }: { caseId: string }) {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">State</span><StatusBadge status={c.state} />
           <span className="ml-2 text-muted-foreground">Conclusion</span><StatusBadge status={c.conclusion.text} />
+          {canArchive && <span className="ml-2"><ArchiveButton caseId={caseId} issuer={c.issuer_name} /></span>}
         </div>
       </div>
+      {c.state === "Archived" && (
+        <p className="mt-3 rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+          This case is archived: read-only, kept for the record. The reason is in the audit trail.
+        </p>
+      )}
     </div>
   );
 }

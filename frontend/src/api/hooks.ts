@@ -108,6 +108,15 @@ export function useApproveCase(id: string) {
   });
 }
 
+/** Archive a case (Reviewer or Admin, with a reason): read-only and kept, never deleted. */
+export function useArchiveCase(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => api.archiveCase(id, reason),
+    onSuccess: () => Promise.all([keys.case(id), keys.cases].map((queryKey) => qc.invalidateQueries({ queryKey }))),
+  });
+}
+
 export function useRequestSectionChanges(id: string) {
   const invalidate = useInvalidateCase(id);
   return useMutation({

@@ -182,6 +182,7 @@ const routes: [string, RegExp, (m: RegExpMatchArray, body: never) => unknown][] 
   ["GET", /^\/cases\/[^/]+\/outputs$/, () => clean(outputs)],
   ["PUT", /^\/cases\/[^/]+\/ic-note\/sections\/([^/]+)$/, (m, body: Parameters<typeof editSection>[1]) => editSection(m[1], body)],
   ["POST", /^\/cases$/, needsBackend],
+  ["POST", /^\/cases\/[^/]+\/archive$/, needsBackend],
   ["POST", /^\/cases\/[^/]+\/(outputs|run|documents)$/, needsBackend],
   ["POST", /^\/cases\/[^/]+\/policy-version\/confirm$/, needsBackend],
   ["POST", /^\/cases\/[^/]+\/policy-checks\/[^/]+\/deviation$/, needsBackend],

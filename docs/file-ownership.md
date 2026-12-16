@@ -158,6 +158,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 131 | `frontend/src/App.tsx` + `main.tsx` | Frontend | App shell, navigation and routes: the case list at /, then /cases/:caseId/<screen> with an All cases link | Rashmi | starter |  |
 | 168 | `frontend/src/pages/Cases.tsx` | Frontend | Case list (every case the user may read, newest first) and the New case form (Analyst only; appraisal as-of typed in India time) | Vaibhav | done |  |
 | 169 | `frontend/src/components/AppShell.tsx` | Frontend | Site frame: top bar (product mark, signed-in user, switch user, sign out), footer, and the demo sign-in page with the four roles | Vaibhav | done |  |
+| 170 | `backend/app/api/cases.py` (archive) + `backend/tests/test_case_archive.py` | API | Archive a case: Reviewer or Admin, with a reason, any state but a running one; read-only and kept, never deleted; Archive case button on the case banner, Show archived on the case list | Vaibhav | done |  |
 | 132 | `frontend/src/components/StatusBadge.tsx` + `SimulatedBadge.tsx` | Frontend | Status chips; the Simulated data label | Rashmi | done |  |
 | 133 | `frontend/src/components/ui/` | Frontend | shadcn/ui components (button, badge, card, table, tabs, textarea, dialog, separator, skeleton) | Rashmi | done |  |
 | 134 | `frontend/` config (`package.json`, `vite.config.ts`, `tsconfig*.json`, `components.json`, `src/index.css`) | Frontend | Vite, TypeScript, Tailwind v4 design tokens, shadcn setup, /api proxy | Rashmi | done |  |

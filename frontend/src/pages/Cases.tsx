@@ -97,6 +97,9 @@ function Tile({ label, value, note }: { label: string; value: ReactNode; note?: 
   );
 }
 
+const visible = (items: CaseSummary[], archived: boolean) => items.filter((c) => archived || c.state !== "Archived");
+const archivedCount = (items: CaseSummary[]) => items.filter((c) => c.state === "Archived").length;
+
 function Summary({ items }: { items: CaseSummary[] }) {
   const count = (state: string) => items.filter((c) => c.state === state).length;
   return (
@@ -113,6 +116,7 @@ export default function Cases() {
   const q = useCases();
   const me = useMe();
   const [adding, setAdding] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
   const analyst = me.data?.user.role === "Analyst";
   return (
     <div className="flex min-h-screen flex-col">
@@ -133,8 +137,17 @@ export default function Cases() {
 
         {!q.data ? <Pending q={q} /> : (
           <>
-            <Summary items={q.data.items} />
-            {q.data.items.length === 0 ? (
+            <Summary items={q.data.items.filter((c) => c.state !== "Archived")} />
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">
+                {visible(q.data.items, showArchived).length} shown{archivedCount(q.data.items) ? ` · ${archivedCount(q.data.items)} archived` : ""}
+              </span>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
+                Show archived
+              </label>
+            </div>
+            {visible(q.data.items, showArchived).length === 0 ? (
               <Card className="items-center py-12 text-center">
                 <FolderOpen className="size-10 text-muted-foreground" />
                 <p className="font-medium">No cases yet</p>
@@ -148,15 +161,15 @@ export default function Cases() {
                   <TableHead>Last updated (IST)</TableHead><TableHead />
                 </TableRow></TableHeader>
                 <TableBody>
-                  {q.data.items.map((c) => (
-                    <TableRow key={c.case_id}>
-                      <TableCell><Link className="font-medium text-brand-ink hover:underline" to={`/cases/${c.case_id}/overview`}>{c.issuer_name}</Link></TableCell>
-                      <TableCell>{c.ipo_type}{c.issue_type ? ` · ${ISSUE_LABEL[c.issue_type]}` : ""}</TableCell>
-                      <TableCell>{ist(c.appraisal_as_of)}</TableCell>
+                  {visible(q.data.items, showArchived).map((c) => (
+                    <TableRow key={c.case_id} className={c.state === "Archived" ? "text-muted-foreground" : undefined}>
+                      <TableCell className="whitespace-normal"><Link className="font-medium text-brand-ink hover:underline" to={`/cases/${c.case_id}/overview`}>{c.issuer_name}</Link></TableCell>
+                      <TableCell className="whitespace-normal">{c.ipo_type}{c.issue_type ? <span className="block text-xs text-muted-foreground">{ISSUE_LABEL[c.issue_type]}</span> : null}</TableCell>
+                      <TableCell className="whitespace-normal">{ist(c.appraisal_as_of)}</TableCell>
                       <TableCell><StatusBadge status={c.state} /></TableCell>
                       <TableCell><StatusBadge status={c.conclusion} /></TableCell>
                       <TableCell className="text-right">{c.open_blocking}</TableCell>
-                      <TableCell className="text-muted-foreground">{ist(c.updated_at)}</TableCell>
+                      <TableCell className="whitespace-normal text-muted-foreground">{ist(c.updated_at)}</TableCell>
                       <TableCell className="text-right">
                         <Link to={`/cases/${c.case_id}/overview`} className="inline-flex items-center gap-1 text-sm text-brand-violet hover:underline">
                           Open<ChevronRight className="size-4" />

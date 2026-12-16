@@ -1,13 +1,16 @@
 """
 Case endpoints: list cases, create a case (with its appraisal as-of time), read one case with its derived stages,
-exception counts, conclusion and current version.
+exception counts, conclusion and current version, and archive a case. No case is ever deleted (the audit trail is
+append-only): a Reviewer or Admin archives it with a reason instead, from any state but a running one (Approved
+included, design §3), and it stays listed and readable, read-only (decided by the team lead, 17 Dec 2026).
 
 POST /cases/{id}/run and PUT /cases/{id}/amount-tested are added with the pipeline jobs (Step 3) and writes
 (Step 4).
 
 Inputs:   HTTP requests, DB session
 Outputs:  JSON responses (docs/api-contract.md, Cases)
-Tests:    tests/test_api_read.py (create -> state Draft; as-of time required; roles; Demo viewer sees approved only)
+Tests:    tests/test_api_read.py (create -> state Draft; as-of time required; roles; Demo viewer sees approved only),
+          tests/test_case_archive.py (archive: reason, roles, running, approved, read-only after)
 Design:   docs/design.md §3, §5.6, §10.1
 Status:   in progress (see docs/file-ownership.md)
 """
@@ -27,9 +30,11 @@ from app.core.audit_chain import append_event
 from app.models.case import Case
 from app.models.enums import IpoType, IssueType, Role
 from app.models.user import User
+from app.pipeline.states import CaseState
 
 router = APIRouter()
 Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
+Archiver = Annotated[User, Depends(deps.require_role(Role.REVIEWER, Role.ADMIN))]
 
 
 class CaseCreate(BaseModel):
@@ -73,4 +78,25 @@ def create_case(body: CaseCreate, db: deps.DB, user: Analyst) -> dict:
 
 @router.get("/cases/{case_id}")
 def get_case(case: CaseReader, db: deps.DB, user: deps.CurrentUser) -> dict:
+    return case_detail(db, case, user)
+
+
+class CaseArchive(BaseModel):
+    reason: str | None = None
+
+
+@router.post("/cases/{case_id}/archive")
+def archive_case(case_id: str, body: CaseArchive, db: deps.DB, user: Archiver) -> dict:
+    reason = deps.require_reason(body.reason)
+    case = deps.get_case(db, case_id)
+    db.refresh(case, with_for_update=True)
+    if case.state == CaseState.ARCHIVED:
+        deps.ensure_case_writable(case)                  # 409 case_locked: already archived
+    deps.ensure_not_running(case)                        # 503 pipeline_busy: a stage is working on it
+    before = case.state.value
+    case.state = CaseState.ARCHIVED
+    append_event(db, actor=deps.actor_of(user), action="case.archived", record_type="case", record_id=case.id,
+                 version=1, case_id=case.id, reason=reason, before_value={"state": before},
+                 after_value={"state": case.state.value})
+    db.commit()
     return case_detail(db, case, user)
