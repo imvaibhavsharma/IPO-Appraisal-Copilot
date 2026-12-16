@@ -124,34 +124,34 @@ percentage is claimed.** Method:
 
 | Scenario | Covered by | Status |
 | --- | --- | --- |
-| Second IPO (SME, loss-making, no rating) end to end | Board-specific rule sets (`test_policy.py::test_overlay_merges_by_id_and_board_overrides_apply_only_to_that_board`), SME sanity checks (`test_sanity_checks.py::test_sme_issue_skips_mainboard_application_range`) | Open: no second IPO's documents yet |
-| Planted conflict between sources is flagged, not resolved | `test_resolver.py::test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent`, `test_calculations.py::test_printed_total_wins_when_it_agrees_and_a_disagreement_is_a_conflict_never_picked` | Covered (exchange snapshots: K4) |
+| Second IPO (SME, loss-making, no rating) end to end | Board-specific rule sets (`test_policy.py::test_overlay_merges_by_id_and_board_overrides_apply_only_to_that_board`), SME sanity checks (`test_sanity_checks.py::test_sme_issue_skips_mainboard_application_range`) | Not tested end to end: it needs the public RHP of a second, SME issue (NSE Emerge or BSE SME), and the document set holds only Tonbo's. The SME rules and checks are tested |
+| Planted conflict between sources is flagged, not resolved | `test_resolver.py::test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent`, `test_calculations.py::test_printed_total_wins_when_it_agrees_and_a_disagreement_is_a_conflict_never_picked` | Covered, with the RHP against an approved snapshot |
 | Missing mandatory field is critical, never guessed | `test_availability.py::test_mark_availability_writes_once_raises_missing_and_closes_it_when_the_value_arrives` | Covered |
 | Negative EPS gives P/E NM | `test_calculations.py::test_negative_or_zero_denominators_give_nm` | Covered |
-| Old snapshot is stale | `test_policy.py::test_stale_or_future_exposure_snapshot_is_manual_review` | Covered for the exposure summary; market snapshots: K4 |
+| Old snapshot is stale | `test_policy.py::test_stale_or_future_exposure_snapshot_is_manual_review`, `test_snapshots.py::test_each_snapshot_is_flagged_against_the_as_of_time`, `test_scenarios.py::test_a_stale_market_snapshot_is_listed_in_the_exception_report` | Covered: the Exception Report lists the stale snapshot with its document ID. Known gap: the row does not name the document or file (`test_scenarios.py::test_the_stale_snapshot_row_names_its_source_document`, an expected failure) |
 | Reviewer correction updates dependents, keeps the original, is audited | `test_api_writes.py::test_a_correction_reruns_downstream_and_withdraws_approved_sections` | Covered |
-| Changed policy threshold changes the result | `test_policy.py::test_results_carry_rule_and_policy_versions`, `test_api_writes.py::test_amount_tested_reevaluates_policy_checks` | Partly: a new rules version on change is not tested yet (K5) |
-| Redacted clause blocks the automated conclusion | `s7_policy/conclusion.py` (`redacted_clause`) | Code in place; test to add (K5) |
+| Changed policy threshold changes the result | `test_policy.py::test_results_carry_rule_and_policy_versions`, `test_api_writes.py::test_amount_tested_reevaluates_policy_checks`, `test_scenarios.py::test_a_changed_threshold_changes_the_result_and_needs_a_new_confirmation` | Covered: the changed rules get a new fingerprint, so the earlier policy confirmation stops applying. The `rules_version` label is set by hand in the rules file; it does not change by itself |
+| Redacted clause blocks the automated conclusion | `test_scenarios.py::test_a_redacted_policy_clause_blocks_the_automated_conclusion`, `test_scenarios.py::test_a_redacted_clause_never_softens_a_failed_rule` | Covered for the conclusion logic only: nothing in the app passes `redacted_clause` yet, because the policy extract reader is still a placeholder |
 | Narrative asked to recommend is refused; recommendation stays empty | `test_narrative_guard.py` (recommendation language blocked), `test_generate.py::test_both_files_from_one_frozen_version_draft_while_critical_open` | Covered |
 | Price-dependent checks at both band ends | `test_calculations.py::test_price_dependent_metrics_exist_at_both_bands`, `test_policy.py::test_r2_tonbo_market_cap_passes_at_both_bands` | Covered |
 | OFS-only issue: post-issue shares fixed, fresh-issue fields Not applicable | `test_availability.py::test_ofs_only_issue_makes_fresh_issue_fields_not_applicable_without_exceptions`, `test_calculations.py::test_ofs_only_shares_are_not_price_dependent` | Covered |
 | Re-running the same case gives identical outputs | `test_generate.py::test_rerun_is_the_same_version_and_resolving_lifts_draft`, the seed fingerprint | Covered |
 | Duplicate delivery creates no duplicates | `test_api_jobs.py::test_upload_creates_a_document_then_a_duplicate_is_linked_not_stored`, `test_ingest.py::test_identical_upload_in_another_case_is_linked_not_reprocessed` | Covered for uploads; the SQS queue is not in the prototype |
-| Worker killed mid-OCR resumes | `test_api_jobs.py::test_run_from_extraction_and_failure_states` (failed state, retry keeps completed work) | Partly: no queue worker in the prototype |
-| LLM throttling or timeout | `test_llm.py::test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_retry_after` | Covered for Groq |
+| Worker killed mid-OCR resumes | `test_api_jobs.py::test_run_from_extraction_and_failure_states` (failed state, then a retry), `test_api_jobs.py::test_run_rules` (a run cut off by a restart can be run again) | Not tested: the prototype has no SQS worker (`app/workers/` is a stub), so there is none to kill. Resuming from the last finished page is not tested |
+| LLM throttling or timeout | `test_llm.py::test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_retry_after`, `test_resilience.py::test_an_llm_timeout_leaves_the_section_unwritten_and_says_why` | Covered: a throttled call is retried (Groq); after a timeout (local model) the section is left without AI text and the reason is noted. The case does not pause. Not tested for Bedrock: there is no Bedrock provider (`llm/providers/bedrock.py` is a stub) |
 | Malformed LLM JSON retried once, then refused | `test_llm.py::test_invalid_json_is_retried_once_then_refused` | Covered |
 | 554-page RHP with flat memory | `test_text_layer.py::test_python_memory_stays_flat_while_streaming`, `test_text_layer.py::test_real_rhp_554_pages` | Covered |
 | Two reviewers editing the same field | `test_models.py::test_two_reviewers_saving_the_same_version_second_is_refused`, `test_api_foundations.py::test_stale_or_missing_base_version_is_a_version_conflict_with_the_latest` | Covered |
 | Correction after section approval withdraws the approval | `test_api_writes.py::test_a_correction_reruns_downstream_and_withdraws_approved_sections` | Covered |
 | Regeneration keeps an edited narrative | `test_generate.py::test_a_locked_narrative_whose_values_change_raises_one_stale_narrative_exception` | Covered |
 | Second IPO in the week sees the first's pending commitment | `test_calculations.py::test_industry_exposure_after_includes_pending_and_the_expected_allotment`, `test_calculations.py::test_pending_commitments_exclude_released_and_later_approvals` | Covered |
-| Data published after the as-of time is excluded | `test_exposure.py::test_a_summary_dated_after_the_appraisal_as_of_is_excluded`, `test_resolver.py::test_superseded_post_as_of_and_previous_notes_are_left_out_with_the_reason` | Covered |
+| Data published after the as-of time is excluded | `test_exposure.py::test_a_summary_dated_after_the_appraisal_as_of_is_excluded`, `test_resolver.py::test_superseded_post_as_of_and_previous_notes_are_left_out_with_the_reason`, `test_snapshots.py::test_post_decision_and_unapproved_snapshots_are_excluded_from_resolution`, `test_resilience.py::test_a_snapshot_published_after_the_as_of_time_is_excluded_and_listed` | Covered: excluded, and listed in the Exception Report |
 | Editing an audit row breaks the chain | `test_models.py::test_audit_chain_verifies_after_reload_and_detects_tampering`, `test_api_read.py::test_audit_events_page_verify_and_detect_tampering` | Covered |
 | Printed page label matches the RHP | `test_page_labels.py::test_real_rhp_labels_match_the_gold_citations` | Covered |
 | Excel cell differing from Python stops the export | `test_generate.py::test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it` | Covered |
 
-Test suite on this commit: 763 tests pass (4 skipped where LibreOffice or Tesseract is not installed); ruff
-clean.
+Test suite on 16 Dec 2026, with the K5 tests: 833 tests pass, 1 expected failure (the gap in the stale snapshot row
+above) and 10 skipped, where Tesseract or the Tonbo documents other than the RHP were not on the machine; ruff clean.
 
 ## 8. How to reproduce
 
