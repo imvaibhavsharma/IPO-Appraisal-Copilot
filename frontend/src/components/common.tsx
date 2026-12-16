@@ -1,7 +1,7 @@
 // Shared screen parts: page header, loading/error states, reason dialog, source-page dialog, file helpers.
 import { type ReactNode, useState } from "react";
 
-import { ApiError } from "@/api/client";
+import { ApiError, DEMO_USERS, demoUser, setDemoUser } from "@/api/client";
 import type { ApprovalBlocker, Citation } from "@/api/types";
 import { PdfViewer } from "@/components/PdfViewer";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,17 @@ export function Pending({ q }: { q: { error: unknown; refetch: () => unknown } }
       <ErrorNote error={q.error} />
       <Button variant="outline" size="sm" onClick={() => q.refetch()}>Try again</Button>
     </div>
+  );
+}
+
+/** Demo sign-in: picks the X-Demo-User sent with every request (docs/api-contract.md §1); reloads on change. */
+export function UserPicker({ className = "" }: { className?: string }) {
+  return (
+    <select aria-label="Demo user" value={demoUser()} onChange={(e) => setDemoUser(e.target.value)}
+      className={`rounded border px-2 py-1 text-xs ${className}`}>
+      <option value="" disabled>Choose a demo user</option>
+      {DEMO_USERS.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+    </select>
   );
 }
 

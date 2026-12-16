@@ -45,7 +45,7 @@ The five moments the judges asked for are marked **[required]**.
 
 ### 1. The seeded case (0:00–0:30)
 
-Open the demo case. State **In review**. Conclusion: **Manual review required**. The system never writes
+Open the app: the case list. Click **Tonbo Imaging India Ltd**. State **In review**. Conclusion: **Manual review required**. The system never writes
 "Invest" or "Do not invest". The Recommendation section is empty and needs a human.
 
 Point at the counts: 340 fields, 229 metrics, R1–R7 and the policy's qualitative checks. Open Critical: 2, the

@@ -94,7 +94,7 @@ export default function Overview() {
             ))}
           </ol>
           <div className="flex flex-wrap items-center gap-2">
-            <span>Re-run from</span>
+            <span>Run from</span>
             <select className={cn(inputClass, "w-40")} value={from} onChange={(e) => setFrom(e.target.value as RunStage)}>
               {RUN_FROM.map((s) => <option key={s}>{s}</option>)}
             </select>
@@ -127,6 +127,7 @@ export default function Overview() {
               </span>
             </div>
           ))}
+          {docs.data?.items.length === 0 && <p className="text-muted-foreground">No documents yet. Upload the RHP and the other IPO documents, then Run from Extraction.</p>}
           {!locked && <UploadForm caseId={caseId} />}
         </CardContent>
       </Card>

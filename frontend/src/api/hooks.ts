@@ -5,7 +5,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useEffect, useState } from "react";
 
 import { api } from "./client";
-import type { Correction, FinancialBasis, ResolveExceptionRequest, RunStage } from "./types";
+import type { CreateCaseRequest, Correction, FinancialBasis, ResolveExceptionRequest, RunStage } from "./types";
 
 export const keys = {
   me: ["me"] as const,
@@ -26,6 +26,14 @@ export const keys = {
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me });
 export const useCases = () => useQuery({ queryKey: keys.cases, queryFn: api.listCases });
+/** Create a case (Analyst); the case list is refreshed. */
+export function useCreateCase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateCaseRequest) => api.createCase(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.cases }),
+  });
+}
 export const useCase = (id: string) => useQuery({ queryKey: keys.case(id), queryFn: () => api.getCase(id) });
 /** An approved or archived case is read-only: the API refuses every write (409 case_locked). */
 export const useLocked = (id: string) => ["Approved", "Archived"].includes(useCase(id).data?.state ?? "");
