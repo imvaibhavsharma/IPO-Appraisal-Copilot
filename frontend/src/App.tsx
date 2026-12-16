@@ -1,9 +1,16 @@
-// App shell: case list at /, case navigation, user switcher and routes. One case per URL: /cases/:caseId/<screen>.
+// App shell: sign-in until a demo user is chosen, the case list at /, then one case per URL: /cases/:caseId/<screen>,
+// framed by the top bar, a grouped menu, the case banner and the footer.
 import { Navigate, NavLink, Outlet, Route, Routes, useParams } from "react-router-dom";
+import {
+  ArrowLeft, Calculator, ChevronRight, Download, FileSearch, FileText, LayoutDashboard, ScrollText, ShieldCheck,
+  TriangleExclamationPoint,
+} from "lucide-react";
 
-import { USE_MOCKS } from "@/api/client";
-import { useCase, useMe } from "@/api/hooks";
-import { UserPicker } from "@/components/common";
+import { demoUser, USE_MOCKS } from "@/api/client";
+import { useCase } from "@/api/hooks";
+import { Footer, SignIn, TopBar } from "@/components/AppShell";
+import { ist } from "@/components/common";
+import { StatusBadge } from "@/components/StatusBadge";
 import { cn } from "@/lib/utils";
 import AuditTrail from "@/pages/AuditTrail";
 import Cases from "@/pages/Cases";
@@ -16,48 +23,94 @@ import PolicyChecks from "@/pages/PolicyChecks";
 import ReviewWorkspace from "@/pages/ReviewWorkspace";
 
 // The order follows the pipeline and then the reviewer's work.
-const SCREENS = [
-  ["overview", "Overview"],
-  ["review", "Review workspace"],
-  ["metrics", "Metrics"],
-  ["policy", "Policy checks"],
-  ["exceptions", "Exceptions"],
-  ["ic-note", "IC Note"],
-  ["outputs", "Outputs"],
-  ["audit", "Audit trail"],
+const MENU = [
+  { group: "Case", items: [["overview", "Overview", LayoutDashboard]] },
+  { group: "Review", items: [
+    ["review", "Review workspace", FileSearch],
+    ["metrics", "Metrics", Calculator],
+    ["policy", "Policy checks", ShieldCheck],
+    ["exceptions", "Exceptions", TriangleExclamationPoint],
+  ] },
+  { group: "Deliver", items: [
+    ["ic-note", "IC Note", FileText],
+    ["outputs", "Outputs", Download],
+    ["audit", "Audit trail", ScrollText],
+  ] },
 ] as const;
+
+const ISSUE = { fresh: "Fresh issue", ofs: "Offer for sale", both: "Fresh issue and offer for sale" } as const;
+
+function CaseBanner({ caseId }: { caseId: string }) {
+  const { data: c } = useCase(caseId);
+  if (!c) return <div className="h-[92px] border-b bg-card" />;
+  const facts = [
+    c.ipo_type,
+    c.issue_type ? ISSUE[c.issue_type] : null,
+    c.price_band.display ? `Price band ${c.price_band.display}` : null,
+    `As of ${ist(c.appraisal_as_of)} IST`,
+  ].filter(Boolean);
+  return (
+    <div className="border-b bg-card px-4 py-4 md:px-8">
+      <nav className="flex items-center gap-1 text-xs text-muted-foreground">
+        <NavLink to="/" className="hover:text-foreground hover:underline">Cases</NavLink>
+        <ChevronRight className="size-3" /><span className="truncate">{c.issuer_name}</span>
+      </nav>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl">{c.issuer_name}</h1>
+          <p className="text-sm text-muted-foreground">{facts.join(" · ")}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">State</span><StatusBadge status={c.state} />
+          <span className="ml-2 text-muted-foreground">Conclusion</span><StatusBadge status={c.conclusion.text} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function CaseLayout() {
   const { caseId = "" } = useParams();
-  const me = useMe();
   const { data: c } = useCase(caseId);
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <nav className="shrink-0 space-y-1 bg-brand-ink p-4 text-brand-paper md:sticky md:top-0 md:h-screen md:w-52 md:overflow-auto">
-        <div className="mb-4 font-heading text-lg font-semibold">IPO Appraisal Copilot</div>
-        <NavLink to="/" end className="block rounded px-3 py-2 text-sm hover:bg-white/10">← All cases</NavLink>
-        <div className="mx-3 my-2 border-t border-white/20" />
-        {SCREENS.map(([path, label]) => (
-          <NavLink key={path} to={`/cases/${caseId}/${path}`}
-            className={({ isActive }) => cn("flex justify-between rounded px-3 py-2 text-sm hover:bg-white/10", isActive && "bg-white/15")}>
-            {label}
-            {path === "exceptions" && !!c?.exception_counts.open && <span className="text-xs">{c.exception_counts.open}</span>}
+    <div className="flex min-h-screen flex-col">
+      <TopBar />
+      <div className="flex flex-1 flex-col md:flex-row">
+        <nav className="shrink-0 bg-brand-ink px-3 py-4 text-brand-paper md:sticky md:top-16 md:h-[calc(100vh-4rem)] md:w-60 md:overflow-auto">
+          <NavLink to="/" end className="mb-3 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-white/80 hover:bg-white/10 hover:text-white">
+            <ArrowLeft className="size-4" />All cases
           </NavLink>
-        ))}
-        <div className="pt-4 text-xs text-brand-paper/70">{me.data ? `${me.data.user.name} · ${me.data.user.role}` : me.error ? "Not signed in" : ""}</div>
-        {USE_MOCKS ? <div className="text-xs text-brand-paper">Mock data (illustrative)</div> : (
-          <UserPicker className="w-full border-white/30 bg-brand-ink" />
-        )}
-      </nav>
-      <main className="min-w-0 flex-1 p-4 md:p-6">
-        {c && <p className="mb-3 text-xs text-muted-foreground">{c.issuer_name} · {c.state} · <strong>{c.conclusion.text}</strong></p>}
-        <Outlet />
-      </main>
+          {MENU.map(({ group, items }) => (
+            <div key={group} className="mb-3">
+              <div className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-white/45 uppercase">{group}</div>
+              {items.map(([path, label, Icon]) => (
+                <NavLink key={path} to={`/cases/${caseId}/${path}`}
+                  className={({ isActive }) => cn(
+                    "flex items-center gap-2.5 rounded-md border-l-2 border-transparent px-3 py-2 text-sm text-white/80 hover:bg-white/10 hover:text-white",
+                    isActive && "border-brand-accent bg-white/12 font-medium text-white",
+                  )}>
+                  <Icon className="size-4 opacity-80" />
+                  <span className="flex-1">{label}</span>
+                  {path === "exceptions" && !!c?.exception_counts.open && (
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[11px]">{c.exception_counts.open}</span>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <main className="flex min-w-0 flex-1 flex-col">
+          <CaseBanner caseId={caseId} />
+          <div className="w-full max-w-[1500px] flex-1 p-4 md:px-8 md:py-6"><Outlet /></div>
+          <Footer />
+        </main>
+      </div>
     </div>
   );
 }
 
 export default function App() {
+  if (!USE_MOCKS && !demoUser()) return <SignIn />;
   return (
     <Routes>
       <Route path="/" element={<Cases />} />

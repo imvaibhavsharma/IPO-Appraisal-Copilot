@@ -11,6 +11,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 const SEVERITIES: Severity[] = ["Critical", "High", "Medium", "Low"];
+const EDGE: Record<Severity, string> = {
+  Critical: "border-l-red-500", High: "border-l-orange-500", Medium: "border-l-amber-400", Low: "border-l-slate-300",
+};
 
 export default function Exceptions() {
   const { caseId = "" } = useParams();
@@ -25,7 +28,7 @@ export default function Exceptions() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Exceptions" sub={`${q.data.counts.open} open · ${q.data.counts.open_blocking} blocking approval`}>
+      <PageHeader title="Exceptions" sub={`${q.data.counts.open} open · ${q.data.counts.open_blocking} blocking approval. Anything the system could not settle on its own is listed here for a person to decide, with a reason.`}>
         <select className={cn(inputClass, "w-40")} value={show} onChange={(e) => setShow(e.target.value as "Open" | "All")}>
           <option value="Open">Open only</option>
           <option value="All">All</option>
@@ -34,9 +37,9 @@ export default function Exceptions() {
       {items.length === 0 && <p className="text-sm text-muted-foreground">No exceptions to show.</p>}
       {SEVERITIES.filter((s) => items.some((e) => e.severity === s)).map((severity) => (
         <section key={severity} className="space-y-2">
-          <h2 className="text-lg font-semibold">{severity} ({items.filter((e) => e.severity === severity).length})</h2>
+          <h3 className="pt-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">{severity} · {items.filter((e) => e.severity === severity).length}</h3>
           {items.filter((e) => e.severity === severity).map((e) => (
-            <Card key={e.exception_id} className="py-4">
+            <Card key={e.exception_id} className={cn("border-l-4 py-4", EDGE[e.severity], e.status !== "Open" && "opacity-75")}>
               <CardContent className="space-y-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge status={e.severity} /><span className="font-medium">{e.type}</span>

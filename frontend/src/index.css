@@ -8,7 +8,7 @@
 /* Design tokens (from the shortlisted deck). No AU logo or bank branding. */
 :root {
   --brand-ink: #1c1633;
-  --brand-paper: #faf8f5;
+  --brand-paper: #f5f6f8;
   --brand-accent: #b84e1a;
   --brand-violet: #4b3a8c;
 
@@ -22,21 +22,22 @@
   --popover-foreground: var(--brand-ink);
   --primary: var(--brand-ink);
   --primary-foreground: var(--brand-paper);
-  --secondary: #efebe4;
+  --secondary: #eef0f4;
   --secondary-foreground: var(--brand-ink);
-  --muted: #efebe4;
-  --muted-foreground: #5d5872;
-  --accent: #f3e7df;
+  --muted: #f0f1f5;
+  --muted-foreground: #5b5f72;
+  --accent: #f1eef9;
   --accent-foreground: var(--brand-ink);
   --destructive: #b42318;
-  --border: #e4ded4;
-  --input: #e4ded4;
-  --ring: var(--brand-accent);
+  --border: #e2e4eb;
+  --input: #d7dae3;
+  --ring: var(--brand-violet);
 }
 
 @theme inline {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-heading: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-brand: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
 
   --color-brand-ink: var(--brand-ink);
   --color-brand-paper: var(--brand-paper);
@@ -75,6 +76,12 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
   h1, h2, h3, h4 {
-    @apply font-heading tracking-tight;
+    @apply font-heading font-semibold tracking-tight;
+  }
+  a {
+    @apply underline-offset-2;
+  }
+  select {
+    @apply cursor-pointer;
   }
 }

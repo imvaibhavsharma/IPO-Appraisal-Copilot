@@ -67,7 +67,7 @@ export default function PolicyChecks() {
             return (
               <TableRow key={r.rule_id}>
                 <TableCell className="max-w-sm whitespace-normal align-top">
-                  <div className="font-medium">{r.rule_id} {r.rule_description}</div>
+                  <div className="font-medium"><span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-normal text-muted-foreground">{r.rule_id}</span>{r.rule_description}</div>
                   <div className="text-xs text-muted-foreground">{r.status_reason}</div>
                   <div className="text-xs text-muted-foreground">Clause: {r.policy_clause}</div>
                   {r.deviation_reference && <div className="text-xs text-brand-accent">Deviation {r.deviation_reference}, approved by {r.deviation_approved_by}</div>}

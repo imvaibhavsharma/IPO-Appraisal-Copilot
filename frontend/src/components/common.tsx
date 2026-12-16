@@ -1,8 +1,8 @@
 // Shared screen parts: page header, loading/error states, reason dialog, source-page dialog, file helpers.
 import { type ReactNode, useState } from "react";
 
-import { ApiError, DEMO_USERS, demoUser, setDemoUser } from "@/api/client";
-import type { ApprovalBlocker, Citation } from "@/api/types";
+import { ApiError } from "@/api/client";
+import type { ApprovalBlocker, Citation, DocType } from "@/api/types";
 import { PdfViewer } from "@/components/PdfViewer";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -10,6 +10,13 @@ import { Textarea } from "@/components/ui/textarea";
 
 export const inputClass = "w-full rounded-md border border-input bg-card px-3 py-2 text-sm";
 export const ist = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+/** Document types as a reader names them; the API value stays the code. */
+export const DOC_TYPE_LABEL: Record<DocType, string> = {
+  rhp: "RHP", drhp: "DRHP", rhp_addendum: "RHP addendum", anchor_filing: "Anchor allocation filing",
+  price_band_ad_en: "Price band ad (English)", price_band_ad_hi: "Price band ad (Hindi)", official_filing: "Official filing",
+  investment_policy: "Bank investment policy", exposure_summary: "Bank exposure summary", approved_snapshot: "Market data snapshot",
+  rating_rationale: "Credit rating rationale", template: "IC Note template", previous_note: "Previous IC Note (format only)",
+};
 export const pageName = (c: Citation) => (c.page_label ? `p. ${c.page_label}` : `PDF page ${c.page_index + 1}`);
 
 export function errorText(e: unknown): string {
@@ -53,23 +60,12 @@ export function Pending({ q }: { q: { error: unknown; refetch: () => unknown } }
   );
 }
 
-/** Demo sign-in: picks the X-Demo-User sent with every request (docs/api-contract.md §1); reloads on change. */
-export function UserPicker({ className = "" }: { className?: string }) {
-  return (
-    <select aria-label="Demo user" value={demoUser()} onChange={(e) => setDemoUser(e.target.value)}
-      className={`rounded border px-2 py-1 text-xs ${className}`}>
-      <option value="" disabled>Choose a demo user</option>
-      {DEMO_USERS.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-    </select>
-  );
-}
-
 export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3">
+    <header className="flex flex-wrap items-end justify-between gap-3 pb-1">
       <div>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
+        <h2 className="text-xl">{title}</h2>
+        {sub && <p className="mt-0.5 text-sm text-muted-foreground">{sub}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">{children}</div>
     </header>
