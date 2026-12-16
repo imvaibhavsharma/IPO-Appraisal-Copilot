@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     queue_backend: str = "inline"           # inline | sqs
     sqs_queue_url: str = ""
     llm_provider: str = "mock"              # local | azure_openai | none | groq | openai | bedrock | mock (decision 0004)
-    llm_model_id: str = ""                  # bedrock / openai
+    llm_model_id: str = ""                  # openai
     # Groq (decision 0002): Public documents only, enforced in llm/router.py. Model IDs come from .env.
     groq_api_key: SecretStr = SecretStr("")
     groq_base_url: str = "https://api.groq.com/openai/v1"
@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     azure_openai_text_deployment: str = ""
     azure_openai_vision_deployment: str = ""                 # empty: no vision cross-check
     azure_openai_timeout: float = 120.0
+    # Amazon Bedrock (decision 0004): optional, for a deployment on AWS; configuration only in the prototype.
+    # Credentials come from the default AWS chain, never from a setting here.
+    bedrock_region: str = "ap-south-1"                       # global endpoint: see llm/providers/bedrock.py
+    bedrock_text_model: str = "anthropic.claude-opus-5-5"
+    bedrock_vision_model: str = ""                           # empty: no vision cross-check
+    bedrock_timeout: float = 120.0
     llm_price_in_per_mtok: str = ""         # USD per million input tokens, for the call log; empty: not priced
     llm_price_out_per_mtok: str = ""        # USD per million output tokens
     aws_region: str = "ap-south-1"
