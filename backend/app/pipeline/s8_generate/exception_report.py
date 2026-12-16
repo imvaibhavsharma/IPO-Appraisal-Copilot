@@ -354,9 +354,10 @@ def generate(session: Session, storage: Storage, case_id: Any, *, generated_at: 
                   and isinstance(f.value, str)), None)
     reasons = draft_reasons(replace(frozen, exceptions=[*frozen.exceptions,
                                                         *(e for e in later if e.record_id not in known)]))
-    stamp = make_stamp(case=session.get(Case, case_id), version=cv, draft=reasons, documents=docs,
-                       template_version=TEMPLATE_VERSION, generated_at=generated_at or datetime.now(UTC), issuer=legal)
     names = {f"user:{u.id}": u.name for u in session.scalars(select(User))}
+    stamp = make_stamp(case=session.get(Case, case_id), version=cv, draft=reasons, documents=docs,
+                       template_version=TEMPLATE_VERSION, generated_at=generated_at or datetime.now(UTC), issuer=legal,
+                       names=names)
     files = {"xlsx": build_workbook(frozen.exceptions, later, _Records(session, case_id, docs), names, stamp)}
     notes: list[str] = []
     try:

@@ -198,7 +198,8 @@ def generate(session: Session, storage: Storage, case_id: Any, *, generated_at: 
     legal = next((f.value for f in frozen.fields if f.field_name == "issuer.legal_name"
                   and isinstance(f.value, str)), None)
     stamp = make_stamp(case=session.get(Case, case_id), version=cv, draft=draft_reasons(frozen), documents=docs,
-                       template_version=TEMPLATE_VERSION, generated_at=generated_at or datetime.now(UTC), issuer=legal)
+                       template_version=TEMPLATE_VERSION, generated_at=generated_at or datetime.now(UTC), issuer=legal,
+                       names=names_of(session))
     ok, bad = verify_stored_chain(session)
     checked = session.scalar(select(func.count()).select_from(AuditEvent)) or 0
     data = build_workbook(case_events(session, case_id), stamp=stamp, names=names_of(session),

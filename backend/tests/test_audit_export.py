@@ -146,6 +146,19 @@ def test_stamped_with_the_case_version_and_an_intact_chain(engine, storage, case
     assert out.files["xlsx"].startswith(f"outputs/{case_id}/v{cv.version_number}/")
 
 
+def test_an_audit_trail_made_after_approval_says_who_approved_the_case(engine, storage, case_id, users):  # noqa: F811
+    from app.models.enums import ApprovalStatus
+
+    with Session(engine) as s:
+        cv = s.scalars(select(CaseVersion).where(CaseVersion.case_id == case_id)
+                       .order_by(CaseVersion.version_number.desc())).first()
+        cv.approval_status, cv.approved_by = ApprovalStatus.APPROVED, f"user:{users.reviewer2.id}"
+        cv.approved_at = datetime(2026, 12, 16, 10, 30, tzinfo=UTC)
+        s.commit()
+    _, wb = _workbook(engine, storage, case_id)
+    assert _summary(wb)["Status"].startswith("Approved by Second Reviewer on 2026-12-16 10:30 UTC")
+
+
 def test_a_tampered_event_shows_as_a_broken_chain(engine, storage, case_id):
     with engine.begin() as conn:                                         # a direct database edit
         conn.execute(text("UPDATE audit_events SET reason = 'edited' WHERE seq = 4"))

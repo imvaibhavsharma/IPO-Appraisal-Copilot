@@ -154,6 +154,24 @@ def test_built_from_the_frozen_version_and_stamped(engine, storage, seeded, monk
         assert out.notes == ["LibreOffice not installed: no PDF of the Exception Report"]
 
 
+def test_a_report_made_after_the_case_is_approved_says_who_approved_it_and_when(engine, storage, seeded, users,  # noqa: F811
+                                                                                  monkeypatch):
+    from app.models.enums import ApprovalStatus
+
+    with Session(engine) as s:
+        _, wb = _generate(s, storage, seeded.case.id, monkeypatch)
+        assert "Approved" not in {r[0]: r[1] for r in wb["Summary"].iter_rows(values_only=True) if r[0]}["Status"]
+        cv = s.scalars(select(CaseVersion).where(CaseVersion.case_id == seeded.case.id)).one()
+        cv.approval_status, cv.approved_by = ApprovalStatus.APPROVED, f"user:{users.reviewer.id}"
+        cv.approved_at = datetime(2026, 12, 16, 10, 30, tzinfo=UTC)
+        s.flush()
+        out = er.generate(s, storage, seeded.case.id, generated_at=NOW)
+        wb = load_workbook(io.BytesIO(storage.get(out.files["xlsx"])))
+    status = {r[0]: r[1] for r in wb["Summary"].iter_rows(values_only=True) if r[0]}["Status"]
+    assert status.startswith("Approved by Demo Reviewer on 2026-12-16 10:30 UTC (case version 1)")
+    assert "For review" not in status and "Simulated data" in status
+
+
 def test_exceptions_raised_after_the_freeze_are_listed_apart(engine, storage, seeded, monkeypatch):
     """The Excel reconciliation and the narrative guard run on the frozen version, so what they raise is not in
     its manifest: shown on a sheet of its own, never mixed in or left out."""
