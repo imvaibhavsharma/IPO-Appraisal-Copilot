@@ -137,8 +137,8 @@ percentage is claimed.** Method:
 | OFS-only issue: post-issue shares fixed, fresh-issue fields Not applicable | `test_availability.py::test_ofs_only_issue_makes_fresh_issue_fields_not_applicable_without_exceptions`, `test_calculations.py::test_ofs_only_shares_are_not_price_dependent` | Covered |
 | Re-running the same case gives identical outputs | `test_generate.py::test_rerun_is_the_same_version_and_resolving_lifts_draft`, the seed fingerprint | Covered |
 | Duplicate delivery creates no duplicates | `test_api_jobs.py::test_upload_creates_a_document_then_a_duplicate_is_linked_not_stored`, `test_ingest.py::test_identical_upload_in_another_case_is_linked_not_reprocessed` | Covered for uploads; the SQS queue is not in the prototype |
-| Worker killed mid-OCR resumes | `test_api_jobs.py::test_run_from_extraction_and_failure_states` (failed state, then a retry), `test_api_jobs.py::test_run_rules` (a run cut off by a restart can be run again) | Not tested: the prototype has no SQS worker (`app/workers/` is a stub), so there is none to kill. Resuming from the last finished page is not tested |
-| LLM throttling or timeout | `test_llm.py::test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_retry_after`, `test_resilience.py::test_an_llm_timeout_leaves_the_section_unwritten_and_says_why` | Covered: a throttled call is retried (Groq); after a timeout (local model) the section is left without AI text and the reason is noted. The case does not pause. Not tested for Bedrock: there is no Bedrock provider (`llm/providers/bedrock.py` is a stub) |
+| Worker killed mid-OCR resumes | `test_api_jobs.py::test_run_from_extraction_and_failure_states` (failed state, then a retry), `test_api_jobs.py::test_run_rules` (a run cut off by a restart can be run again) | Not tested: the prototype has no SQS worker (design §14.1, "Not built in the prototype"), so there is none to kill. Resuming from the last finished page is not tested |
+| LLM throttling or timeout | `test_llm.py::test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_retry_after`, `test_resilience.py::test_an_llm_timeout_leaves_the_section_unwritten_and_says_why` | Covered: a throttled call is retried (Groq); after a timeout (local model) the section is left without AI text and the reason is noted. The case does not pause. Not tested for Bedrock: the prototype has no Bedrock provider (design §14.1) |
 | Malformed LLM JSON retried once, then refused | `test_llm.py::test_invalid_json_is_retried_once_then_refused` | Covered |
 | 554-page RHP with flat memory | `test_text_layer.py::test_python_memory_stays_flat_while_streaming`, `test_text_layer.py::test_real_rhp_554_pages` | Covered |
 | Two reviewers editing the same field | `test_models.py::test_two_reviewers_saving_the_same_version_second_is_refused`, `test_api_foundations.py::test_stale_or_missing_base_version_is_a_version_conflict_with_the_latest` | Covered |
@@ -150,7 +150,7 @@ percentage is claimed.** Method:
 | Printed page label matches the RHP | `test_page_labels.py::test_real_rhp_labels_match_the_gold_citations` | Covered |
 | Excel cell differing from Python stops the export | `test_generate.py::test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it` | Covered |
 
-Test suite on 16 Dec 2026, with the K5 tests: 833 tests pass, 1 expected failure (the gap in the stale snapshot row
+Test suite on 16 Dec 2026, with the K5 tests: 842 tests pass, 1 expected failure (the gap in the stale snapshot row
 above) and 10 skipped, where Tesseract or the Tonbo documents other than the RHP were not on the machine; ruff clean.
 
 ## 8. How to reproduce

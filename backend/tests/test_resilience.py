@@ -1,11 +1,11 @@
 """Failure and resilience tests (design §13.3) that no module's own tests cover. docs/evaluation-report.md §7 lists every
 scenario with the test that covers it, or why there is none.
 
-No test is possible yet for two of them:
-- A worker killed mid-OCR: there is no queue worker (app/workers/ holds only contract headers). Runs are background
-  tasks of the API; tests/test_api_jobs.py covers a failed run and its retry, and a run cut off by a restart.
-- Bedrock throttling: there is no Bedrock provider (llm/providers/bedrock.py is only a contract header).
-  tests/test_llm.py covers the retry on a 429 with the Groq provider; a timeout is tested here with the local one.
+No test is possible for two of them, because the prototype does not build what they need (design §14.1):
+- A worker killed mid-OCR: there is no SQS worker. Runs are background tasks of the API; tests/test_api_jobs.py
+  covers a failed run and its retry, and a run cut off by a restart.
+- Bedrock throttling: there is no Bedrock provider. tests/test_llm.py covers the retry on a 429 with the
+  Groq provider; a timeout is tested here with the local one.
 """
 
 from datetime import timedelta
