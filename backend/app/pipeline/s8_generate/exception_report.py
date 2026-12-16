@@ -24,6 +24,7 @@ Status:   done (see docs/file-ownership.md)
 import io
 import subprocess
 import tempfile
+import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -141,6 +142,12 @@ class _Records:
                       None if d is None else rec.page_label, rec.page_index + 1 if pdf else None,
                       None if d is None else rec.section)
 
+    def _document(self, rid: str) -> Document | None:
+        try:
+            return self.docs.get(uuid.UUID(rid))
+        except ValueError:
+            return None
+
     def _field(self, rid: str, version: Any, kind: str = "Field") -> list[Linked]:
         f = self._at(self.fields.get(rid), version)
         if f is None:
@@ -181,6 +188,9 @@ class _Records:
                 out += self._metric(rid, version, seen)
             elif kind == "ic_note_section" and (s := self._at(self.sections.get(rid), version)) is not None:
                 out.append(Linked("IC Note section", s.section_name, rid, s.version))
+            elif kind == "document" and (d := self._document(rid)) is not None:     # e.g. a stale market snapshot
+                name = d.file_name + (" (Simulated data)" if d.simulated else "")
+                out.append(Linked("Document", name, rid, version, document=name))
             else:                                                   # still listed: never dropped without a trace
                 out.append(Linked(str(kind), str(link.get("label") or "record not found"), rid, version))
         suggested = {x.record_id for x in out if x.kind == SUGGESTED}             # listed once, as the suggestion

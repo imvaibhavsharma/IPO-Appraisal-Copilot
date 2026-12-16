@@ -3,7 +3,6 @@ the test that covers it, or why there is none. Inputs are made up here: no PDFs,
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.orm import Session
 
 from app.core.audit_chain import append_event
@@ -96,12 +95,10 @@ def test_a_stale_market_snapshot_is_listed_in_the_exception_report(engine, tmp_p
     assert (row["Type"], row["Severity"], row["Status"], row["Blocking"]) == ("Stale market data", "Medium", "Open",
                                                                               "No")
     assert "Example site snapshot is 3 day(s)" in row["Description"]
-    assert [(x["Record type"], x["Record ID"]) for x in links] == [("document", document_id)]
+    assert [(x["Record type"], x["Record ID"]) for x in links] == [("Document", document_id)]
     assert not excluded                                                         # stale data is used, and flagged
 
 
-@pytest.mark.xfail(strict=True, reason="exception_report._Records.of does not follow a link to a document, so the row "
-                   "says 'No source page: not about a page of a document' and the link 'record not found'")
 def test_the_stale_snapshot_row_names_its_source_document(engine, tmp_path, users, monkeypatch):  # noqa: F811
     row, links, _, _ = snapshot_report(engine, tmp_path, users, monkeypatch, timedelta(days=3))
     assert row["Document"] == "snapshot.pdf" and links[0]["Document"] == "snapshot.pdf"

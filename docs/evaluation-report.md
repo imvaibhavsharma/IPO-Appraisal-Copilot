@@ -128,7 +128,7 @@ percentage is claimed.** Method:
 | Planted conflict between sources is flagged, not resolved | `test_resolver.py::test_resolve_case_writes_records_a_blocking_conflict_and_is_idempotent`, `test_calculations.py::test_printed_total_wins_when_it_agrees_and_a_disagreement_is_a_conflict_never_picked` | Covered, with the RHP against an approved snapshot |
 | Missing mandatory field is critical, never guessed | `test_availability.py::test_mark_availability_writes_once_raises_missing_and_closes_it_when_the_value_arrives` | Covered |
 | Negative EPS gives P/E NM | `test_calculations.py::test_negative_or_zero_denominators_give_nm` | Covered |
-| Old snapshot is stale | `test_policy.py::test_stale_or_future_exposure_snapshot_is_manual_review`, `test_snapshots.py::test_each_snapshot_is_flagged_against_the_as_of_time`, `test_scenarios.py::test_a_stale_market_snapshot_is_listed_in_the_exception_report` | Covered: the Exception Report lists the stale snapshot with its document ID. Known gap: the row does not name the document or file (`test_scenarios.py::test_the_stale_snapshot_row_names_its_source_document`, an expected failure) |
+| Old snapshot is stale | `test_policy.py::test_stale_or_future_exposure_snapshot_is_manual_review`, `test_snapshots.py::test_each_snapshot_is_flagged_against_the_as_of_time`, `test_scenarios.py::test_a_stale_market_snapshot_is_listed_in_the_exception_report` | Covered: the Exception Report lists the stale snapshot and names its file (`test_scenarios.py::test_the_stale_snapshot_row_names_its_source_document`) |
 | Reviewer correction updates dependents, keeps the original, is audited | `test_api_writes.py::test_a_correction_reruns_downstream_and_withdraws_approved_sections` | Covered |
 | Changed policy threshold changes the result | `test_policy.py::test_results_carry_rule_and_policy_versions`, `test_api_writes.py::test_amount_tested_reevaluates_policy_checks`, `test_scenarios.py::test_a_changed_threshold_changes_the_result_and_needs_a_new_confirmation` | Covered: the changed rules get a new fingerprint, so the earlier policy confirmation stops applying. The `rules_version` label is set by hand in the rules file; it does not change by itself |
 | Redacted clause blocks the automated conclusion | `test_scenarios.py::test_a_redacted_policy_clause_blocks_the_automated_conclusion`, `test_scenarios.py::test_a_redacted_clause_never_softens_a_failed_rule` | Covered for the conclusion logic only: nothing in the app passes `redacted_clause` yet, because the policy extract reader is still a placeholder |
@@ -150,8 +150,8 @@ percentage is claimed.** Method:
 | Printed page label matches the RHP | `test_page_labels.py::test_real_rhp_labels_match_the_gold_citations` | Covered |
 | Excel cell differing from Python stops the export | `test_generate.py::test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it` | Covered |
 
-Test suite on 16 Dec 2026, with the K5 tests: 842 tests pass, 1 expected failure (the gap in the stale snapshot row
-above) and 10 skipped, where Tesseract or the Tonbo documents other than the RHP were not on the machine; ruff clean.
+Test suite on 17 Dec 2026, with the K5 tests: 851 tests pass and 2 are skipped (where LibreOffice is not installed);
+ruff clean. The stale snapshot row now names its document (it said "No source page" before the K5 test found it).
 
 ## 8. How to reproduce
 

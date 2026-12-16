@@ -22,7 +22,7 @@ def test_a_snapshot_published_after_the_as_of_time_is_excluded_and_listed(engine
     assert excluded == {document_id}
     assert (row["Type"], row["Severity"], row["Blocking"]) == ("Post-decision data", "Medium", "No")
     assert "excluded from analysis" in row["Description"]
-    assert [(x["Record type"], x["Record ID"]) for x in links] == [("document", document_id)]
+    assert [(x["Record type"], x["Record ID"]) for x in links] == [("Document", document_id)]
 
 
 def test_an_llm_timeout_leaves_the_section_unwritten_and_says_why(session, confidential_rhp):  # noqa: F811
