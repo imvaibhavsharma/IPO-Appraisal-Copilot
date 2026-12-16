@@ -52,15 +52,24 @@ def provider(*replies, **kw):
     return p, p.client.sent, waits
 
 
-def narrative(conf="Confidential"):
+def narrative(conf="Public"):
     return LLMRequest("narrative_section", "v1", ["RHP text"], [], NARRATIVE_SECTION, conf, task="Write Key risks.")
 
 
 def vision(images):
-    return LLMRequest("vision_read_table", "v1", [], images, VISION_READ_TABLE, "Confidential", task="Read the table.")
+    return LLMRequest("vision_read_table", "v1", [], images, VISION_READ_TABLE, "Public", task="Read the table.")
 
 
-def test_a_confidential_narrative_is_sent_with_its_schema_and_no_temperature():
+@pytest.mark.parametrize("conf", ["Internal", "Confidential"])
+def test_bank_documents_never_reach_bedrock_because_processing_may_leave_india(conf):
+    """ap-south-1 serves Claude only through the global endpoint (decision 0004, 17 Dec 2026): Public only."""
+    p, sent, _ = provider(answer(json.dumps(GOOD)))
+    with pytest.raises(router.ConfidentialityRefused):
+        call_llm(narrative(conf), provider=p)
+    assert sent == []                                                                  # refused before any call
+
+
+def test_a_public_narrative_is_sent_with_its_schema_and_no_temperature():
     p, sent, waits = provider(answer(json.dumps(GOOD)))
     result = call_llm(narrative(), provider=p)
     assert result.data == GOOD and (result.provider, result.model) == ("bedrock", MODEL)
@@ -163,7 +172,7 @@ def test_the_router_builds_it_from_settings(monkeypatch):
     assert p.name == "bedrock" and p.model_for(narrative()) == MODEL
     # no credentials are passed (the AWS chain finds them), and the SDK's own retries are off: ours are the only ones
     assert built == [{"aws_region": "ap-south-1", "timeout": 90.0, "max_retries": 0}]
-    assert router.allowed_levels("bedrock") == {"Public", "Internal", "Confidential"}
+    assert router.allowed_levels("bedrock") == {"Public"} and "bedrock" in router.PUBLIC_ONLY
 
 
 def test_without_the_package_or_a_region_a_call_is_refused_not_the_run(monkeypatch):

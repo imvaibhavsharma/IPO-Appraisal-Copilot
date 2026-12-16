@@ -20,7 +20,7 @@ The IPO Appraisal Copilot turns a bank's IPO documents into a cited, policy-chec
 4. **Never invent.** A missing value is stored as Not available, Not applicable or Pending, never guessed. Not applicable is decided by a rule (for example, an OFS-only issue has no fresh issue), never by the LLM.
 5. **Uncertainty blocks conclusions.** Uncertain inputs, a redacted clause or an unconfirmed policy version turn a check into Manual review.
 6. **Append-only, tamper-evident history.** Source data is never overwritten. Every human and system action is an audit event, hash-chained to the one before it.
-7. **Reproducible runs.** Results are cached by file, model, prompt and code version, so a re-run returns the same output. Temperature 0 lowers variation but the cache is what guarantees it.
+7. **Reproducible runs.** Results are cached by file, model, prompt and code version, so a re-run returns the same output. Temperature 0 (where a provider takes it) lowers variation, but the cache is what guarantees it.
 8. **Generic, not Tonbo-specific.** Sections are located by standard SEBI ICDR headings, not page numbers. Templates handle Mainboard and SME IPOs, with or without a fresh issue.
 9. **Point-in-time correctness.** Each case has an appraisal as-of time. Data published after it (subscription results, listing price) is excluded from the analysis, so the note never uses information the bank could not have had.
 10. **Consistent snapshots.** Every output is generated from one frozen case version and stamped with its manifest hash. Outputs never mix values from two versions.
@@ -440,7 +440,7 @@ The bank does not send its data to external AI APIs (AU Small Finance Bank, hack
 | `none` | No model. The AI narrative sections print "Not available" and the vision cross-check is skipped; every extracted, calculated and policy value is unaffected | none sent |
 | `groq` | Groq's hosted API. **Prototype only** | Public only |
 | `openai` | OpenAI's API. Optional | Public only |
-| `bedrock` | Amazon Bedrock. Optional adapter, for a deployment on AWS. Configuration only in the prototype (no AWS account available) | Public, Internal, Confidential |
+| `bedrock` | Amazon Bedrock. Optional adapter, for a deployment on AWS. Configuration only in the prototype (no AWS account available). In ap-south-1 Claude is served through AWS's global endpoint, so a request may be processed outside India | Public only (until the bank and AWS confirm processing in India) |
 | `mock` | Recorded answers, no network. Tests and the offline demo | as recorded |
 
 - The documents a provider may see are enforced in code (`llm/router.py`), not by convention. A refused request is logged and the section stays "Not available".
@@ -451,7 +451,7 @@ The bank does not send its data to external AI APIs (AU Small Finance Bank, hack
 
 ### 10.4 Determinism and reproducibility
 
-- Temperature 0 and pinned model versions.
+- Pinned model versions, and temperature 0 where the provider takes it (Groq, local, Azure OpenAI). Claude on Bedrock refuses sampling settings, so it is sent none.
 - Extraction results cached by file checksum, page range, model ID, prompt version and code version. A re-run returns the cached result unless one of these changes.
 - Calculations and policy checks are pure functions of versioned inputs. Any past case version can be rebuilt exactly from its manifest.
 

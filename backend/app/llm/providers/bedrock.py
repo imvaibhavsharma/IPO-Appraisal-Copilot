@@ -1,7 +1,6 @@
 """
 Amazon Bedrock provider: Claude in the bank's own AWS account. An optional adapter for a deployment on AWS, not the
-default (decision 0004: local -> azure_openai -> none). It may see Public, Internal and Confidential documents
-(llm/router.py).
+default (decision 0004: local -> azure_openai -> none). It may see Public documents only (llm/router.py).
 
 - Configuration only in the prototype: no AWS account was available, so it is tested against a fake client and has
   never been called for real.
@@ -11,8 +10,8 @@ default (decision 0004: local -> azure_openai -> none). It may see Public, Inter
   BEDROCK_VISION_MODEL (empty: no vision cross-check), BEDROCK_TIMEOUT. Access to the model must be enabled in the AWS
   account.
 - Region: ap-south-1 (Mumbai) offers Claude through the global endpoint type only, so AWS may process a request in
-  another region. A bank that must keep the processing in India has to settle this with AWS before it sends
-  Confidential documents.
+  another country. So the router gives Bedrock Public documents only (decided 17 Dec 2026). Widening it needs the
+  bank's and AWS's confirmation that processing stays in India, then a change to router.ALLOWED.
 - Credentials: the default AWS chain only (role, profile or environment). None is a setting of ours, logged or put in
   an error.
 - No temperature: Claude Opus 5.5 refuses sampling settings (HTTP 400), so two fresh calls may differ. The same answer

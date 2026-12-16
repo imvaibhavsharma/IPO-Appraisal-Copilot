@@ -3,8 +3,9 @@ Routing by confidentiality (decision 0004): the model goes to the data, never th
 
 - ALLOWED: the documents each provider may see. `local` (a self-hosted open-weight model) and `azure_openai` (Azure
   OpenAI in the bank's own tenant) run inside the bank: Public, Internal and Confidential. `groq` (prototype only)
-  and `openai` are external APIs: Public only. `none`: no model at all. `bedrock` is an optional adapter; `mock`
-  replays recorded answers.
+  and `openai` are external APIs: Public only. `none`: no model at all. `bedrock` is an optional adapter, Public
+  only: in ap-south-1 AWS serves Claude through its global endpoint, so a request may be processed outside India
+  (decision 0004). `mock` replays recorded answers.
 - check_allowed refuses a request whose confidentiality the provider may not see, in code, before any network call.
   The adapter checks again when a provider is passed in directly. A provider not listed (a test double) is not
   restricted.
@@ -26,7 +27,7 @@ ALL_LEVELS = frozenset({"Public", "Internal", "Confidential"})
 ALLOWED: dict[str, frozenset[str]] = {
     "local": ALL_LEVELS,                     # self-hosted open-weight model, inside the bank
     "azure_openai": ALL_LEVELS,              # Azure OpenAI in the bank's own tenant
-    "bedrock": ALL_LEVELS,                   # optional adapter, for a deployment on AWS
+    "bedrock": frozenset({"Public"}),        # optional adapter; global endpoint: processing may leave India
     "mock": ALL_LEVELS,                      # recorded answers, no network
     "groq": frozenset({"Public"}),           # external API: prototype only
     "openai": frozenset({"Public"}),         # external API: optional
