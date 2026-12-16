@@ -10,7 +10,7 @@ default (decision 0004: local -> azure_openai -> none). It may see Public docume
   BEDROCK_VISION_MODEL (empty: no vision cross-check), BEDROCK_TIMEOUT. Access to the model must be enabled in the AWS
   account.
 - Region: ap-south-1 (Mumbai) offers Claude through the global endpoint type only, so AWS may process a request in
-  another country. So the router gives Bedrock Public documents only (decided 17 Dec 2026). Widening it needs the
+  another country. So the router gives Bedrock Public documents only (decided 16 Dec 2026). Widening it needs the
   bank's and AWS's confirmation that processing stays in India, then a change to router.ALLOWED.
 - Credentials: the default AWS chain only (role, profile or environment). None is a setting of ours, logged or put in
   an error.

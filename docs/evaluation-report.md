@@ -1,6 +1,7 @@
 # Evaluation Report · IPO Appraisal Copilot (prototype)
 
-Team Cipher · AUreka Hackathon, UC2 · measured 15 Dec 2026 on commit `64aae2a` · reference case: Tonbo Imaging India Ltd
+Team Cipher · AUreka Hackathon, UC2 · measured 15 Dec 2026 on commit `64aae2a`; run A repeated on 16 Dec 2026 with a
+model inside the bank for the narrative (§5, row 1) · reference case: Tonbo Imaging India Ltd
 
 This report measures the prototype against each line of the problem statement's scoring rubric, with the
 method behind every number. It reports counts and percentages only. The bank's data package and its expected
@@ -59,6 +60,12 @@ loader). Run A, one full run from upload to outputs, 296 s end to end:
 
 A regeneration after a reviewer input re-runs stages 6–8 only: **2.7 s**.
 
+With the `local` model on the laptop's CPU (16 Dec), stage 8 Narrative takes minutes, not seconds: a ~4,000-token
+prompt is read in about 90 s, then the answer is written at about 3 tokens a second. Strengths took about 4 minutes;
+each Key risks attempt about 6 minutes, twice per generation (the adapter retries an invalid answer once). Its answers are
+cached, so a regeneration that changes no narrative input does not call the model again; an answer that failed
+the schema is not cached and is tried again.
+
 Parsing and extraction take 97% of the time, and almost all of it is the RHP. They run once per document; a
 correction never repeats them.
 
@@ -92,6 +99,13 @@ issuer-reported revenue growth (§5, case 3).
   bank's policy extract prints no version or effective date).
 - Open exceptions: 2 High (printed P/E against computed P/E, beyond the printed rounding: a Conflict for the
   reviewer, never picked), 1 Medium, 31 Low. 432 audit events, hash chain verified.
+- Review to approval (16 Dec, with the local model): a reviewer resolved the 2 P/E conflicts (computed P/E, the
+  bank's method), confirmed the policy version, cleared the narrative-guard exception, approved the 22 sections,
+  and a second reviewer approved the case (case version 4). The sample **Exception Report** made after approval
+  lists 36 exceptions (31 Missing field, 2 Conflicting value, 2 Policy uncertainty, 1 Narrative guard; none open
+  and blocking) and says who approved the case and when. The sample **Audit Trail** holds 483 events with the hash
+  chain intact and 7 reviewer adjustments. The **five required records** are exported as JSON with the problem
+  statement's field names (`scripts/export_records.py`). All three are Confidential and kept in `data/private/`.
 
 ## 5. Failure cases and limits
 
@@ -100,7 +114,7 @@ handled by guessing a value.
 
 | # | What happens | Why | Status |
 | --- | --- | --- | --- |
-| 1 | Competitive strengths and Key risks print "Not available" in run A (the 2 completeness gaps) | These sections are AI narrative. Run A files the RHP as Confidential, and the prototype's LLM (Groq) accepts Public documents only (`llm/router.py`). Confidential documents go only to a model inside the bank (`local` or `azure_openai`, decision 0004); the run with the local model is pending. In run B the RHP is Public and both sections print, with each sentence cited and checked by the narrative guard. | Closes with the local-model run |
+| 1 | Competitive strengths and Key risks print "Not available" in run A (the 2 completeness gaps) | These sections are AI narrative. Run A files the RHP as Confidential, so Groq may not see it (`llm/router.py`): Confidential documents go only to a model inside the bank (decision 0004). On 16 Dec run A was repeated with the `local` provider: `phi4-mini` (3.8B, open weights) under Ollama on the laptop's CPU, no network. **Strengths:** the model's one sentence copied an RHP passage with a percentage and a date, and the narrative guard blocked it (a number may only come from a verified field). **Key risks:** each answer ran on to the 1,024-token cap (about 3 tokens a second on the CPU) and was refused as invalid JSON, so the section was left to the reviewer. The case was still approved, with no exception left open. In run B the RHP is Public and both sections print, with each sentence cited and checked by the guard. | Open: needs a larger model on the bank's GPU server (vLLM) or Azure OpenAI in its tenant. The routing, the guard and the cap held. |
 | 2 | Financial fields stay at Medium confidence, not High | High needs two independent methods to agree. Method B (vision model) has no recorded answers for the Confidential pages, so only method A reads them. The accounting checks still run on every statement. | Open: needs a vision model inside the bank (`LOCAL_LLM_VISION_MODEL`) |
 | 3 | Issuer-reported revenue growth is not resolved | The field is in the catalogue and the gold set, but no reader extracts the RHP sentence that prints it yet. The engine still computes revenue growth from the restated statements. | Open, low impact |
 | 4 | Two tables are read with an issue: an EBITDA table with no currency unit note, a net worth column whose header names no single period | The unit and the period are never assumed. Both values come from other cited tables instead. | By design |
@@ -150,7 +164,7 @@ percentage is claimed.** Method:
 | Printed page label matches the RHP | `test_page_labels.py::test_real_rhp_labels_match_the_gold_citations` | Covered |
 | Excel cell differing from Python stops the export | `test_generate.py::test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_it` | Covered |
 
-Test suite on 17 Dec 2026, with the K5 tests: 851 tests pass and 2 are skipped (where LibreOffice is not installed);
+Test suite on 16 Dec 2026, with the K5 tests: 851 tests pass and 2 are skipped (where LibreOffice is not installed);
 ruff clean. The stale snapshot row now names its document (it said "No source page" before the K5 test found it).
 
 ## 8. How to reproduce

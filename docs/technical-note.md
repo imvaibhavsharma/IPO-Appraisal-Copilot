@@ -62,7 +62,7 @@ Upload ─► 1 Ingest ─► 2 Parse/OCR ─► 3 Classify pages ─► 4 Extra
 | Records | SQLAlchemy 2 on PostgreSQL 16 (SQLite for tests), Alembic migrations | The five required records with the problem statement's field names, plus candidates, documents, snapshots, exceptions, versions |
 | Pipeline | `backend/app/pipeline/s1_ingest` … `s8_generate`, one orchestrator | Runs inline in the prototype; SQS and workers in AWS |
 | Catalogue | YAML: fields, calculations, policy rules, source hierarchy, IC Note template | Rules are loaded with `yaml.safe_load` and evaluated with a fixed set of operators; never `eval` |
-| LLM | One adapter, a router and providers (mock, Groq, Bedrock, OpenAI) | The router refuses to send anything above Public to a hosted model |
+| LLM | One adapter, a router and providers: `local` (self-hosted open-weight model), `azure_openai` (bank's tenant), `none`, `groq` (prototype only), `mock` | Internal and Confidential documents reach only a model inside the bank; hosted APIs get Public documents only ([decision 0004](decisions/0004-llm-routing-inside-the-bank.md)) |
 | Outputs | openpyxl, docxtpl, LibreOffice headless | Excel recalculated and reconciled; IC Note converted to PDF |
 | Frontend | Vite, React, TypeScript, Tailwind, TanStack Query, react-pdf | Eight screens; click any number to open its source page |
 
@@ -91,8 +91,10 @@ approved, or the approver made the case.
 - **Clearance.** Every document has a confidentiality level (Public, Internal, Confidential). A figure that rests on
   a document above the user's clearance shows as "Restricted (Confidential)" on every screen, in the audit trail and
   in exports; a download of a file built from such documents needs the clearance.
-- **Hosted models get Public documents only.** Enforced in `llm/router.py`, not by convention. In AWS, Confidential
-  documents go only to Amazon Bedrock inside the bank's account.
+- **Hosted models get Public documents only.** Enforced in `llm/router.py`, not by convention. Internal and
+  Confidential documents go only to a model inside the bank (self-hosted, or Azure OpenAI in the bank's tenant). With
+  `LLM_PROVIDER=none` no model is called at all: extraction, calculations, rules and both output files still run,
+  and the two AI narrative sections are left for the reviewer.
 - **Roles.** Analyst, Reviewer, IC member, Admin and Demo viewer. Maker-checker: the person who made a case cannot
   approve it. The demo identifies users by a header; in AWS, Amazon Cognito (or the bank's identity provider) issues
   the user's token with the role.
@@ -142,8 +144,9 @@ whether it matches the frozen one.
 
 ## 6. Limits of the prototype
 
-- Bedrock is designed but not connected, so a Confidential RHP gets no AI narrative (the note says so and the
-  sections show it as a gap).
+- The self-hosted model in the prototype is a small one (`phi4-mini`) on a laptop CPU: slow (minutes per section)
+  and weaker prose than a large model. The narrative guard still blocks any sentence with a number or a claim it
+  cannot place on a cited page. Azure OpenAI is configuration only: no tenant was available to call.
 - Jobs run inline in the API process; the SQS queue and workers are for AWS.
 - OCR uses Tesseract; Amazon Textract is the AWS plan.
 - The demo's bank figures, pending commitments and policy overlay are simulated and labelled so.

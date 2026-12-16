@@ -9,14 +9,19 @@ the ones resolved in `frontend/package-lock.json`.
 ## 1. AI models
 
 The LLM extracts and drafts; it never computes, applies a threshold or decides (design §1). Every call goes through
-one adapter (`backend/app/llm/adapter.py`). The router (`llm/router.py`) refuses to send a document above Public to
-a hosted model.
+one adapter (`backend/app/llm/adapter.py`). The router (`llm/router.py`) decides which documents each provider may
+see ([decision 0004](decisions/0004-llm-routing-inside-the-bank.md)): the bank does not send its data to external AI
+APIs, so Internal and Confidential documents go only to a model inside the bank (a self-hosted open-weight model, or
+Azure OpenAI in the bank's own tenant), or to no model at all (`LLM_PROVIDER=none`). A hosted API such as Groq is
+used in the prototype only, and only for Public documents.
 
 | Model | Provider | Used for | Data sent | Status in the submission |
 | --- | --- | --- | --- | --- |
 | `openai/gpt-oss-120b` | Groq (hosted API) | Narrative drafts for Competitive strengths and Key risks (`narrative_section.v2`), with placeholders for every number | Passages of the **public** RHP only. No bank data, no Confidential document | Used to record the demo's answers on 15 Dec 2026; the demo replays them offline |
 | `qwen/qwen3.8-27b` | Groq (hosted API) | Reading table images the text layer cannot read (`vision_read_table.v1`), for example scanned anchor schedules | Page images of **public** documents only | Used to record the demo's answers; replayed offline |
-| Claude family, model ID pinned in configuration | Amazon Bedrock (in the bank's AWS account) | The same tasks for Confidential documents (the bank's RHP copy, policy, exposure files) | Confidential documents, inside the bank's AWS boundary | Designed (design §11); not connected in the prototype. Confidential documents get no AI narrative, and the note says so |
+| `phi4-mini` (Microsoft, 3.8B parameters, MIT licence), open weights | `local`: Ollama on our own laptop, no network call | The same narrative drafts for a case whose RHP is filed as Confidential (the private evaluation run) | Passages of the RHP copy in the bank's package. Never the bank's own files (policy, exposure summary) | Used in the private evaluation run on 16 Dec 2026: no sentence printed (one blocked by the narrative guard, the other answers cut off at the length cap; Evaluation Report §5). Answers cached in that run's own storage, never committed |
+| Any model deployed in the bank's tenant | Azure OpenAI (`azure_openai`) | The same tasks, in production | Every level, inside the bank's tenant | Configuration only: tested against a mocked connection, never called |
+| Claude family on Amazon Bedrock | `bedrock` | Optional adapter for a deployment on AWS | Public documents only: in Mumbai AWS may process requests outside India | Configuration only: tested against a fake client, never called; not the default (decision 0004) |
 | Mock provider | none (local) | Default in development, tests and the demo: replays recorded answers from `backend/tests/fixtures/llm/` | nothing leaves the machine | Default |
 
 The recorded answers are 21 fixture files (6 from `gpt-oss-120b`, 15 from `qwen3.8-27b`). Each records the provider,
@@ -31,8 +36,10 @@ recommendation.
 
 | Service | Used for | Status |
 | --- | --- | --- |
-| Groq API (`api.groq.com`) | The two models above | Used to record fixtures; not called by the demo |
-| Amazon Bedrock, Textract, S3, SQS, RDS (PostgreSQL), KMS | The production deployment (see `infra/aws-plan.md`) | Designed; the prototype runs locally and in Docker |
+| Groq API (`api.groq.com`) | The two Groq models above, Public documents only | Prototype only. Used to record fixtures; not called by the demo |
+| Ollama (local, `localhost:11434`) | Runs `phi4-mini` on our machine | No data leaves the machine |
+| Azure OpenAI | Production option in the bank's own tenant | Configuration only, not called |
+| AWS: Textract, S3, SQS, RDS (PostgreSQL), KMS; Bedrock optional | The hackathon finale deployment (see `infra/aws-plan.md`). AWS credits are a finale perk, not the bank's platform | Designed; the prototype runs locally and in Docker |
 
 No other API is called. There is no live scraping: public web pages enter only as approved, time-stamped snapshots
 uploaded by the analyst (problem statement §3).
@@ -81,7 +88,7 @@ Previous IC notes and workings in the package are a format reference only and ar
 | openpyxl | 3.1.5 | Writing the IPO Working and the Exception Report and Audit Trail workbooks | MIT |
 | docxtpl (with python-docx 1.2.0, Jinja2 3.1.6) | 0.20.2 | Writing the IC Note | LGPL-2.1 (docxtpl), MIT, BSD-3 |
 | boto3 | 1.44.23 | AWS clients (S3, SQS, Bedrock) for the production deployment | Apache 2.0 |
-| httpx | 0.29.0 | Calls to the Groq API | BSD-3 |
+| httpx | 0.29.0 | Calls to OpenAI-compatible model servers (Groq, Ollama, Azure OpenAI) | BSD-3 |
 | pytest, Ruff | 9.2.0, 0.17.7 | Tests and lint (development only) | MIT |
 
 PyMuPDF is AGPL-3.0. That is fine for a hackathon prototype; a production deployment at the bank needs Artifex's

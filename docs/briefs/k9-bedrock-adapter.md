@@ -1,6 +1,6 @@
 # K9 brief: Bedrock adapter (optional LLM provider)
 
-**For:** Kushagra · **From:** Vaibhav · **Written:** 17 Dec 2026 · **Due:** 18 Dec, 6 pm (the freeze is the morning of 19 Dec)
+**For:** Kushagra · **From:** Vaibhav · **Written:** 16 Dec 2026 · **Due:** 18 Dec, 6 pm (the freeze is the morning of 19 Dec)
 **Size:** about 2–3 hours · **Needs:** the repo only. No AWS account, no PDFs, no Docker.
 
 ## 1. What and why

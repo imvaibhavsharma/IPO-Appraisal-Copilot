@@ -20,7 +20,7 @@ code which documents each may see.
 `groq` stays Public-only and is labelled prototype only. `openai` stays Public-only and optional. `bedrock` becomes an
 optional adapter for a deployment on AWS, built only if time remains.
 
-**Addendum (17 Dec 2026).** The Bedrock adapter was built (configuration only, no AWS account). In ap-south-1 AWS
+**Addendum (16 Dec 2026).** The Bedrock adapter was built (configuration only, no AWS account). In ap-south-1 AWS
 serves Claude through its global endpoint only, so a request may be processed outside India. Bedrock is therefore
 Public-only, like Groq, until the bank and AWS confirm processing stays in India.
 

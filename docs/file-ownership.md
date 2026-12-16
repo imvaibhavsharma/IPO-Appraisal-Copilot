@@ -51,7 +51,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 41 | `backend/app/pipeline/s2_parse/ocr.py` + `backend/tests/test_ocr.py` | 2 Parse/OCR | OCR for scanned pages with Tesseract (API image): words in PDF points like the text layer's; table layout (shaded fill whitened, rules removed, second pass for missed words); whole-factor upscale of an image page; documented clean-ups; scanned anchor letter matches the text letter row by row; Jansatta ad equals the English ad | Vaibhav | done | ✓ |
 | 42 | `backend/app/pipeline/s2_parse/tables.py` | 2 Parse/OCR | Table extraction (PyMuPDF table finder, pdfplumber's algorithm); header paths per cell; joins multi-page tables | Vaibhav | done | ✓ |
 | 43 | `backend/app/pipeline/s3_classify/rules.py` | 3 Classify | Labels RHP/DRHP pages from the table of contents and section headings (SEBI ICDR headings) | Vaibhav | done | ✓ |
-| 44 | ~~`backend/app/pipeline/s3_classify/llm_fallback.py`~~ | 3 Classify | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
+| 44 | ~~`backend/app/pipeline/s3_classify/llm_fallback.py`~~ | 3 Classify | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
 | 45 | `backend/app/pipeline/s4_extract/table_reader.py` | 4 Extract | Method A: maps parsed table cells to catalogue fields by statement (incl. other financial information: accounting ratios, non-GAAP reconciliations, capitalisation), row label and column period/basis; Fiscal banners; refusals as issues; stores cited candidates once | Vaibhav | done | ✓ |
 | 46 | `backend/app/pipeline/s4_extract/vision_reader.py` + `backend/tests/test_vision_reader.py` | 4 Extract | Method B: the vision model transcribes the page image's tables; code maps them with table_reader (shared mapping, independent reading); box from the text layer only when the figure matches | Vaibhav | done | ✓ |
 | 47 | `backend/app/pipeline/s4_extract/text_fields.py` + `backend/tests/test_text_fields.py` | 4 Extract | Extracts non-table fields (issuer, issue terms, dates, rating) from the text layer as cited candidates; prose groups (industry, risks, objects) left to the LLM extractor | Vaibhav | done | ✓ |
@@ -87,13 +87,13 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version | Vaibhav | done |  |
 | 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ | Vaibhav | done | ✓ |
 | 78 | `backend/app/llm/providers/bedrock.py` + `backend/tests/test_bedrock.py` | LLM | Claude on Amazon Bedrock, an optional adapter for a deployment on AWS: configuration only, tested against a fake client, never called for real (decision 0004) | Kushagra | done |  |
-| 79 | ~~`backend/app/llm/providers/openai_api.py`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
-| 80 | ~~`backend/app/llm/prompts/classify_page.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
-| 81 | ~~`backend/app/llm/prompts/extract_field_group.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
+| 79 | ~~`backend/app/llm/providers/openai_api.py`~~ | LLM | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
+| 80 | ~~`backend/app/llm/prompts/classify_page.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
+| 81 | ~~`backend/app/llm/prompts/extract_field_group.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
 | 82 | `backend/app/llm/prompts/vision_read_table.v1.md` | LLM | Prompt: transcribe every table on a page image as printed (title, unit note, headers, rows); never compute or infer | Vaibhav | done | ✓ |
 | 83 | `backend/app/llm/prompts/narrative_section.v1.md`, `narrative_section.v2.md` | LLM | Prompt: Write one IC Note section using only {{placeholder}} IDs for numbers; no recommendation. v2 (live): dates and periods only from the Known periods and dates block | Vaibhav | done |  |
-| 84 | ~~`backend/app/workers/queue.py`~~ | Workers | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
-| 85 | ~~`backend/app/workers/worker.py`~~ | Workers | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
+| 84 | ~~`backend/app/workers/queue.py`~~ | Workers | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
+| 85 | ~~`backend/app/workers/worker.py`~~ | Workers | Removed: not built in the prototype (design §14.1, 16 Dec 2026) |  | removed |  |
 | 86 | `backend/app/catalogue/policy_rules.yaml` | Catalogue | Config: policy rules | Vaibhav | draft | ✓ |
 | 87 | `backend/app/catalogue/source_hierarchy.yaml` | Catalogue | Config: source hierarchy |  | draft |  |
 | 88 | `backend/app/catalogue/fields.yaml` | Catalogue | Config: fields | Vaibhav | draft | ✓ |

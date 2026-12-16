@@ -6,7 +6,7 @@ the data to an outside model, so it may see Public, Internal and Confidential do
 - Settings: LOCAL_LLM_BASE_URL (default http://localhost:11434/v1, Ollama), LOCAL_LLM_TEXT_MODEL,
   LOCAL_LLM_VISION_MODEL (empty: no vision cross-check), LOCAL_LLM_API_KEY (optional; vLLM can require one),
   LOCAL_LLM_TIMEOUT (seconds; a small model on a CPU is slow), LOCAL_LLM_MAX_TOKENS (a cap on each answer: a small
-  model can repeat itself without end; on the bank run of 17 Dec phi4-mini ran ~2,800 tokens into a timeout).
+  model can repeat itself without end; on the bank run of 16 Dec phi4-mini ran ~2,800 tokens into a timeout).
 - Same protocol and retries as Groq (providers/openai_compat.py): temperature 0, strict json_schema for text.
 
 Inputs:   LLMRequest

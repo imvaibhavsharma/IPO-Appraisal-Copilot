@@ -62,7 +62,7 @@ def vision(images):
 
 @pytest.mark.parametrize("conf", ["Internal", "Confidential"])
 def test_bank_documents_never_reach_bedrock_because_processing_may_leave_india(conf):
-    """ap-south-1 serves Claude only through the global endpoint (decision 0004, 17 Dec 2026): Public only."""
+    """ap-south-1 serves Claude only through the global endpoint (decision 0004, 16 Dec 2026): Public only."""
     p, sent, _ = provider(answer(json.dumps(GOOD)))
     with pytest.raises(router.ConfidentialityRefused):
         call_llm(narrative(conf), provider=p)
