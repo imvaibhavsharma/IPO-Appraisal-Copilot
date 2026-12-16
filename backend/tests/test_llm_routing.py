@@ -66,6 +66,7 @@ def test_local_provider_takes_confidential_requests_and_needs_no_key():
     assert "authorization" not in seen[0].headers                            # no key on a local server
     body = json.loads(seen[0].content)
     assert body["temperature"] == 0 and body["model"] == "qwen-small"
+    assert body["max_tokens"] == 1024        # a small model can run on without end (seen on the bank run, 17 Dec)
     assert body["response_format"]["type"] == "json_schema"
 
 

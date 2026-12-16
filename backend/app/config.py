@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     local_llm_text_model: str = ""
     local_llm_vision_model: str = ""                         # empty: no vision cross-check
     local_llm_timeout: float = 600.0                         # seconds: a small model on a CPU is slow
+    local_llm_max_tokens: int = 1024                         # cap per answer: a small model can run on without end
     # Azure OpenAI in the bank's own tenant (decision 0004): configuration only in the prototype.
     azure_openai_endpoint: str = ""                          # https://<resource>.openai.azure.com
     azure_openai_api_key: SecretStr = SecretStr("")

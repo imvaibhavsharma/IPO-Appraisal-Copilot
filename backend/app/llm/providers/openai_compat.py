@@ -35,6 +35,7 @@ class OpenAICompatibleProvider:
     label = "OpenAI-compatible server"         # how errors name the provider
     key_env = ""                               # the setting a missing key names; empty: no key needed
     model_env = "LLM_TEXT_MODEL / LLM_VISION_MODEL"
+    max_tokens: int | None = None              # a cap on the answer; None: the server's default
 
     def __init__(self, *, api_key: str, base_url: str, text_model: str, vision_model: str,
                  client: httpx.Client | None = None, sleep: Callable[[float], None] = time.sleep,
@@ -64,8 +65,11 @@ class OpenAICompatibleProvider:
             content = text
             fmt = {"type": "json_schema", "json_schema": {"name": req.prompt_id, "schema": req.output_schema,
                                                           "strict": True}}
-        return {"model": self.model_for(req), "temperature": 0, "response_format": fmt,
+        body = {"model": self.model_for(req), "temperature": 0, "response_format": fmt,
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]}
+        if self.max_tokens:
+            body["max_tokens"] = self.max_tokens
+        return body
 
     def _check(self) -> None:
         """Refuses before any call when a required setting is missing."""

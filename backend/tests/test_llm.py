@@ -105,7 +105,7 @@ def test_groq_sends_strict_schema_at_temperature_zero_and_retries_429_honouring_
     assert result.data == GOOD and (result.tokens_in, result.tokens_out) == (120, 30)
     assert waits == [7.0, 4.0]                                       # retry-after honoured, then backoff
     body = seen[0]
-    assert body["temperature"] == 0 and body["model"] == "openai/gpt-oss-120b"
+    assert body["temperature"] == 0 and body["model"] == "openai/gpt-oss-120b" and "max_tokens" not in body
     assert body["response_format"]["type"] == "json_schema" and body["response_format"]["json_schema"]["strict"]
     assert body["messages"][1]["content"].endswith("<data>\nRHP text\n</data>")
 
