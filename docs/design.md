@@ -440,7 +440,7 @@ The bank does not send its data to external AI APIs (AU Small Finance Bank, hack
 | `none` | No model. The AI narrative sections print "Not available" and the vision cross-check is skipped; every extracted, calculated and policy value is unaffected | none sent |
 | `groq` | Groq's hosted API. **Prototype only** | Public only |
 | `openai` | OpenAI's API. Optional | Public only |
-| `bedrock` | Amazon Bedrock. Optional adapter, for a deployment on AWS | Public, Internal, Confidential |
+| `bedrock` | Amazon Bedrock. Optional adapter, for a deployment on AWS. Configuration only in the prototype (no AWS account available) | Public, Internal, Confidential |
 | `mock` | Recorded answers, no network. Tests and the offline demo | as recorded |
 
 - The documents a provider may see are enforced in code (`llm/router.py`), not by convention. A refused request is logged and the section stays "Not available".
@@ -643,7 +643,6 @@ Public sources show useful test material: the offer size changed between the DRH
   - LLM page-classification fallback (`s3_classify/llm_fallback.py`, prompt `classify_page`): the rules label every RHP page the template needs (contents page and heading matching); an unlabelled page stays unlabelled and its fields come out Not available, never guessed.
   - LLM field-group extraction (prompt `extract_field_group`): fields are read by code from the text layer and tables (method A) and cross-checked by the vision model (method B); the LLM never extracts a figure from prose.
   - ChatGPT API provider (`providers/openai_api.py`): Public documents only and not needed; the router still lists `openai` as Public-only, and `get_provider` refuses it.
-  - Bedrock provider (`providers/bedrock.py`): optional adapter for an AWS deployment, not the default (decision 0004).
   - SQS queue and worker (`workers/`): jobs run `inline` and are idempotent; the AWS worker is in the roadmap.
 
 ### 14.2 Open questions (sent to the organisers)

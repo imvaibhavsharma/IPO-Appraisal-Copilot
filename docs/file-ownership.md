@@ -86,7 +86,7 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 75 | `backend/app/llm/router.py` | LLM | Routing by confidentiality (decision 0004): `local` and `azure_openai` see every level; Groq (prototype only) and the ChatGPT API Public only; `none` calls no model | Vaibhav | done |  |
 | 76 | `backend/app/llm/cache.py` | LLM | Result cache keyed by checksum, page range, model ID, prompt version and code version | Vaibhav | done |  |
 | 77 | `backend/app/llm/providers/mock.py` | LLM | Deterministic mock provider returning fixtures from tests/fixtures/llm/ | Vaibhav | done | ✓ |
-| 78 | ~~`backend/app/llm/providers/bedrock.py`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
+| 78 | `backend/app/llm/providers/bedrock.py` + `backend/tests/test_bedrock.py` | LLM | Claude on Amazon Bedrock, an optional adapter for a deployment on AWS: configuration only, tested against a fake client, never called for real (decision 0004) | Kushagra | done |  |
 | 79 | ~~`backend/app/llm/providers/openai_api.py`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
 | 80 | ~~`backend/app/llm/prompts/classify_page.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |
 | 81 | ~~`backend/app/llm/prompts/extract_field_group.v1.md`~~ | LLM | Removed: not built in the prototype (design §14.1, 17 Dec 2026) |  | removed |  |

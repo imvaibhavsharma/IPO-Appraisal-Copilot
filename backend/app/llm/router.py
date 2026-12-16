@@ -78,6 +78,9 @@ def get_provider(name: str) -> LLMProvider:
     if name == "azure_openai":
         from app.llm.providers.azure_openai import AzureOpenAIProvider
         return AzureOpenAIProvider()
+    if name == "bedrock":
+        from app.llm.providers.bedrock import BedrockProvider
+        return BedrockProvider()
     if name == "groq":
         from app.llm.providers.groq import GroqProvider
         return GroqProvider()
