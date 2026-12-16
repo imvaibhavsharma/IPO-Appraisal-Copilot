@@ -42,7 +42,7 @@ A human reviews and approves everything. The reference case is **Tonbo Imaging I
 - PDFs and tables: PyMuPDF, pdfplumber, Camelot. OCR: Textract, with Tesseract as the fallback.
 - Excel: openpyxl, then a headless LibreOffice recalculation and a reconciliation against Python. IC Note: docxtpl, then PDF through LibreOffice.
 - Frontend: new build (not the Lovable prototype): Vite, React, TypeScript, Tailwind, shadcn/ui, TanStack Query, react-pdf. See `docs/decisions/0003-new-frontend.md`.
-- LLM: **only through `app/llm/adapter.py`**. Providers are `mock` (the default, with no network), `groq` (prototype phase), `bedrock`, and `openai`. `groq` and `openai` accept Public documents only, enforced in `llm/router.py`. See `docs/decisions/0002-groq-llm-for-prototype.md`.
+- LLM: **only through `app/llm/adapter.py`**. Providers are `mock` (the default, with no network), `local` (self-hosted open-weight model, the production default), `azure_openai` (the bank's tenant), `none`, and `groq` (prototype only). `groq` accepts Public documents only, enforced in `llm/router.py`. See `docs/decisions/0004-llm-routing-inside-the-bank.md`.
 - Queue: `inline` locally, SQS in AWS.
 
 ## Repo map
@@ -56,7 +56,6 @@ backend/app/
   pipeline/     s1_ingest … s8_generate, orchestrator, states
   llm/          adapter, router, cache, providers/, prompts/*.v1.md
   catalogue/    fields, calculations, policy_rules, source_hierarchy, sections, ic_note_template (YAML)
-  workers/      queue + worker loop
 backend/tests/  pytest; implemented tests: health, hashing, audit_chain
 frontend/       React app (owner Rashmi): mocks-first, built against docs/api-contract.md
 data/           raw/ and private/ (gitignored), simulated/, gold/

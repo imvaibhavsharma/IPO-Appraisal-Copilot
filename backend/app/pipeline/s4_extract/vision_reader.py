@@ -38,20 +38,13 @@ import pymupdf
 from app.llm.adapter import LLMError, LLMRequest, call_llm
 from app.pipeline.s2_parse.tables import Row, Table, find_unit
 from app.pipeline.s4_extract import table_reader
+from app.schemas.llm_io import VISION_READ_TABLE
 from app.pipeline.s4_extract.period_basis import BasisStatement
 
 CODE_VERSION = "vision_reader.1"
 PROMPT = ("vision_read_table", "v1")
 RENDER_DPI = 150
-SCHEMA = {"type": "object", "required": ["tables"], "properties": {
-    "tables": {"type": "array", "maxItems": 6, "items": {
-        "type": "object", "required": ["columns", "rows"], "properties": {
-            "title": {"type": "string"}, "unit_note": {"type": "string"},
-            "columns": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-            "rows": {"type": "array", "items": {
-                "type": "object", "required": ["label", "cells"], "properties": {
-                    "label": {"type": "string"},
-                    "cells": {"type": "array", "items": {"type": "string"}}}}}}}}}}
+SCHEMA = VISION_READ_TABLE                                    # app/schemas/llm_io.py
 _NUMBERISH = re.compile(r"^\(?-?[\d,]*\.?\d+\)?$|^-$|^–$")
 
 

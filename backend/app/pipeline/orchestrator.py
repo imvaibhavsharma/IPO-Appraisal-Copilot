@@ -15,8 +15,8 @@ Done so far, inline:
   Excel mismatch exception and blocks export (no file of the run is stored); otherwise stored under
   outputs/<case>/v<n>/ with the content hash in the name (storage is write-once).
 Each stage is idempotent (stored once, dedupe keys, unchanged records not rewritten, the same records freeze to
-the same version), so re-running is safe. A correction re-runs stages 6–7 through api/writes.rerun_downstream; the
-queue is still to come (workers/queue.py).
+the same version), so re-running is safe. A correction re-runs stages 6–7 through api/writes.rerun_downstream. Jobs
+run inline (api/jobs.py); an SQS worker is in docs/roadmap.md.
 Both summaries carry `timings`: wall-clock seconds per stage (EXTRACTION_STAGES, GENERATE_STAGES), for the job
 result and the Evaluation Report's latency per stage. Timings are never part of a record or the audit chain.
 

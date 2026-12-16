@@ -65,6 +65,7 @@ from app.pipeline.s4_extract.text_fields import load_pages, reading_text
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.narrative_guard import GuardedSentence, KnownDates, Placeholder, guard
+from app.schemas.llm_io import NARRATIVE_SECTION
 
 ACTOR = "system:s8_generate"
 PROMPT = ("narrative_section", "v2")
@@ -87,10 +88,7 @@ SECTIONS = ("Strengths", "Key risks")
 MAX_RISKS = 15
 MAX_PAGE_CHARS = 2500
 _FIELDS = Path(__file__).resolve().parents[2] / "catalogue" / "fields.yaml"
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sentences"], "properties": {
-    "sentences": {"type": "array", "maxItems": 8, "items": {
-        "type": "object", "additionalProperties": False, "required": ["text", "pages"],
-        "properties": {"text": {"type": "string"}, "pages": {"type": "array", "items": {"type": "integer"}}}}}}}
+SCHEMA = NARRATIVE_SECTION                                    # app/schemas/llm_io.py
 _RISK = re.compile(r"(?:^|\s)(\d{1,2})\.\s+([A-Z][^.]{20,400}?\.)(?=\s|$)")
 
 

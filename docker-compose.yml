@@ -22,6 +22,5 @@ services:
       db: {condition: service_healthy}
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes: ["./backend:/app", "./var:/app/var", "./data/simulated:/data/simulated:ro"]
-  # worker: same image, command: python -m app.workers.worker  (enable when implemented)
 volumes:
   pgdata:
