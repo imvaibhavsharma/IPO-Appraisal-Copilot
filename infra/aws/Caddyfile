@@ -1,0 +1,17 @@
+# Caddy gets and renews free certificates by itself and sends http:// visitors to https://. The password check stays
+# in the gateway (nginx.conf). Two addresses, so one still works if the other's certificate cannot be issued.
+{
+	admin off
+	default_sni {$SITE_IP}
+}
+https://{$SITE_NAME} {
+	reverse_proxy gateway:80
+}
+https://{$SITE_IP} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	reverse_proxy gateway:80
+}

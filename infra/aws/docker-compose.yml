@@ -1,0 +1,54 @@
+# The demo on one EC2 server: gateway (nginx: password, screens, proxy) -> api -> db. Guide: infra/aws/README.md.
+# Only the gateway is published. The API runs as ONE process on purpose: its job table is in memory (api/jobs.py).
+# Values come from infra/aws/.env, written by setup.sh on the server (gitignored).
+name: ipo-copilot
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run setup.sh first}
+      POSTGRES_DB: copilot
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ../../backend
+    restart: unless-stopped
+    environment:
+      ENV: aws-demo
+      DATABASE_URL: "postgresql+psycopg://copilot:${DB_PASSWORD}@db:5432/copilot"
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-s3}
+      S3_BUCKET: ${S3_BUCKET:-}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      QUEUE_BACKEND: inline
+      LLM_PROVIDER: mock          # recorded answers: no key, no document leaves the server
+      POLICY_OVERLAY: /data/simulated/policy_overlay.yaml
+    depends_on:
+      db: {condition: service_healthy}
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    volumes: ["../../data:/data:ro", "apivar:/app/var"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+  gateway:
+    build:
+      context: ../../frontend
+      dockerfile: ../infra/aws/gateway.Dockerfile
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-80}:80"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./var/htpasswd:/etc/nginx/htpasswd:ro
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  pgdata:
+  apivar:
