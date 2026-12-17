@@ -118,8 +118,8 @@ Status values: `stub` · `draft` (config to confirm) · `starter` (wired to the 
 | 95 | `backend/tests/test_calculations.py` | Tests | Every metric in design §7 incl. NM guards and both price bands | Vaibhav | done |  |
 | 96 | `backend/tests/test_policy.py` | Tests | R1–R7 status rules and conclusion rule from design §8 | Vaibhav | done |  |
 | 97 | `backend/tests/test_narrative_guard.py` | Tests | Unverified number, unknown placeholder, uncited claim cases from design §4.9; known and unknown dates and period phrases | Vaibhav | done |  |
-| 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 | Kushagra | stub |  |
-| 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 | Kushagra | stub |  |
+| 98 | `backend/tests/test_scenarios.py` | Tests | Scenario tests from design §13.1 | Kushagra | done |  |
+| 99 | `backend/tests/test_resilience.py` | Tests | Failure and resilience tests from design §13.3 | Kushagra | done |  |
 | 100 | `frontend/src/api/client.ts` | Frontend | Typed API client; the only module that talks to the backend. | Rashmi | done | ✓ |
 | 101 | `frontend/src/pages/Overview.tsx` | Frontend | Case overview: stages, exception counts, conclusion banner. | Rashmi | starter |  |
 | 102 | `frontend/src/pages/ReviewWorkspace.tsx` | Frontend | Three-pane review: record list, value detail with candidates, source page with highlight. | Rashmi | starter | ✓ |
