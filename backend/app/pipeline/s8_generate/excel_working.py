@@ -140,7 +140,9 @@ def _header(ws: Worksheet, row: int, names: Iterable[str]) -> None:
         cell.font, cell.fill = BOLD, HEAD_FILL
 
 
-def _finish(ws: Worksheet, stamp: Stamp, widths: dict[int, int]) -> None:
+def _finish(ws: Worksheet, stamp: Stamp, widths: dict[int, int], freeze: str | None = "A3") -> None:
+    """Widths, header and footer, protection; the top rows frozen unless freeze is None. A sheet is never frozen
+    and then unfrozen: openpyxl then leaves a selection pointing at the removed pane, which Excel repairs."""
     for col, w in widths.items():
         ws.column_dimensions[get_column_letter(col)].width = w
     if stamp.draft:
@@ -150,7 +152,8 @@ def _finish(ws: Worksheet, stamp: Stamp, widths: dict[int, int]) -> None:
         ws.oddHeader.right.text = SIMULATED
     ws.oddFooter.left.text = stamp.footer()
     ws.protection.sheet = True
-    ws.freeze_panes = "A3"
+    if freeze:
+        ws.freeze_panes = freeze
 
 
 def _title(ws: Worksheet, text: str, stamp: Stamp) -> None:
@@ -192,8 +195,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(r, 1, "Open exceptions keeping this version in Draft").font = BOLD
         for i, reason in enumerate(stamp.draft_reasons, start=r + 1):
             _text(ws, i, 1, reason)
-    _finish(ws, stamp, {1: 40, 2: 90})
-    ws.freeze_panes = None
+    _finish(ws, stamp, {1: 40, 2: 90}, freeze=None)
 
     # --- Inputs --------------------------------------------------------------------------------------------
     ws = wb.create_sheet("Inputs")

@@ -21,6 +21,7 @@ from app.models.extracted_field import ExtractedField
 from app.pipeline.s8_generate import exception_report as er
 from app.pipeline.s8_generate.excel_recalc import soffice_path
 from tests.api_support import seed_case, users  # noqa: F401  (users: fixture)
+from tests.api_support import assert_excel_views_valid
 
 NOW = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 
@@ -59,6 +60,7 @@ def _generate(s, storage, case_id, monkeypatch):
     monkeypatch.setattr(er, "to_pdf", lambda xlsx, timeout=180: None)
     orchestrator.run_generate(s, storage, case_id, generated_at=NOW)
     out = er.generate(s, storage, case_id, generated_at=NOW)
+    assert_excel_views_valid(storage.get(out.files["xlsx"]))
     return out, load_workbook(io.BytesIO(storage.get(out.files["xlsx"])))
 
 

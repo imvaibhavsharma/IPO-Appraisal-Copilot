@@ -155,3 +155,24 @@ def users(engine) -> SimpleNamespace:
             out[key] = u
         s.commit()
     return SimpleNamespace(**out)
+
+
+def assert_excel_views_valid(xlsx: bytes) -> None:
+    """Excel repairs a workbook whose sheet view selects a pane the sheet does not have ("Repaired Records: View");
+    LibreOffice does not mind, so the recalculation check cannot catch it."""
+    import re
+    import zipfile
+    from io import BytesIO
+
+    z = zipfile.ZipFile(BytesIO(xlsx))
+    for name in z.namelist():
+        if not name.startswith("xl/worksheets/sheet"):
+            continue
+        view = re.search(r"<sheetView\b.*?</sheetView>", z.read(name).decode("utf-8"), re.S)
+        if view is None:
+            continue
+        panes = set(re.findall(r'<pane\b[^>]*activePane="(\w+)"', view.group(0)))
+        has_pane = "<pane" in view.group(0)
+        for pane in re.findall(r'<selection\b[^>]*pane="(\w+)"', view.group(0)):
+            assert has_pane, (name, f"selection in pane {pane} but the sheet has no frozen pane")
+        assert panes or not has_pane or "activePane" not in view.group(0), name

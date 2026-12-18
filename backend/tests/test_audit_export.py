@@ -20,6 +20,7 @@ from app.models.extracted_field import ExtractedField
 from app.pipeline.s8_generate import audit_export as ax
 from tests.api_support import API_PREFIX as V
 from tests.api_support import as_user, make_client, seed_case, users  # noqa: F401  (users: fixture)
+from tests.api_support import assert_excel_views_valid
 
 NOW = datetime(2026, 12, 15, 9, 0, tzinfo=UTC)
 PROBLEM_STATEMENT = ["source file", "page/section", "original value", "revised value", "reviewer", "rationale",
@@ -62,6 +63,7 @@ def _workbook(engine, storage, case_id):
     with Session(engine) as s:
         out = ax.generate(s, storage, case_id, generated_at=NOW)
         s.commit()
+        assert_excel_views_valid(storage.get(out.files["xlsx"]))
         return out, load_workbook(io.BytesIO(storage.get(out.files["xlsx"])))
 
 

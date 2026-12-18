@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
+from tests.api_support import assert_excel_views_valid
 
 D = Decimal
 
@@ -73,6 +74,7 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
         "RBI_DEFAULTER", "TRACK_RECORD", "LITIGATION", "DEFAULTS", "LISTING", "CONFLICT_OF_INTEREST"}
     assert "Pass" not in g.conclusion or "Eligible" in g.conclusion                  # never a recommendation
 
+    assert_excel_views_valid(store.get(g.outputs["xlsx"]))
     wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
     assert wb["Version changes"]["A3"].value.startswith("No earlier version of a document")   # no DRHP here
     cover = {ws_row[0].value: ws_row[1].value for ws_row in wb["Cover"].iter_rows(min_row=5) if ws_row[0].value}

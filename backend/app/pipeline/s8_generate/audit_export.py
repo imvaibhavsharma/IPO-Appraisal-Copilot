@@ -156,9 +156,8 @@ def build_workbook(events: list[AuditEvent], *, document: Document_, names: dict
         ws.cell(ws.max_row, 1).font = BOLD
         if k == "Hash chain" and first_bad is not None:
             ws.cell(ws.max_row, 2).font = RED
-    _finish(ws, stamp, {1: 26, 2: 90})
+    _finish(ws, stamp, {1: 26, 2: 90}, freeze=None)
     _printable(ws)
-    ws.freeze_panes = None
 
     ws = wb.create_sheet("Reviewer adjustments")
     _title(ws, "What people changed, with their reasons", stamp)

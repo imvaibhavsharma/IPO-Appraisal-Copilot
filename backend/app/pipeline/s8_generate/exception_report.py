@@ -306,9 +306,8 @@ def build_workbook(exceptions: Iterable[ExceptionRecord], later: Iterable[Except
     if later:
         ws.append([])
         ws.append([f"{len(later)} more raised or closed after this version was frozen: see \"{LATER}\""])
-    _finish(ws, stamp, {1: 26, 2: 10, 3: 10, 4: 10, 5: 10, 6: 10, 7: 10})
+    _finish(ws, stamp, {1: 26, 2: 10, 3: 10, 4: 10, 5: 10, 6: 10, 7: 10}, freeze=None)
     _printable(ws)
-    ws.freeze_panes = None
 
     _exceptions_sheet(wb.create_sheet("Exceptions"), "Exceptions by type and severity",
                       rows[:len(frozen)], names, stamp)
