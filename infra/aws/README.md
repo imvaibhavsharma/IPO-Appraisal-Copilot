@@ -198,7 +198,7 @@ tail -f /root/seed.log                   # Ctrl+C stops watching, not the load
 ```
 
 `nohup` keeps the load running if the browser tab closes. It takes about 10 minutes and should end with
-`fingerprint 4931351903f2fd45 (as expected)`: the same result as on the laptop.
+`fingerprint 0e97fc4bd82b0a34 (as expected)`: the same result as on the laptop.
 
 ## Step 8. Elastic IP: a fixed address
 

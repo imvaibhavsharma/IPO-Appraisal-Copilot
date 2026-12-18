@@ -12,7 +12,7 @@ IPO Working and IC Note are Confidential: they stay in `data/private/` and no fi
 | Run | Inputs | Scored against | Reproducible by |
 | --- | --- | --- | --- |
 | **A. Bank package** | The official input package for Tonbo (RHP, the English and Jansatta price band ads as scans, anchor intimation letter, two NSE filings, rating rationale), all filed as Confidential, and the bank's exposure summary and commitment ledger | The bank's expected IPO Working and IC Note, entered value by value as an answer key (`eval_gold.py --expected`) | Team only (the package is Confidential) |
-| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `4931351903f2fd45`) |
+| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `0e97fc4bd82b0a34`) |
 
 Both runs use the same code and the same Docker image: SQLite, the `mock` LLM provider replaying recorded
 answers (no network during the run), LibreOffice headless to recalculate the workbook, Tesseract for scanned
@@ -27,7 +27,7 @@ absolute timings.
 | Numerical accuracy | 20% | 100% | **59 / 59 (100%)** | Each calculation in the bank's working (issue size, market cap and valuation multiples at both band ends, EPS, growth, margins, returns, limits) compared with the Python engine. The workbook is also recalculated in LibreOffice and every formula cell reconciled with Python: 222 / 222 cells match. 2 entries not scored: one where the bank's working is internally inconsistent (inconsistency 9 in `docs/bank-data-inconsistencies.md`, listed for the reviewer) and one the key leaves empty. |
 | Source traceability | 15% | 100% of material facts | **108 / 108 (100%)** | Every correct value carries a citation (document, PDF page, printed page label, section, box), or, for a calculation, its traced inputs do. |
 | Policy compliance | 15% | Every limit tested | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's. |
-| Output completeness | 10% | ≥ 90% of note sections | **21 / 23 (91%)** | A section counts only if it is present and prints no gap: no "Not available" line, no pending bank input, no missing narrative. The 2 gaps are explained in §5. |
+| Output completeness | 10% | ≥ 90% of note sections | **20 / 22 (91%)** | A section counts only if it is present and prints no gap: no "Not available" line, no pending bank input, no missing narrative. Measured on 18 Dec in the desk's own note layout (§2.1): Key risks has no narrative in this run (§5, row 1), and Annexure 1 lists the RoNW the RHP's peer table prints as NA for 4 of 5 peers. The strengths are now the RHP's own headings, cited, so that section no longer depends on a model. |
 | Productivity | 10% | ≥ 60% less first-draft time | **Not yet measured** | Method in §6. The system's own time is measured; the manual baseline is not, and is not estimated here. |
 | Usability and audit | 10% | Correct, approve, regenerate, history | **Walkthrough scripted** | `docs/demo-script.md`, and the API tests listed in §7. |
 
@@ -85,9 +85,28 @@ Run B (Public demo), 386 s end to end. The stages are the same, with these diffe
 
 The run loaded the frozen demo of 15 Dec (seed fingerprint `47791532f2be31a7`). On 16 Dec the demo was re-frozen as
 `4931351903f2fd45`, the same on SQLite and PostgreSQL: the simulated exposure summary gained bank figures and CME
-rows, so the limits tables fill. No RHP reading changed, so the gold-set scores below still hold. Gold set:
+rows, so the limits tables fill. On 18 Dec it was re-frozen as `0e97fc4bd82b0a34`: the outputs follow the desk's layout (§2.1),
+the strengths and strategies are read as the RHP's own headings, and the simulated exposure summary lists each
+holding. No reading of a gold-set field changed, so the gold-set scores below still hold. Gold set:
 30 / 31 correct (97%) and 30 / 30 cited on the gold page and box (100%). The one missing value is the
 issuer-reported revenue growth (§5, case 3).
+
+### 2.1 Layout match with the bank's expected outputs (18 Dec 2026)
+
+The bank's expected IPO Working and IC Note are also the specification for the layout (Read Me: "formatting and
+calculation reference only"). Since 18 Dec the IPO Working opens with the desk's own two sheets, "IPO working" and
+"IPO Summary", cell for cell, and the IC Note follows the desk's note: its headings, order and tables, filled from
+the same values as the IPO Summary sheet. Run A was loaded again from the package with this code and compared cell
+by cell (counts only; the package stays Confidential).
+
+| Output | Compared | Equal | The rest, and why |
+| --- | --- | --- | --- |
+| IPO Working, "IPO working" and "IPO Summary" sheets | 451 cells the bank's sheets fill (its scratch sheet with personal comments excluded) | **381 (84%)** | 52 cells where the bank's own sheet shows `#REF!` (broken links: the whole return working and the post-issue shareholding block); ours holds the formula the label describes, on cited records. 7 values typed in the bank's sheet with no source in any input (a net worth, a maximum value, a stray date) and the 4 cells built on them. 5 stale, misspelt or extra labels. 3 policy cells worded from the rules or left Manual review by design. 2 anchor cells the bank leaves at zero (we print the cited anchor allocation). 1 date shown with a time. |
+| IC Note, every table cell (memo, executive summary, limits, current exposure, proposal, investment policy, regulatory limits, Annexure 1) | 172 cells in 85 table rows | **137 (80%)** | Corrections from the RHP where the bank's note has a slip: directors' designations (6), the peers' RoNW (the RHP prints NA for 4 of 5; the bank's note repeats each peer's EPS), a promoter's surname. Prose the desk writes (business, underwriter, date of incorporation): a reviewer box with the RHP pages. The rule status printed beside each policy result, and the RBI defaulter check left Manual review. Number formats (thousands separators the bank uses in some cells only). |
+
+Every figure both outputs print is the engine's, from cited records: the workbook was recalculated in LibreOffice
+and all 453 formula cells reconcile with Python. The Recommendation stays empty in the system's note (the bank's
+note has one written by its desk).
 
 ## 4. What the run produced (run A)
 

@@ -8,7 +8,7 @@
    - A second company's RHP now reads more: cover name and CIN, offer details, promoters, registered office, and the
      strengths section. Results are in evaluation-report.md §5.1.
    - New case and an empty Overview show a "Prototype scope" note.
-   - The Tonbo demo results are unchanged (fingerprint `4931351903f2fd45`).
+   - The Tonbo demo results are unchanged (fingerprint `0e97fc4bd82b0a34` since 18 Dec: the desk-layout outputs).
 2. **AI on:** when someone creates a new case and uploads a public RHP, Groq writes the two AI sections (Competitive
    strengths, Key risks) and cross-checks table images. Today the site replays recorded answers, so a new company gets
    no AI sections.
