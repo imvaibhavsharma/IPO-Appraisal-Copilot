@@ -288,6 +288,7 @@ a visitor pick any role, so this password is the only real protection.
 | Put up new code | Run `package.ps1`, upload to `deploy/` again, then repeat step 6 from `BUCKET=…`. Passwords and data stay |
 | See errors | `cd /opt/ipo-copilot/infra/aws && docker compose logs --tail 100 api` |
 | Change the site password | Delete `infra/aws/var/htpasswd`, run `setup.sh` again, then `docker compose restart gateway` in `infra/aws` |
+| Turn the AI on (Groq, Public documents only) | Add `LLM_PROVIDER=groq`, `GROQ_API_KEY`, `LLM_TEXT_MODEL` and `LLM_VISION_MODEL` to `infra/aws/.env`, then `docker compose up -d` in `infra/aws`. Steps: `docs/briefs/k10-redeploy-with-ai.md`. Remove the key to turn it off |
 
 ### Delete everything after the hackathon
 

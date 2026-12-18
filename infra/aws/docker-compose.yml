@@ -26,7 +26,12 @@ services:
       S3_BUCKET: ${S3_BUCKET:-}
       AWS_REGION: ${AWS_REGION:-ap-south-1}
       QUEUE_BACKEND: inline
-      LLM_PROVIDER: mock          # recorded answers: no key, no document leaves the server
+      # mock (default): recorded answers, no key, no document leaves the server. groq: set LLM_PROVIDER=groq,
+      # GROQ_API_KEY and the two model names in infra/aws/.env; Groq sees Public documents only (llm/router.py).
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      LLM_TEXT_MODEL: ${LLM_TEXT_MODEL:-}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-}
       POLICY_OVERLAY: /data/simulated/policy_overlay.yaml
     depends_on:
       db: {condition: service_healthy}
