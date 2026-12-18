@@ -114,7 +114,8 @@ def test_csv_and_workbook_equal_the_event_list(client, engine, storage, case_id,
     rows = list(csv.reader(io.StringIO(resp.content.decode("utf-8-sig"))))
     assert rows[0] == PROBLEM_STATEMENT
     events = _table(wb["Audit Trail"])
-    assert list(events[0])[:8] == PROBLEM_STATEMENT
+    assert list(events[0])[1:9] == PROBLEM_STATEMENT                    # after the plain-words column
+    assert all(e["what happened"] for e in events)
     assert [e["hash"] for e in events] == [e["hash"] for e in listed]
     assert [e["event"] for e in events] == [e["seq"] for e in listed]
     assert len(rows) - 2 == len(listed)                                  # header; the workbook's own event came after
@@ -131,6 +132,10 @@ def test_reviewer_adjustments_read_without_json(engine, storage, case_id, users)
     assert fix["page/section"] == "2 / Capital structure"
     assert (fix["reviewer"], fix["rationale"], fix["version"]) == ("Demo Reviewer", "the RHP names both exchanges", 2)
     assert all(not r["reviewer"].startswith("system:") for r in _table(wb["Reviewer adjustments"]))
+    trail = next(r for r in _table(wb["Audit Trail"]) if r["action"] == "field.select_candidate")
+    assert trail["what happened"] == "Listing exchanges: source chosen by the reviewer: Conflict → BSE; NSE"
+    assert trail["original value"].startswith("{")                       # the stored value itself, unchanged
+    assert not any(c.alignment.wrap_text for c in wb["Audit Trail"][3])     # one line per event
 
 
 def test_stamped_with_the_case_version_and_an_intact_chain(engine, storage, case_id):

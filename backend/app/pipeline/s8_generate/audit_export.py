@@ -9,7 +9,8 @@ reviewer, rationale, timestamp, version.
 - The workbook ("Audit Trail" output) is made with the other outputs and stamped with their case version and
   manifest hash. It holds the events up to that moment; its own event comes after. Sheets: Summary (stamp and the
   hash chain's result), Reviewer adjustments (what people changed, in plain words) and Audit Trail (every event,
-  values as stored, with each event's place in the hash chain).
+  values as stored, with each event's place in the hash chain, one line per event, after a plain-words
+  "what happened" column).
 - The chain is one chain across all cases, so the result covers every stored event. The first bad event is marked,
   and everything after it is "not verified": the break says nothing about which later events are genuine.
 
@@ -23,12 +24,13 @@ Status:   done (see docs/file-ownership.md)
 import csv
 import io
 import json
+from decimal import Decimal, InvalidOperation
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
 from openpyxl import Workbook
-from openpyxl.styles import Font
+from openpyxl.styles import Alignment, Font
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -136,6 +138,142 @@ def _record_name(e: AuditEvent, names: dict[str, str]) -> str:
         or e.record_type.replace("_", " ").capitalize()
 
 
+_READS = {"text_fields": "Cover and offer text", "table_fields": "Financial tables", "kpis": "KPI table",
+          "peers": "Peer comparison table", "board": "Board of directors", "headings": "Strengths and strategies",
+          "anchor": "Anchor allocation", "promoter_rows": "Promoter shareholding",
+          "promoter_offered": "Shares the promoters offer", "exposure": "Bank exposure file", "tables": "Tables"}
+_SECTION_STEPS = {"section_approved": "approved", "changes_requested": "changes requested", "section_edited": "edited",
+                  "section_withdrawn": "approval withdrawn", "approval_carried": "approval carried over"}
+_ISSUE = {"ofs": "offer for sale", "fresh": "fresh issue", "both": "fresh issue and offer for sale"}
+_FIELD_STEPS = {"correct": "corrected", "select_candidate": "source chosen", "confirm": "confirmed"}
+_HIDDEN = ("hash", "checksum", "storage_key", "request_key", "job_id", "_id", "code_version", "files")
+
+
+def _short(v: Any, limit: int = 60) -> str:
+    if isinstance(v, dict):
+        v = v.get("value", v)
+    if isinstance(v, list):
+        return f"{len(v)} item(s)" if any(isinstance(i, dict) for i in v) else "; ".join(map(str, v))[:limit]
+    text = _json(v) or ""
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _crore(v: Any) -> str:
+    try:
+        return f"Rs {Decimal(str(v)) / Decimal(10_000_000):,.2f} crore"
+    except (InvalidOperation, ValueError):
+        return str(v)
+
+
+def _details(after: dict[str, Any], keep: int = 3) -> str:
+    items = [f"{k.replace('_', ' ')} {_short(x, 40)}" for k, x in after.items()
+             if x not in (None, "", [], {}) and not any(h in k for h in _HIDDEN) and k not in _NOT_READ]
+    return ", ".join(items[:keep])
+
+
+def _who(e: AuditEvent) -> str:
+    return "the reviewer" if e.actor.startswith("user:") else "the system"
+
+
+def describe(e: AuditEvent, document: Document_, records: dict[str, str]) -> str:
+    """The event in plain words, for a reader; the stored values stay in their own columns, unchanged."""
+    try:
+        return _describe(e, document, records)
+    except Exception:  # noqa: BLE001  (a description never stops the export)
+        return e.action.replace("_", " ").replace(".", ": ")
+
+
+def _describe(e: AuditEvent, document: Document_, records: dict[str, str]) -> str:
+    a = e.after_value if isinstance(e.after_value, dict) else {}
+    b = e.before_value if isinstance(e.before_value, dict) else {}
+    group, _, step = e.action.partition(".")
+    name = records.get(str(e.record_id)) or a.get("field") or ""
+    doc = document(e.source_document_id)
+    on = f" ({doc.file_name})" if doc is not None else ""
+    if e.action == "case.created":
+        issue = _ISSUE.get(str(a.get("issue_type")), a.get("issue_type"))
+        when = str(a.get("appraisal_as_of") or "").replace("T", " ")
+        when = when[:16] + " IST" if when.endswith("+05:30") else when
+        return f"Case created: {a.get('issuer_name')}, {a.get('ipo_type')}, {issue}, appraisal as of {when}"
+    if e.action == "case.amount_tested":
+        return f"Application amount set to {_crore(a.get('amount_tested'))} (was {b.get('amount_tested') or 'not set'})"
+    if e.action == "case.run_requested":
+        return f"Analysis run requested, from {a.get('from_stage', 'the start')}"
+    if e.action == "case.state_changed":
+        return f"Case state: {b.get('state')} → {a.get('state')}"
+    if e.action == "case.exposure_pinned":
+        return f"Bank exposure file used for this case: {a.get('file_name')}"
+    if e.action == "case.frozen":
+        return (f"Case version {a.get('version_number')} frozen: {a.get('documents')} documents, "
+                f"{a.get('extracted_fields')} fields, {a.get('calculated_metrics')} metrics, "
+                f"{a.get('compliance_tests')} policy tests")
+    if e.action == "case.approved":
+        return f"Case approved (case version {a.get('version_number', e.version)})"
+    if e.action == "case.archived":
+        return "Case archived (read-only, kept for the record)"
+    if e.action == "case.run_failed":
+        return f"Analysis run failed: {_short(a.get('error') or a, 120)}"
+    if e.action == "document.ingested":
+        sim = ", Simulated data" if a.get("simulated") else ""
+        pages = f", {a['page_count']} pages" if a.get("page_count") else ""
+        return (f"Document added: {a.get('file_name')} ({a.get('version_label') or a.get('doc_type')}{pages}, "
+                f"{a.get('confidentiality')}{sim})")
+    if e.action == "document.parsed":
+        return f"Document read{on}: {a.get('pages')} pages, {a.get('pages_needing_ocr', 0)} needing OCR"
+    if e.action == "document.classified":
+        return f"Sections found{on}: {len(a.get('sections') or {})} sections from the table of contents"
+    if e.action == "document.date_read":
+        return f"Document date read{on}: {a.get('document_date')}"
+    if e.action == "document.vision_read":
+        issues = len(a.get("issues") or [])
+        return (f"Tables read a second time, from the page images{on}: {a.get('candidates', 0)} value(s) found"
+                + (f", {issues} not read and raised for review" if issues else ""))
+    if group == "document" and step.endswith("_read"):
+        what = _READS.get(step.removesuffix("_read"), step.removesuffix("_read").replace("_", " ").capitalize())
+        issues = len(a.get("issues") or [])
+        return (f"{what} read{on}: {a.get('candidates', 0)} value(s) found"
+                + (f", {issues} not read and raised for review" if issues else ""))
+    if e.action == "field.resolved":
+        return f"Value set: {name} = {_short(a)}"
+    if e.action == "field.conflict":
+        return f"Conflict: the sources disagree on {name}; raised for the reviewer"
+    if e.action == "field.availability":
+        return f"{name}: {a.get('availability')}" + (f" ({a['note']})" if a.get("note") else "")
+    if e.action == "field.confidence_changed":
+        return f"Confidence of {name}: {b.get('confidence')} → {a.get('confidence')}"
+    if group == "field":
+        verb = _FIELD_STEPS.get(step, step.replace("_", " "))
+        return f"{name}: {verb} by {_who(e)}: {_plain(e.before_value) or 'none'} → {_plain(e.after_value)}"
+    if e.action == "exception.raised":
+        return f"Exception raised: {name or a.get('type')}"
+    if e.action in ("exception.resolved", "exception.accepted_as_risk"):
+        verb = "resolved" if e.action.endswith("resolved") else "accepted as a risk"
+        return f"Exception {verb}: {name}"
+    if e.action == "metrics.calculated":
+        return f"{a.get('written', a.get('results'))} metrics calculated"
+    if e.action == "policy.tested":
+        return f"{a.get('written', len(a.get('rules') or []))} policy rules tested"
+    if e.action == "policy.version_confirmed":
+        return "Investment policy version confirmed by the reviewer"
+    if e.action == "policy.deviation_recorded":
+        return f"Policy deviation recorded: {_details(a)}"
+    if e.action == "llm.called":
+        return f"AI model asked to draft {a.get('section')} ({a.get('provider')}: {a.get('model')})"
+    if e.action == "outputs.generated":
+        return f"Outputs generated for case version {a.get('version_number')}" + (" (Draft)" if a.get("draft") else "")
+    if e.action in ("outputs.report_generated", "outputs.audit_exported"):
+        return f"{a.get('report')} generated for case version {a.get('version_number')}"
+    if e.action == "outputs.blocked":
+        return f"Outputs blocked: {_details(a) or 'see the stored value'}"
+    if group == "ic_note" and step in _SECTION_STEPS:
+        return f"IC Note section {a.get('section') or name}: {_SECTION_STEPS[step]}"
+    if group == "confidential":
+        return f"Confidential output {step.replace('_', ' ')}ed" if step == "download" else \
+            f"Confidential: {step.replace('_', ' ')}"
+    rest = _details(a)
+    return e.action.replace("_", " ").replace(".", ": ").capitalize() + (f": {rest}" if rest else "")
+
+
 def _place(seq: int, bad: int | None) -> str:
     return "Verified" if bad is None or seq < bad else "Broken here" if seq == bad else "Not verified: after the break"
 
@@ -171,15 +309,20 @@ def build_workbook(events: list[AuditEvent], *, document: Document_, names: dict
 
     ws = wb.create_sheet("Audit Trail")
     _title(ws, "Every event, values as stored", stamp)
-    _header(ws, 2, [*COLUMNS, "action", "record type", "event", "chain", "record ID", "hash", "previous hash"])
+    _header(ws, 2, ["what happened", *COLUMNS, "action", "record type", "event", "chain", "record ID", "hash",
+                    "previous hash"])
     for e in events:
         place = _place(e.seq, first_bad)
-        _write(ws, [*row(e, document, names), e.action, e.record_type, e.seq, place,
+        _write(ws, [describe(e, document, records), *row(e, document, names), e.action, e.record_type, e.seq, place,
                     None if e.record_id is None else str(e.record_id), e.hash, e.prev_hash])
         if place == "Broken here":
-            ws.cell(ws.max_row, 12).font = RED
-    _finish(ws, stamp, {**_WIDTHS, 9: 24, 10: 16, 11: 8, 12: 14, 13: 38, 14: 66, 15: 66})
-    _printable(ws, "L")
+            ws.cell(ws.max_row, 13).font = RED
+    for line in ws.iter_rows(min_row=3):                     # one line per event; the full value is in the cell
+        for cell in line:
+            cell.alignment = Alignment(wrap_text=False, vertical="top", horizontal="left")
+    _finish(ws, stamp, {1: 70, **{c + 1: w for c, w in _WIDTHS.items()}, 10: 24, 11: 16, 12: 8, 13: 14, 14: 38,
+                        15: 66, 16: 66})
+    _printable(ws, "M")
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
