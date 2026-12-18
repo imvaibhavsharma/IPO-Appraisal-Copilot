@@ -37,7 +37,7 @@ export function PdfViewer({ citation }: { citation: Citation | null }) {
         <p className="rounded-md border border-dashed p-6 text-sm text-muted-foreground">Select a value to see its source page.</p>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs text-ink-500">
             {citation.file_name} · {citation.page_label ? `page ${citation.page_label}` : "unnumbered page"} (PDF index {citation.page_index})
             {citation.section ? ` · ${citation.section}` : ""}
           </p>
@@ -48,14 +48,14 @@ export function PdfViewer({ citation }: { citation: Citation | null }) {
               Source file not available ({failed[citation.document_id]}). In mock mode, copy the PDF to <code>public/local/{citation.file_name}</code>.
             </p>
           ) : width > 0 && (
-            <div className="relative inline-block border bg-white shadow-sm" style={{ width }}>
+            <div className="relative inline-block border bg-white shadow-md" style={{ width }}>
               <Document key={citation.document_id} file={file} suspense={false} loading={<div className="p-6 text-sm">Loading page…</div>}
                 onLoadError={(e) => setFailed((f) => ({ ...f, [citation.document_id]: e.message }))}>
                 <Page pageNumber={citation.page_index + 1} width={width} renderAnnotationLayer={false} suspense={false} />
               </Document>
               {citation.bbox && (
                 <div
-                  className="pointer-events-none absolute rounded-sm border-2 border-brand-accent bg-brand-accent/15"
+                  className="pointer-events-none absolute rounded-sm border-2 border-cobalt-600 bg-cobalt-500/15"
                   style={{ left: x0 * scale - 2, top: y0 * scale - 2, width: (x1 - x0) * scale + 4, height: (y1 - y0) * scale + 4 }}
                 />
               )}
