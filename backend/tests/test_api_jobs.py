@@ -240,7 +240,7 @@ def test_generate_list_and_download_outputs(client, engine, storage, seeded, use
         cv = s.scalars(select(CaseVersion).where(CaseVersion.case_id == cid)).one()
     assert all(i["case_version"] == 1 and i["manifest_hash"] == cv.manifest_hash for i in items)
     assert all(i["status"] == "Draft" for i in items)                # the listing conflict is still open
-    assert all(i["label"] == "First draft · Simulated data" for i in items)   # the exposure file is simulated
+    assert all(i["label"] == "First draft · Simulated bank data" for i in items)   # the exposure file is simulated
     assert "LibreOffice not installed: Excel not recalculated or reconciled" in body["notes"]
 
     # regenerating the same version: one entry per format, the latest; the earlier file still downloads

@@ -73,7 +73,7 @@ export function Footer() {
     <footer className="mt-10 border-t px-4 py-5 text-xs text-muted-foreground md:px-6">
       <div className="flex flex-wrap justify-between gap-2">
         <span>IPO Appraisal Copilot drafts the IPO Working and IC Note for human review. It never recommends or decides.</span>
-        <span>Prototype by Team Cipher · Bank figures in the demo are Simulated data</span>
+        <span>Prototype by Team Cipher · Simulated data: the bank's figures in this demo are simulated; the IPO figures are from the RHP</span>
       </div>
     </footer>
   );

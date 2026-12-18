@@ -7,7 +7,7 @@
   "case_version": 1,
   "template_version": "ic-note-template-0.1",
   "simulated": true,
-  "simulated_label": "Simulated data",
+  "simulated_label": "Simulated data: the bank's figures (exposure, limits, policy values) are simulated for this demo; the IPO figures are from the RHP, cited",
   "sections": [
     {
       "section_id": "3bf083e8-76e9-5194-b063-4e15cb52b464",

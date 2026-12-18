@@ -9,7 +9,7 @@
   "policy_confirmed": false,
   "policy_confirmation": null,
   "simulated": true,
-  "simulated_label": "Simulated data",
+  "simulated_label": "Simulated data: the bank's figures (exposure, limits, policy values) are simulated for this demo; the IPO figures are from the RHP, cited",
   "amount_tested": {
     "value": "150000000",
     "display_value": "₹15.00 crore",

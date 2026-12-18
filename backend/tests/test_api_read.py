@@ -353,7 +353,8 @@ def test_ic_note_matches_the_mock_and_never_recommends(full_client, generated, u
     body = full_client.get(f"{V}/cases/{seeded.case.id}/ic-note", headers=as_user(users.reviewer)).json()
     assert _keys(body) == _keys(_mock("ic-note.json"))
     assert body["case_version"] == out.version_number and body["simulated"]
-    assert body["simulated_label"] == "Simulated data"
+    label = body["simulated_label"]
+    assert label.startswith("Simulated data: the bank's figures") and "IPO figures are from the RHP" in label
     mock_section = _mock("ic-note.json")["sections"][1]
     assert body["sections"] and all(_keys(s) == _keys(mock_section) for s in body["sections"])
     rec = next(s for s in body["sections"] if s["section_name"] == "Recommendation")

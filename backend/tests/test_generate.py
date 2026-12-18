@@ -92,6 +92,11 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
 
     doc = Docx(io.BytesIO(store.get(g.outputs["docx"])))
     assert "DRAFT" in doc.sections[0].header.paragraphs[0].text
+    from docx.oxml.ns import qn                                              # the PDF uses the same font
+    fonts = doc.styles["Normal"].element.rPr.find(qn("w:rFonts"))
+    assert fonts.get(qn("w:ascii")) == "Calibri" and fonts.get(qn("w:asciiTheme")) is None
+    assert all(r._tr.trPr is not None and r._tr.trPr.find(qn("w:cantSplit")) is not None
+               for t in doc.tables for r in t.rows)                          # no row splits across a page
     texts = [p.text for p in doc.paragraphs]
     rec = texts.index("Recommendation:")
     assert texts[rec + 1].startswith("Left empty by design")

@@ -42,12 +42,13 @@ from app.models.ic_note_section import IcNoteSection
 from app.models.user import User
 from app.pipeline.s8_generate import approval
 from app.pipeline.states import CaseState
+from app.pipeline.s8_generate.stamping import SIMULATED
 
 router = APIRouter()
 Editor = Annotated[User, Depends(deps.require_role(Role.ANALYST, Role.REVIEWER))]
 Reviewer = Annotated[User, Depends(deps.require_role(Role.REVIEWER))]
 Commenter = Annotated[User, Depends(deps.require_role(Role.REVIEWER, Role.IC_MEMBER))]
-SIMULATED_LABEL = "Simulated data"
+SIMULATED_LABEL = SIMULATED
 
 
 @router.get("/cases/{case_id}/ic-note")

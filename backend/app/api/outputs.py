@@ -12,7 +12,7 @@ earlier file's output_id still downloads. The Exception Report and the Audit Tra
 events (exception_report.py, audit_export.py): they are produced even when the export is blocked. An outputs.blocked event (Excel
 mismatch: no IPO Working or IC Note stored) is reported in `notes` and `export_blocked`, never as an empty list
 without a reason.
-`label` says "Simulated data" when any of the case's documents is simulated (CLAUDE.md).
+`label` says "Simulated bank data" when any of the case's documents is simulated (CLAUDE.md).
 
 Files carry the bank's exposure figures when the case uses a Confidential document, so downloading one then needs
 Confidential clearance and is logged (design §10.1).
@@ -45,6 +45,7 @@ from app.models.document import CaseDocument, Document
 from app.models.enums import Confidentiality, Role
 from app.models.user import User
 from app.pipeline.s8_generate import audit_export, exception_report
+from app.pipeline.s8_generate.stamping import SIMULATED_SHORT
 
 router = APIRouter()
 StorageDep = Annotated[Storage, Depends(deps.get_storage)]
@@ -113,7 +114,7 @@ def _items(db: deps.DB, case: Case) -> tuple[list[dict], dict[str, tuple[str, st
                 "output_id": oid, "kind": out_kind, "format": fmt, "case_version": n,
                 "manifest_hash": after.get("manifest_hash", cv.manifest_hash), "status": status,
                 "generated_at": iso(e.timestamp),
-                "label": "First draft" + (" · Simulated data" if simulated else ""),
+                "label": "First draft" + (f" · {SIMULATED_SHORT}" if simulated else ""),
                 "download_url": f"/api/v1/cases/{case.id}/outputs/{oid}/file",
                 "_order": (-n, _ORDER[kind])}
             files[oid] = (key, f"v{n}-{name}", media)

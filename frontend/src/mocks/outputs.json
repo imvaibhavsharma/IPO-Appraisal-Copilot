@@ -13,7 +13,7 @@
       "manifest_hash": "7161f6b55ae72b073a031250a69aafd298f72038d3978f5333507f8583df4115",
       "status": "Draft",
       "generated_at": "2026-10-13T04:20:00Z",
-      "label": "First draft · Simulated data",
+      "label": "First draft · Simulated bank data",
       "download_url": "/api/v1/cases/403f65ed-db4b-5a28-810b-fd1c5b974c0f/outputs/7276ea4f-2436-5063-bfd7-5c377c14a6b7/file"
     },
     {
@@ -24,7 +24,7 @@
       "manifest_hash": "7161f6b55ae72b073a031250a69aafd298f72038d3978f5333507f8583df4115",
       "status": "Draft",
       "generated_at": "2026-10-13T04:20:00Z",
-      "label": "First draft · Simulated data",
+      "label": "First draft · Simulated bank data",
       "download_url": "/api/v1/cases/403f65ed-db4b-5a28-810b-fd1c5b974c0f/outputs/108ae9bf-669c-5e9e-801e-8394327768d1/file"
     },
     {
@@ -35,7 +35,7 @@
       "manifest_hash": "7161f6b55ae72b073a031250a69aafd298f72038d3978f5333507f8583df4115",
       "status": "Draft",
       "generated_at": "2026-10-13T04:20:00Z",
-      "label": "First draft · Simulated data",
+      "label": "First draft · Simulated bank data",
       "download_url": "/api/v1/cases/403f65ed-db4b-5a28-810b-fd1c5b974c0f/outputs/e473e920-c535-5048-9045-1f8a3ff7e4e1/file"
     },
     {
@@ -46,7 +46,7 @@
       "manifest_hash": "7161f6b55ae72b073a031250a69aafd298f72038d3978f5333507f8583df4115",
       "status": "Draft",
       "generated_at": "2026-10-13T04:20:00Z",
-      "label": "First draft · Simulated data",
+      "label": "First draft · Simulated bank data",
       "download_url": "/api/v1/cases/403f65ed-db4b-5a28-810b-fd1c5b974c0f/outputs/314b3af9-ebb7-5ff3-8fdc-3c08c7115f1f/file"
     }
   ]

@@ -485,5 +485,5 @@ def test_policy_checks_shape_matches_the_mock(client, generated, users):  # noqa
     assert r2["threshold"]["display_value"] == "₹2,000.00 crore"
     assert r2["actual_value"]["Lower band"]["record_id"]                       # links to the metric record
     assert by_id["R7"]["threshold"]["display_value"].endswith("of the acquisition price")
-    assert body["simulated"] is True and body["simulated_label"] == "Simulated data"   # R6 uses the bank file
+    assert body["simulated"] is True and body["simulated_label"].startswith("Simulated data: the bank")   # R6 uses the bank file
 

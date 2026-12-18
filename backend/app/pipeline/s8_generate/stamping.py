@@ -27,7 +27,9 @@ from datetime import UTC, datetime
 from typing import Any
 
 DRAFT = "DRAFT"
-SIMULATED = "Simulated data"
+SIMULATED = ("Simulated data: the bank's figures (exposure, limits, policy values) are simulated for this demo; "
+             "the IPO figures are from the RHP, cited")
+SIMULATED_SHORT = "Simulated bank data"                 # beside one item built from a simulated bank file
 NOT_A_RECOMMENDATION = ("First draft for human review. The system does not recommend or decide: the "
                         "Recommendation is left empty for the reviewer's sign-off.")
 

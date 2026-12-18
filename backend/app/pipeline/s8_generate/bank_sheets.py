@@ -41,7 +41,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 from app.models.enums import PeriodType, PriceBasis, ReportingBasis
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s8_generate.freeze import Frozen
-from app.pipeline.s8_generate.stamping import Stamp
+from app.pipeline.s8_generate.stamping import SIMULATED, Stamp
 
 CONVENTIONS = Path(__file__).resolve().parents[2] / "catalogue" / "bank_working.yaml"
 WORKING, SUMMARY = "IPO working", "IPO Summary"
@@ -227,7 +227,7 @@ def build(wb: Workbook, frozen: Frozen, cell_of: dict[str, str], expected: dict[
             g.ws.oddHeader.center.text = "DRAFT"
             g.ws.oddHeader.center.size, g.ws.oddHeader.center.color = 20, "C00000"
         if stamp.simulated:
-            g.ws.oddHeader.right.text = "Simulated data"
+            g.ws.oddHeader.right.text = SIMULATED
         g.ws.oddFooter.left.text = stamp.footer()
         g.ws.protection.sheet = True
         if stamp.draft or stamp.simulated:

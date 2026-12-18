@@ -68,7 +68,7 @@ from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
 from app.pipeline.s6_calculate.registry import Registry, load_registry
 from app.pipeline.s8_generate import bank_sheets
 from app.pipeline.s8_generate.freeze import Frozen
-from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
+from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, SIMULATED, Stamp
 
 KEY_FIGURES = "Key figures"
 INDIAN = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00'
@@ -147,7 +147,7 @@ def _finish(ws: Worksheet, stamp: Stamp, widths: dict[int, int]) -> None:
         ws.oddHeader.center.text = "DRAFT"
         ws.oddHeader.center.size, ws.oddHeader.center.color = 20, "C00000"
     if stamp.simulated:
-        ws.oddHeader.right.text = "Simulated data"
+        ws.oddHeader.right.text = SIMULATED
     ws.oddFooter.left.text = stamp.footer()
     ws.protection.sheet = True
     ws.freeze_panes = "A3"
@@ -183,7 +183,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     if stamp.draft:
         ws.cell(3, 1, "DRAFT").font = Font(bold=True, size=28, color="C00000")
     if stamp.simulated:
-        ws.cell(3, 3, "Simulated data").font = RED
+        ws.cell(3, 3, SIMULATED).font = RED
     for i, (k, v) in enumerate(stamp.lines(), start=5):
         ws.cell(i, 1, k).font = BOLD
         _text(ws, i, 2, v)

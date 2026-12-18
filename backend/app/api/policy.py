@@ -46,12 +46,13 @@ from app.models.case import Case
 from app.models.compliance_test import ComplianceTest
 from app.models.enums import Role, RuleStatus
 from app.models.user import User
+from app.pipeline.s8_generate.stamping import SIMULATED
 
 router = APIRouter()
 Analyst = Annotated[User, Depends(deps.require_role(Role.ANALYST))]
 IcMember = Annotated[User, Depends(deps.require_role(Role.IC_MEMBER))]
 Reviewer = Annotated[User, Depends(deps.require_role(Role.REVIEWER))]
-SIMULATED_LABEL = "Simulated data"
+SIMULATED_LABEL = SIMULATED
 
 
 def _test_json(t: ComplianceTest, rc: RecordContext, users: dict, ruleset: Any) -> dict:

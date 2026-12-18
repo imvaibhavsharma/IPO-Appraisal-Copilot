@@ -46,6 +46,8 @@ from typing import Any
 import yaml
 from docx import Document as Docx
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt, RGBColor
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -55,7 +57,7 @@ from app.models.ic_note_section import IcNoteSection
 from app.pipeline.s5_validate.availability import DERIVED_NOTE, primary_basis
 from app.pipeline.s8_generate.excel_working import clean_text, label
 from app.pipeline.s8_generate.freeze import Frozen
-from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
+from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, SIMULATED, Stamp
 
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
 _TEMPLATE = yaml.safe_load((_CATALOGUE / "ic_note_template.yaml").read_text(encoding="utf-8"))
@@ -405,6 +407,36 @@ def _heading(doc: Any, text: str, level: int = 1) -> None:
         RGBColor(0, 0, 0)
 
 
+FONT = "Calibri"   # named in every style, so Word and the PDF (LibreOffice: Carlito, metric-compatible) agree
+
+
+def _fonts(doc: Any) -> None:
+    """Name the font in each style the note uses, instead of the template's theme fonts, which LibreOffice cannot
+    resolve and replaces with a serif font in the PDF."""
+    for style in doc.styles:
+        if getattr(style, "font", None) is None:
+            continue
+        style.font.name = FONT
+        rpr = style.element.get_or_add_rPr()
+        fonts = rpr.find(qn("w:rFonts"))
+        if fonts is None:
+            fonts = OxmlElement("w:rFonts")
+            rpr.insert(0, fonts)
+        for attr in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
+            fonts.set(qn(attr), FONT)
+        for theme in ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme"):
+            fonts.attrib.pop(qn(theme), None)
+
+
+def _keep_rows_whole(doc: Any) -> None:
+    """A table row never splits across a page, so a label and its value stay together in the PDF."""
+    for t in doc.tables:
+        for row in t.rows:
+            tr_pr = row._tr.get_or_add_trPr()
+            if tr_pr.find(qn("w:cantSplit")) is None:
+                tr_pr.append(OxmlElement("w:cantSplit"))
+
+
 def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclusion: str,
                sections: list[dict[str, Any]] | None = None, narratives: dict[str, Any] | None = None,
                evidence: dict[str, list[dict[str, Any]]] | None = None,
@@ -421,14 +453,17 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
     basis = primary_basis(frozen.fields)
     doc = Docx()
     doc.styles["Normal"].font.size = Pt(10)
+    _fonts(doc)
     head = doc.sections[0].header.paragraphs[0]
     if stamp.draft:
         r = head.add_run("DRAFT")
         r.bold, r.font.size, r.font.color.rgb = True, Pt(28), RED
         head.alignment = WD_ALIGN_PARAGRAPH.CENTER
     if stamp.simulated:
-        r = head.add_run("   Simulated data")
-        r.bold, r.font.color.rgb = True, RED
+        line = doc.sections[0].header.add_paragraph()
+        line.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = line.add_run(SIMULATED)
+        r.font.size, r.font.color.rgb = Pt(8), RED
     doc.sections[0].footer.paragraphs[0].text = stamp.footer()
     top = doc.add_paragraph().add_run(NOT_A_RECOMMENDATION)
     top.italic, top.font.size, top.font.color.rgb = True, Pt(7), GREY
@@ -509,6 +544,7 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
     other = ReportingBasis.STANDALONE if basis == ReportingBasis.CONSOLIDATED else ReportingBasis.CONSOLIDATED
     _heading(doc, f"Appendix: {other.value.lower()} summary")
     _financial_table(doc, frozen.fields, other, docs)
+    _keep_rows_whole(doc)
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue(), used_by_section
