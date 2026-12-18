@@ -1,53 +1,100 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens (from the shortlisted deck). No AU logo or bank branding. */
+/* Design system "Provenance" (redesign-mockups.pdf, page 1): ink on a warm vellum canvas, one cobalt accent for
+   action, selection and citations, four status colours kept for policy outcomes, and four provenance colours that
+   say where a value came from. No AU logo or bank branding. */
 :root {
-  --brand-ink: #1c1633;
-  --brand-paper: #f5f6f8;
-  --brand-accent: #b84e1a;
-  --brand-violet: #4b3a8c;
-
-  /* shadcn/ui variables mapped onto the brand */
-  --radius: 0.5rem;
-  --background: var(--brand-paper);
-  --foreground: var(--brand-ink);
+  /* shadcn/ui variables mapped onto the system */
+  --radius: 0.375rem;
+  --background: #f7f6f2;
+  --foreground: #121318;
   --card: #ffffff;
-  --card-foreground: var(--brand-ink);
+  --card-foreground: #121318;
   --popover: #ffffff;
-  --popover-foreground: var(--brand-ink);
-  --primary: var(--brand-ink);
-  --primary-foreground: var(--brand-paper);
-  --secondary: #eef0f4;
-  --secondary-foreground: var(--brand-ink);
-  --muted: #f0f1f5;
-  --muted-foreground: #5b5f72;
-  --accent: #f1eef9;
-  --accent-foreground: var(--brand-ink);
-  --destructive: #b42318;
-  --border: #e2e4eb;
-  --input: #d7dae3;
-  --ring: var(--brand-violet);
+  --popover-foreground: #121318;
+  --primary: #121318;
+  --primary-foreground: #ffffff;
+  --secondary: #efeee9;
+  --secondary-foreground: #121318;
+  --muted: #efeee9;
+  --muted-foreground: #555965;
+  --accent: #f2f5fe;
+  --accent-foreground: #121318;
+  --destructive: #b4222c;
+  --border: #e1e0dc;
+  --input: #d6d5d0;
+  --ring: #3346c7;
+}
+
+@theme {
+  --color-ink-950: #121318;
+  --color-ink-900: #1c1c26;
+  --color-ink-800: #292c35;
+  --color-ink-700: #3d3f4b;
+  --color-ink-600: #555965;
+  --color-ink-500: #737685;
+  --color-ink-400: #9a9ca8;
+  --color-ink-300: #c6c7cc;
+  --color-ink-200: #deddd8;
+  --color-ink-150: #e8e7e2;
+  --color-ink-100: #efeee9;
+  --color-ink-50: #f7f6f2;
+
+  --color-cobalt-800: #1e2c8f;
+  --color-cobalt-700: #2737b0;
+  --color-cobalt-600: #3346c7;
+  --color-cobalt-500: #4a5de0;
+  --color-cobalt-300: #a9b3f1;
+  --color-cobalt-200: #cdd2f8;
+  --color-cobalt-100: #e7eafd;
+  --color-cobalt-50: #f2f5fe;
+
+  /* policy outcomes: each also has a shape (StatusBadge) */
+  --color-pass: #1e7b4f;
+  --color-fail: #b4222c;
+  --color-conditional: #a96500;
+  --color-manual: #6a43b8;
+
+  /* provenance: where a value came from */
+  --color-extracted: #3346c7;
+  --color-calculated: #0f7a72;
+  --color-narrative: #b3521f;
+  --color-reviewer: #121318;
+
+  /* exception severity */
+  --color-sev-critical: #b4222c;
+  --color-sev-high: #c5622f;
+  --color-sev-medium: #af7221;
+  --color-sev-low: #82818a;
+
+  /* the "Simulated" tag */
+  --color-sim: #8a5a12;
+  --color-sim-bg: #fdf3dc;
+  --color-sim-border: #e9c98f;
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-brand: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-brand-ink: var(--brand-ink);
-  --color-brand-paper: var(--brand-paper);
-  --color-brand-accent: var(--brand-accent);
-  --color-brand-violet: var(--brand-violet);
+  --shadow-xs: 0 1px 1px rgba(18, 19, 24, 0.04);
+  --shadow-sm: 0 1px 2px rgba(18, 19, 24, 0.06);
+  --shadow-md: 0 4px 12px rgba(18, 19, 24, 0.08);
+  --shadow-lg: 0 12px 32px rgba(18, 19, 24, 0.12);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -73,15 +120,33 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans text-[14px] antialiased;
+    font-variant-numeric: tabular-nums;
   }
-  h1, h2, h3, h4 {
-    @apply font-heading font-semibold tracking-tight;
+  /* Newsreader for titles and large figures; Instrument Sans for the interface. */
+  h1, h2 {
+    @apply font-heading font-normal tracking-tight;
+  }
+  h3, h4 {
+    @apply font-sans font-semibold;
   }
   a {
     @apply underline-offset-2;
   }
   select {
     @apply cursor-pointer;
+  }
+  svg.lucide {
+    stroke-width: 1.7;
+  }
+}
+
+@layer components {
+  /* small caps label: "ELIGIBILITY UNDER POLICY" */
+  .label-caps {
+    @apply text-[11px] font-semibold tracking-[0.06em] text-ink-500 uppercase;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
   }
 }
