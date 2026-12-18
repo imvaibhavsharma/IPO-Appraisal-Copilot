@@ -128,6 +128,11 @@ fingerprint, stop and tell Vaibhav before anyone sees the site.
 If `docker volume rm` says the volume is in use: `docker compose down` (no `-v`), then the `volume rm` again, then
 `docker compose up -d --wait`.
 
+If the load stops at Extraction with `StorageError: pages/…/0000.json already holds different bytes; storage is
+write-once` (seen on 18 Dec): the page-words cache in S3 was written by an older image, and its key has no version.
+Delete the `pages/` folder in the S3 bucket from the AWS console (the server's role cannot delete), then empty the
+database again (the four lines above) and rerun `seed.sh`. The fingerprint must still match.
+
 ### 7. Check it
 
 On the server:
