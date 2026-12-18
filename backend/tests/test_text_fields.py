@@ -67,6 +67,40 @@ def test_cover_name_cin_and_offer_row_with_boxes():
     assert not res.issues
 
 
+# The APPL Containers RHP cover: CIN label in sentence case, promoters in a sentence, each offer cell spelt out.
+SPELT = ("RED HERRING PROSPECTUS Dated: December 9, 2026",
+         "APPL CONTAINERS LIMITED Corporate Identity Number: U28129GJ2021PLC126531",
+         "REGISTERED OFFICE CONTACT PERSON EMAIL AND TELEPHONE WEBSITE",
+         "Survey No.131-B, Shampara, Vartej, Bhavnagar- 364060, Gujarat, India Divya Reejwani Company Secretary",
+         "THE PROMOTERS OF OUR COMPANY ARE HASMUKHBHAI MEGHJIBHAI VIRADIYA AND TIRTHRAJ HASMUKHBHAI VIRADIYA",
+         "DETAILS OF THE OFFER TO THE PUBLIC",
+         "TYPE FRESH ISSUE SIZE OFFER FOR SALE SIZE TOTAL OFFER SIZE ELIGIBILITY AND RESERVATION",
+         "Fresh Issue and Offer for Sale",
+         "Fresh issue of up to 12,30,000 Equity Shares of face value of ₹10 each aggregating up to ₹ [●] lakhs",
+         "Offer for Sale of up to 25,15,000 Equity Shares of face value of ₹10 each aggregating up to ₹ [●] lakhs")
+
+
+def test_cover_with_spelt_offer_cells_sentence_case_cin_and_promoters_sentence():
+    res = extract_document("rhp", [page(*SPELT)])
+    got = by_field(res)
+    assert got["issuer.cin"].value == "U28129GJ2021PLC126531"
+    assert got["issuer.legal_name"].raw_text == "APPL CONTAINERS LIMITED"
+    assert got["issue.type"].value == "both" and got["issue.type"].rule == "cover.offer_row_spelt"
+    assert got["issue.ofs_shares"].value == D("2515000") and got["issue.face_value"].value == D("10")
+    assert got["issuer.promoters"].value == ["Hasmukhbhai Meghjibhai Viradiya", "Tirthraj Hasmukhbhai Viradiya"]
+    assert got["issuer.registered_office"].value.startswith("Survey No.131-B") and \
+        got["issuer.registered_office"].value.endswith("Gujarat, India")
+    assert not res.issues
+    # Tonbo's cover is read by its own rule only: the spelt-out rule never matches it
+    assert not [c for c in extract_document("rhp", [page(*COVER)]).candidates if c.rule == "cover.offer_row_spelt"]
+    # a spelt fresh-issue cell beside a TYPE cell that says offer for sale is refused, as for the Tonbo layout
+    bad = list(SPELT)
+    bad[7] = "Offer for Sale"
+    res = extract_document("rhp", [page(*bad)])
+    assert "issue.type" not in by_field(res)
+    assert any(i.field_name == "issue.type" and "fresh issue cell prints" in i.reason for i in res.issues)
+
+
 def test_issue_type_refused_when_the_cells_disagree_and_both_when_fresh_and_ofs():
     bad = list(COVER)
     bad[6] = "Up to ₹4,000 million"

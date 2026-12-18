@@ -12,7 +12,9 @@ adapter and the narrative guard (design §4.9).
   refuses it for a provider that may not see it.
 - Passages (data, never instructions): Key risks get the first sentence of each numbered risk factor in the
   RHP's Risk factors section; Strengths get the text under "Our strengths" in Our business, up to "Our
-  strategies", at most three pages. Each passage carries its PDF page index and printed page.
+  strategies", at most three pages. Only when no page prints "Our strengths": the heading "STRENGTHS" (or "KEY" /
+  "COMPETITIVE STRENGTHS") in capitals, up to "BUSINESS STRATEGY" or "OUR STRATEGIES". Each passage carries its
+  PDF page index and printed page.
 - The LLM (llm/adapter.call_llm; mock by default, fixtures in tests/fixtures/llm/) answers sentences with
   placeholders and cited pages; narrative_guard checks each one. The request lists the case's own periods and
   dates (known_dates: full fiscal years and stubs of its period records, issue dates, appraisal as-of in IST):
@@ -202,6 +204,16 @@ class Passage:
         return f"[RHP, PDF page {self.page_index}{printed}, {self.section}]\n{self.text}"
 
 
+# Strengths heading and the heading that ends it: "OUR STRENGTHS" ... "OUR STRATEGIES" first; only if no page prints
+# that, a capitals "STRENGTHS" heading ... "BUSINESS STRATEGY" (APPL Containers RHP). Case-sensitive: running text
+# ("our strengths include") is never a heading.
+_STRENGTHS_HEADS = (
+    (re.compile(r"\bOUR\s+(?:KEY\s+)?STRENGTHS\b"), re.compile(r"\bOUR\s+(?:BUSINESS\s+)?STRATEG(?:Y|IES)\b")),
+    (re.compile(r"\b(?:KEY\s+|COMPETITIVE\s+)?STRENGTHS\b"),
+     re.compile(r"\b(?:OUR\s+(?:BUSINESS\s+)?|BUSINESS\s+|KEY\s+)STRATEG(?:Y|IES)\b")),
+)
+
+
 def passages(session: Session, storage: Storage, documents: Iterable[Any], section: str,
              levels: Iterable[str] = PUBLIC) -> list[Passage]:
     rhp = next((d for d in usable(documents, levels) if d.doc_type == DocumentType.RHP), None)
@@ -222,11 +234,16 @@ def passages(session: Session, storage: Storage, documents: Iterable[Any], secti
                 break
     else:
         texts = [(p, reading_text(p.words).text) for p in pages if p.section == "Our business"]
-        start = next((i for i, (_, t) in enumerate(texts) if re.search(r"\bOUR\s+(?:KEY\s+)?STRENGTHS\b", t)), None)
+        start, head, end = None, None, None
+        for h, e in _STRENGTHS_HEADS:
+            start = next((i for i, (_, t) in enumerate(texts) if h.search(t)), None)
+            if start is not None:
+                head, end = h, e
+                break
         for i, (p, t) in enumerate(texts[start:start + 3] if start is not None else []):
             if i == 0:
-                t = t[re.search(r"\bOUR\s+(?:KEY\s+)?STRENGTHS\b", t).end():]
-            stop = re.search(r"\bOUR\s+(?:BUSINESS\s+)?STRATEG(?:Y|IES)\b", t)
+                t = t[head.search(t).end():]
+            stop = end.search(t)
             t = t[:stop.start()] if stop else t
             if t.strip():
                 out.append(Passage(p.page_index, labels.get(p.page_index), "Our business: our strengths",

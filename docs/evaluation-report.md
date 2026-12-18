@@ -123,6 +123,50 @@ handled by guessing a value.
 | 7 | The bank's own data disagrees with itself in places | Listed in `docs/bank-data-inconsistencies.md`. Each one raises an exception, and the system computes from the source documents. | By design |
 | 8 | On a machine without Tesseract, scanned pages are not read | The page keeps no words, and this is noted in the parse event. Nothing is filled in. The Docker image installs Tesseract with English and Hindi, and both runs used it. In AWS, Textract takes over. | By design |
 
+### 5.1 A second company: APPL Containers Ltd (18 Dec 2026)
+
+Everything above is measured on one RHP. To see what a reviewer gets on an IPO the readers were never tuned on, the
+public documents of a different Mainboard IPO were run through the same pipeline: APPL Containers Ltd (fresh issue
+and offer for sale, price band ₹774–819), its RHP dated 9 Dec 2026 (598 pages, from the company's website) and its
+scanned English price band ad, with a copy of the simulated bank files. The run used the Docker image (Tesseract,
+LibreOffice) and Groq for the two AI-written sections, which only see Public documents. There is no answer key for
+this company, so the table counts what was found and checks each value against the RHP by hand.
+
+| | First run | After the fixes below |
+| --- | --- | --- |
+| Fields available (of 68 for this case) | 12 | 20 |
+| Critical fields Not available (each a blocking exception) | 25 | 19 |
+| Fields read from the RHP's text | 2 | 9 |
+| Competitive strengths (AI) | Not written: the strengths section was not found | Written: 5 sentences, all passed the guard |
+| Key risks (AI) | Written | Written: 5 sentences, all passed the guard |
+| Run time | about 8 minutes, from upload | about 5 minutes, from Extraction |
+| Conclusion | Manual review required | Manual review required |
+
+What the first run missed, and what was fixed (`text_fields.py`, `narrative.py`): the cover prints "Corporate
+Identity Number" in sentence case; its offer table spells each cell out ("Fresh issue of up to 12,30,000 Equity
+Shares …"); it names the promoters in a sentence ("THE PROMOTERS OF OUR COMPANY ARE …"); and it heads the strengths
+"STRENGTHS", not "OUR STRENGTHS". Each is a fallback that applies only when the Tonbo wording is absent: the Tonbo
+text fields and strengths passages come out identical, and the demo fingerprint is unchanged (`4931351903f2fd45`).
+Legal name, CIN, issue type, shares offered for sale, face value, promoters and registered office now read, each
+matching the RHP cover; with the legal name known, the bank's exposure row for the issuer is matched as well.
+
+What still does not read, each shown as Not available and raised as an exception, never guessed:
+
+- **Restated financial statements: no figure read.** The RHP prints a standalone and a consolidated set for the same
+  years, so the document cannot say which basis a column is on, and the reader refuses it; its dates are printed
+  "30th June 2026"; a note-number column and an empty column sit between the periods; the P&L column headers run
+  together. Revenue, profit, EPS, net worth, P/E and every price-dependent check therefore stay at Manual review.
+  This is the main work before the readers are used on other IPOs (roadmap §2).
+- **Price band and lot size from the scanned ad:** OCR reads the rupee sign as "8" and "%" ("8774 TO %819"), and
+  the rule refuses an amount without its sign.
+- **Listing exchanges** come out as BSE only, where the ad prints BSE and NSE: a Medium-confidence value for the
+  reviewer to correct.
+- **Issuer name** is stored as "Appl Containers Limited": a name printed in capitals is put in title case, which
+  breaks an acronym. The raw text keeps "APPL CONTAINERS LIMITED".
+
+The website says this on the New case form and on an empty case's Overview: the readers are validated on one RHP,
+so another company's case will show more Not available fields and more exceptions to review.
+
 ## 6. Productivity: method
 
 Target: at least 60% less time to a first draft. **The manual baseline has not been timed yet, so no

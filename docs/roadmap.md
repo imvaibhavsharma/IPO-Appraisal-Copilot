@@ -19,7 +19,7 @@ The principles do not change in any phase: the LLM extracts, code computes, rule
 | Work | Why |
 | --- | --- |
 | **Answers to the open questions** (design §14.2) | Profit definition for the three-year profitability check, free float definition, which band end applies, snapshot staleness threshold. Until answered, the affected checks stay at Manual review. |
-| **A second gold set** (an SME issue, a loss-making issue, an issue with a fresh issue part) | Tonbo is an offer for sale only. The readers must be measured on other RHP layouts before anyone relies on them. |
+| **A second gold set** (an SME issue, a loss-making issue, an issue with a fresh issue part) | Tonbo is an offer for sale only. The readers must be measured on other RHP layouts before anyone relies on them. A first test on a second RHP (APPL Containers, 18 Dec 2026) is in [evaluation-report.md §5.1](evaluation-report.md): its cover, offer details and strengths now read, but its restated statements do not yet (dates printed "30th June 2026", a note-number column, P&L column headers run together). The table reader is the first piece of work here. |
 | **Productivity measurement** | A timed manual draft against the reviewed system draft (method in evaluation-report.md §6). |
 | **Bank's data feeds** | The exposure summary and commitment ledger are files today. A feed from the bank's treasury system removes re-keying and stale figures. |
 | **Exchange data as approved snapshots** | NSE and BSE pages are captured by hand today and flagged when stale. An approved, time-stamped capture job is needed. |

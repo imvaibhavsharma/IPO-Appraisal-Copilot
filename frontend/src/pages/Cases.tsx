@@ -7,7 +7,7 @@ import { ChevronRight, FolderOpen, Plus } from "lucide-react";
 import { useCases, useCreateCase, useMe } from "@/api/hooks";
 import type { CaseSummary, CreateCaseRequest } from "@/api/types";
 import { Footer, TopBar } from "@/components/AppShell";
-import { ErrorNote, inputClass, ist, PageHeader, Pending } from "@/components/common";
+import { ErrorNote, inputClass, ist, PageHeader, Pending, ScopeNote } from "@/components/common";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,6 +58,7 @@ function NewCaseForm({ onCancel }: { onCancel: () => void }) {
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-2">
+          <div className="md:col-span-2"><ScopeNote /></div>
           <Field label="Company name" wide>
             <input className={inputClass} name="issuer_name" required maxLength={200} placeholder="As printed on the RHP cover" />
           </Field>

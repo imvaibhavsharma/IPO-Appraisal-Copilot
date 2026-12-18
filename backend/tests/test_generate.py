@@ -451,6 +451,40 @@ def test_the_cases_stored_amount_tested_is_used_when_none_is_given(session, case
     assert D(str(rows["case.amount_tested"])) == D("150000000")
 
 
+def test_strengths_passage_falls_back_to_a_capitals_strengths_heading_only_without_our_strengths(session, case,
+                                                                                                  tmp_path):
+    import pymupdf
+
+    from app.core.storage import LocalStorage
+    from app.models.enums import Confidentiality, DocumentType
+    from app.pipeline.s1_ingest.service import DocumentMeta, ingest
+    from app.pipeline.s2_parse.text_layer import parse_document
+    from app.pipeline.s8_generate import narrative
+
+    def rhp(*texts: str):
+        pdf = pymupdf.open()
+        for t in texts:
+            pdf.new_page().insert_text((72, 72), t, fontname="helv")
+        doc = ingest(session, store, pdf.tobytes(), DocumentMeta(f"rhp{len(texts)}.pdf", DocumentType.RHP,
+                                                                 Confidentiality.PUBLIC),
+                     uploaded_by="test", case_id=case.id).document
+        for p in parse_document(session, store, doc):
+            p.section = "Our business"
+        session.flush()
+        return [p.text for p in narrative.passages(session, store, [doc], "Strengths")]
+
+    store = LocalStorage(tmp_path)
+    # APPL Containers: "STRENGTHS" in capitals, ended by "BUSINESS STRATEGY"; running text never starts it
+    got = rhp("Our strengths include our people.\nOUR LOCATIONS\nBhavnagar, Gujarat.",
+              "STRENGTHS\nExperienced promoters with domain knowledge.\nBUSINESS STRATEGY\nExpand capacity.")
+    assert got == ["Experienced promoters with domain knowledge."]
+    # "OUR STRENGTHS" anywhere wins over an earlier capitals "STRENGTHS" (the Tonbo reading is unchanged)
+    got = rhp("KEY STRENGTHS AT A GLANCE\nA summary.", "OUR STRENGTHS\nLeading maker of thermal cameras.\n"
+              "OUR STRATEGIES\nGrow exports.")
+    assert got == ["Leading maker of thermal cameras."]
+    assert rhp("Our business has no such heading.") == []
+
+
 def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_exception_for_blocked(session, case,
                                                                                                 tmp_path):
     import pymupdf

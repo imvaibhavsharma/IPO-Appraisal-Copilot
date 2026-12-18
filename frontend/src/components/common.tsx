@@ -19,6 +19,19 @@ export const DOC_TYPE_LABEL: Record<DocType, string> = {
 };
 export const pageName = (c: Citation) => (c.page_label ? `p. ${c.page_label}` : `PDF page ${c.page_index + 1}`);
 
+/** What a new company's case should expect: the readers are validated on one RHP so far (evaluation-report.md §5.1). */
+export function ScopeNote() {
+  return (
+    <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-relaxed text-sky-950">
+      <span className="font-semibold">Prototype scope.</span> The document readers are validated on one RHP (Tonbo
+      Imaging). Another company's RHP goes through the same rules, so expect more fields marked Not available and more
+      exceptions to review: the system flags what it cannot read instead of guessing. The two AI-written IC Note
+      sections (Competitive strengths, Key risks) are written only when a live AI model is configured, and only from
+      Public documents. Reading more RHP layouts is the next step on the roadmap.
+    </div>
+  );
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "version_conflict") return "Someone else changed this record. It has been reloaded; check it and try again.";

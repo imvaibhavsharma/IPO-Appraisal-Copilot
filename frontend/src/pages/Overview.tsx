@@ -7,7 +7,7 @@ import { ChevronRight, Circle, CircleCheck, CircleX, ClipboardCheck, FileText, L
 import { api } from "@/api/client";
 import { useCase, useDocuments, useJob, useLocked } from "@/api/hooks";
 import type { Case, DocType, RunStage, Severity } from "@/api/types";
-import { DOC_TYPE_LABEL, ErrorNote, inputClass, ist, PageHeader, Pending } from "@/components/common";
+import { DOC_TYPE_LABEL, ErrorNote, inputClass, ist, PageHeader, Pending, ScopeNote } from "@/components/common";
 import { SimulatedBadge } from "@/components/SimulatedBadge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
@@ -204,7 +204,10 @@ export default function Overview() {
               </TableBody>
             </Table>
           ) : docs.data ? (
-            <p className="text-muted-foreground">No documents yet. Upload the RHP and the other IPO documents, then Run from Extraction.</p>
+            <div className="space-y-3">
+              <p className="text-muted-foreground">No documents yet. Upload the RHP and the other IPO documents, then Run from Extraction.</p>
+              <ScopeNote />
+            </div>
           ) : null}
           {!locked && <UploadForm caseId={caseId} />}
         </CardContent>

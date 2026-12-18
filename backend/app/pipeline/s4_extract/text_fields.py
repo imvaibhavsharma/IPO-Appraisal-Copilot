@@ -287,13 +287,26 @@ def _same_shares_check(m: re.Match) -> str | None:
 RULES: tuple[Rule, ...] = (
     Rule("cover.name_cin", _OFFER_DOCS, _COVER,
          _rx(r"(?<![\w])(?P<name>[A-Z][A-Z&.'’()-]*(?:\s+[A-Z][A-Z&.'’()-]*)*?\s+(?:LIMITED|LTD\.?))\s+"
-             r"CORPORATE\s+IDENTITY\s+NUMBER\s*:?\s*(?P<cin>[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})"),
+             r"(?i:CORPORATE\s+IDENTITY\s+NUMBER)\s*:?\s*(?P<cin>[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})"),
          (Output("issuer.legal_name", "name", _name), Output("issuer.cin", "cin", str))),
     Rule("cover.offer_row", _OFFER_DOCS, _COVER,
          _rx(r"DETAILS\s+OF\s+THE\s+OFFER\s+TO\s+PUBLIC.{0,400}?"
              r"(?P<type>Fresh\s+Issue\s+and\s+Offer\s+for\s+Sale|Offer\s+for\s+Sale|Fresh\s+Issue)\s+"
              r"(?P<fresh>Not\s+applicable|Nil|NA|N\.A\.|Up\s+to\s+.{1,160}?million)\s+"
              rf"(?P<ofs>Not\s+applicable|Nil|Up\s+to\s+(?P<ofs_n>[\d,]+)\s+Equity\s+Shares\s+of\s+"
+             rf"(?P<fv_phrase>face\s+value\s+of\s+(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?))\s+each)"),
+         (Output("issue.type", "type", _issue_type, cite=("type", "fresh")),
+          Output("issue.ofs_shares", "ofs_n", _number, base_unit="shares"),
+          Output("issue.face_value", "fv", _number, cite=("fv_phrase",), base_unit="INR_per_share", unit=_rupee)),
+         check=_issue_type_check),
+    # The same row where each cell spells out its issue ("Fresh issue of up to 12,30,000 Equity Shares ... lakhs",
+    # "Offer for Sale of up to 25,15,000 Equity Shares of face value of ₹10 each ..."), as in the APPL Containers RHP.
+    Rule("cover.offer_row_spelt", _OFFER_DOCS, _COVER,
+         _rx(r"DETAILS\s+OF\s+THE\s+OFFER\s+TO\s+(?:THE\s+)?PUBLIC.{0,400}?"
+             r"(?P<type>Fresh\s+Issue\s+and\s+Offer\s+for\s+Sale|Offer\s+for\s+Sale|Fresh\s+Issue)\s+"
+             r"(?P<fresh>Not\s+applicable|Nil|NA|N\.A\.|Fresh\s+issue\s+of\s+up\s+to\s+[\d,]+\s+Equity\s+Shares"
+             r".{1,160}?(?:lakhs?|million|crores?))\s+"
+             rf"(?P<ofs>Not\s+applicable|Nil|Offer\s+for\s+Sale\s+of\s+up\s+to\s+(?P<ofs_n>[\d,]+)\s+Equity\s+Shares\s+of\s+"
              rf"(?P<fv_phrase>face\s+value\s+of\s+(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?))\s+each)"),
          (Output("issue.type", "type", _issue_type, cite=("type", "fresh")),
           Output("issue.ofs_shares", "ofs_n", _number, base_unit="shares"),
@@ -338,11 +351,12 @@ RULES: tuple[Rule, ...] = (
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
     # WEBSITE" followed by the cells in that order: the first address, up to its "India", is the registered office.
     Rule("cover.registered_office", _OFFER_DOCS, _COVER,
-         _rx(r"REGISTERED\s+OFFICE\s+CORPORATE\s+OFFICE\s+CONTACT\s+PERSON.{0,60}?WEBSITE\s+"
+         _rx(r"REGISTERED\s+OFFICE\s+(?:CORPORATE\s+OFFICE\s+)?CONTACT\s+PERSON.{0,60}?WEBSITE\s+"
              r"(?P<office>[^:]{10,300}?,\s*India)\b"),
          (Output("issuer.registered_office", "office", _address),)),
     Rule("cover.promoters", _OFFER_DOCS, _COVER,
-         _rx(r"OUR\s+PROMOTERS?\s*:\s*(?P<names>[A-Z][A-Z .,’'&-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER"),
+         _rx(r"(?:OUR\s+PROMOTERS?\s*:|THE\s+PROMOTERS?\s+OF\s+OUR\s+COMPANY\s+(?:ARE|IS))\s*"
+             r"(?P<names>[A-Z][A-Z .,’'&-]+?)\s+DETAILS\s+OF\s+THE\s+OFFER"),
          (Output("issuer.promoters", "names", _upper_names),)),
     # The opening sentence of Objects of the Offer, as printed (an offer for sale: "to achieve the benefits of
     # listing ... and for the Offer for Sale ..."). A fresh issue's objects table is the LLM extractor's.
