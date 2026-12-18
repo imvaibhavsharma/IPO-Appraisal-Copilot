@@ -51,6 +51,7 @@ from app.pipeline.s4_extract import (
     anchor,
     board,
     exposure,
+    headings,
     industry_map,
     kpi_table,
     peers,
@@ -179,6 +180,10 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             data = storage.get(doc.storage_path)
             with pymupdf.open(stream=data, filetype="pdf") as pdf:
                 found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
+                res = headings.extract_headings(pdf)
+            out.text_candidates += len(text_fields.store_candidates(
+                session, case_id, doc, res, code_version=headings.CODE_VERSION, action="document.headings_read"))
+            out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
             if doc.doc_type == DocumentType.RHP or basis_doc is None:
                 statements, basis_doc = found, doc
             read_pages: dict[int, tuple[str, ...]] = {}
@@ -418,7 +423,8 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
         files["docx"], used = ic_note.build_note(frozen, documents=docs, stamp=stamp, conclusion=conclusion,
                                                  sections=template, narratives=narratives, evidence=evidence,
                                                  memo_date=case.appraisal_as_of,
-                                                 limit_clauses={n: c for n, _, c in rules.bank_limits})
+                                                 limit_clauses={n: c for n, _, c in rules.bank_limits},
+                                                 assumptions=assumptions)
         ic_note.store_sections(session, frozen, used, docs)
     notes: list[str] = []
     with timed(timings, "s8_excel"):                            # LibreOffice recalculation and reconciliation

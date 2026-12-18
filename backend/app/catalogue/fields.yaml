@@ -27,6 +27,9 @@ fields:
   # The issuer's own statement of the share of its intellectual property it owns (Our business): a cited value
   # the narrative may use as a placeholder instead of writing the figure.
   - {key: issuer.ip_ownership, label: "Intellectual property owned", group: issuer, type: ratio, critical: false, slice: true}
+  # The RHP's own strength and strategy headings (Our Business), as the desk's IC Note lists them (s4_extract/headings.py)
+  - {key: issuer.strengths, label: "Competitive strengths (RHP headings)", group: issuer, type: list, critical: false, slice: false}
+  - {key: issuer.strategies, label: "Business strategies (RHP headings)", group: issuer, type: list, critical: false, slice: false}
   - {key: issue.objects, label: "Objects of the offer (opening sentence)", group: issue, type: text, critical: false, slice: true}
   - {key: issue.type, label: "Issue type", group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
   - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
@@ -141,4 +144,7 @@ fields:
   - {key: bank.cme_sme_ipo, label: "Current SME IPO exposure", group: bank, type: currency, critical: false, slice: true}
   - {key: bank.cme_reported, label: "Reported capital market exposure", group: bank, type: currency, critical: false, slice: true}
   - {key: bank.cme_reported_pct_net_worth, label: "Reported CME as % of net worth (deck)", group: bank, type: ratio, critical: false, slice: true}
+  # The holdings behind the portfolio tentative exposure (existing equity, main-board IPO, SME IPO), as the desk's
+  # Current Exposure Summary lists them; from the exposure file's portfolio_* rows. Not critical.
+  - {key: bank.portfolio_holdings, label: "Portfolio holdings (current exposure summary)", group: bank, type: list, critical: false, slice: false}
   # ... remaining groups from design §6 (valuation peers, risk, objects, market, bank internal)

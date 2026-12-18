@@ -27,7 +27,10 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   version (a DRHP the RHP supersedes, a declared replaced document) printed something else, as printed on both
   sides, each with its document, PDF page index and printed page; the difference and relative change for numbers;
   the count of readings that agree. Plain values, no formulas: the later version is what every other sheet uses.
-- IPO Summary (second sheet; the bank's "IPO Summary" layout, catalogue/ipo_summary.yaml): one row per item, each a
+- IPO working and IPO Summary (the first two sheets, s8_generate/bank_sheets.py): the DCM desk's own two sheets, cell
+  for cell as its validated working lays them out, each value a live link to its cited record or the desk's formula
+  over those cells, reconciled like every other formula.
+- Key figures (after the Cover; catalogue/ipo_summary.yaml): one row per item, each a
   live link to its record's Inputs or Calculations cell, rounded for display only by the metric's catalogue
   `display` (ROUND, TRUNC or ROUNDDOWN after scaling to crore, lakh or percent); both price-band ends where the
   metric is band dependent. Every formula's display value is in `expected`, so the recalculation reconciles it.
@@ -63,9 +66,11 @@ from app.pipeline.s1_ingest.version_diff import KINDS, VersionDiff
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
 from app.pipeline.s6_calculate.registry import Registry, load_registry
+from app.pipeline.s8_generate import bank_sheets
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.stamping import NOT_A_RECOMMENDATION, Stamp
 
+KEY_FIGURES = "Key figures"
 INDIAN = '[>=10000000]##\\,##\\,##\\,##0.00;[>=100000]##\\,##\\,##0.00;##,##0.00'
 FORMATS = {"INR": INDIAN, "INR_per_share": "0.00", "ratio": "0.00%", "x": '0.00"x"', "shares": "#,##0",
            "days": "0", "count": "#,##0"}
@@ -368,6 +373,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     _finish(ws, stamp, {1: 40, 2: 20, 5: 66})
 
     _ipo_summary(wb, frozen, specs, cell_of, expected, stamp)
+    bank_sheets.build(wb, frozen, cell_of, expected, stamp, assumptions)
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -434,7 +440,7 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
     rows = yaml.safe_load(SUMMARY.read_text(encoding="utf-8"))["rows"]
     basis = primary_basis(frozen.fields)
     pool = (basis, ReportingBasis.NOT_APPLICABLE)
-    ws = wb.create_sheet("IPO Summary", 1)
+    ws = wb.create_sheet(KEY_FIGURES, 1)
     _title(ws, "IPO Summary: live links to the Inputs and Calculations cells, rounded for display only", stamp)
     _header(ws, 2, ["Item", "Upper band / value", "Lower band", "Display unit", "Rounding", "Definition or source"])
     r = 3
@@ -447,10 +453,10 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
             return
         if display is None:
             ws.cell(r, col, f"={ref}")
-            expected[("IPO Summary", f"{get_column_letter(col)}{r}")] = value
+            expected[(KEY_FIGURES, f"{get_column_letter(col)}{r}")] = value
             return
         ws.cell(r, col, display_formula(ref, display))
-        expected[("IPO Summary", f"{get_column_letter(col)}{r}")] = display_value(value, display)
+        expected[(KEY_FIGURES, f"{get_column_letter(col)}{r}")] = display_value(value, display)
 
     for spec in rows:
         if "heading" in spec:
@@ -490,7 +496,7 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
                     ws.cell(r, 2, "Not available")
                 else:                                  # a date or text field: a live link, reconciled as itself
                     ws.cell(r, 2, f"={cell_of[str(f.record_id)]}")
-                    expected[("IPO Summary", f"B{r}")] = value
+                    expected[(KEY_FIGURES, f"B{r}")] = value
                 source = "Extracted: see the Inputs sheet for its document and page"
             else:
                 ws.cell(r, 2, "Not available")

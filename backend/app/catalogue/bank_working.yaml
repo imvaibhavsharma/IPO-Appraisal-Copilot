@@ -1,0 +1,35 @@
+# The DCM desk's own IPO working conventions, as its sheets compute them (the bank's expected output for UC2,
+# "IPO working" and "IPO Summary"; used as a format reference only: no figure of it is here). The IPO Working's first
+# two sheets follow that layout cell for cell (s8_generate/bank_sheets.py). Each value below is the desk's, written
+# into the formulas as they are; the two marked "confirm" differ from the desk sheet's own label (design §14).
+
+# IPO working C22:G22: number of times the QIB category is subscribed, for the pro rata allotment
+qib_subscription_times: [50, 75, 100, 150, 200]
+
+# IPO Summary A47:A50: application scenarios (times oversubscribed); the same as the allotment metrics' 25x-100x
+application_scenarios: [25, 50, 75, 100]
+
+# IPO working B12:B13: while the application money is blocked, a share sits in a fixed deposit and the rest in the
+# current account
+fd_placement_share: "0.95"        # confirm: the desk's label says 90% of the investment, its formula takes 95%
+current_account_share: "0.05"
+current_account_days: 2           # the current account share costs the TREPS rate for 2 days
+annualise_days: 2                 # confirm: % Return (annualised) divides by 2 days, not by the time to listing
+days_in_year: 365
+
+# IPO Summary K3:K4: the non-institutional book split into its two parts, as shares of the issue
+nib2_share_of_issue: "0.10"       # above Rs 10 lakh
+nib1_share_of_issue: "0.05"       # Rs 2 to 10 lakh
+
+# IPO Summary F30:G31 (full book): QIB share of the net issue and anchor share of the QIB portion
+qib_share_of_net_issue: "0.50"
+anchor_share_of_qib: "0.60"
+
+# IPO Summary F42/G42: statutory cap on a banking company's shareholding (Banking Regulation Act s 19(2)): 30% of the
+# issuer's paid-up share capital
+statutory_holding_share: "0.30"
+
+# IC Note, Present Issue - Details: the mutual funds' share of the net QIB portion (SEBI ICDR) and the margin money a
+# QIB bid carries (the full bid amount, blocked through ASBA)
+qib_mf_share: "0.05"
+margin_money: "1.00"

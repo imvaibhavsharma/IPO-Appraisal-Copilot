@@ -93,7 +93,7 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
     doc = Docx(io.BytesIO(store.get(g.outputs["docx"])))
     assert "DRAFT" in doc.sections[0].header.paragraphs[0].text
     texts = [p.text for p in doc.paragraphs]
-    rec = next(i for i, t in enumerate(texts) if t.endswith("Recommendation"))
+    rec = texts.index("Recommendation:")
     assert texts[rec + 1].startswith("Left empty by design")
     signoff = [t for t in doc.tables if t.rows[0].cells[0].text == "Reviewer"]
     assert signoff and all(r.cells[1].text == "" for r in signoff[0].rows)          # the box is empty
@@ -102,9 +102,9 @@ def test_both_files_from_one_frozen_version_draft_while_critical_open(session, c
 
 def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judgement_apart(session, case, tmp_path,
                                                                                             monkeypatch):
-    """Decision 14 Dec 2026: the bank's section order plus the policy's required contents; per section, verified
-    facts, system calculations and an empty reviewer-judgement box; the recommendation's decision left empty with
-    only computed proposal parameters prefilled."""
+    """The desk's own IC Note layout (its headings, order and tables), then Annexure 2 with the policy's required
+    contents, each with verified facts, system calculations and an empty reviewer-judgement box; the recommendation's
+    decision left empty with only computed proposal parameters prefilled."""
     from docx import Document as Docx
 
     from app.core.storage import LocalStorage
@@ -115,9 +115,14 @@ def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judg
     g = _generate(session, store, case, monkeypatch)
     doc = Docx(io.BytesIO(store.get(g.outputs["docx"])))
     texts = [p.text for p in doc.paragraphs]
-    names = [s["name"] for s in load_sections()]
-    headings = [x.split(". ", 1)[1] for x in texts if re.match(r"^\d+\. ", x)]
-    assert headings == names and TEMPLATE_VERSION == "bank-order.1"
+    specs = load_sections()
+    names = [s["name"] for s in specs]
+    heads = [p.text for p in doc.paragraphs if p.style.name.startswith("Heading")]
+    want = [s["heading"] for s in specs if s.get("heading")]
+    assert [h for h in heads if h in want] == want and TEMPLATE_VERSION == "bank-layout.1"
+    assert heads[:4] == ["EXECUTIVE SUMMARY", "Promoter Background:", "Background", "COMPETITIVE STRENGTHS:"]
+    annex2 = next(h for h in heads if h.startswith("Annexure 2"))
+    assert heads.index("Annexure 1") < heads.index(annex2) < heads.index("Key risks")
     for required in ("Memo header", "Promoter background", "Board composition", "Promoter track record",
                      "Industry outlook", "Listing price and stop-loss views", "Capital market exposure",
                      "Investment policy guidelines", "Deviation", "Regulatory limits", "Sign-off", "Annexure 1"):
@@ -127,26 +132,38 @@ def test_ic_note_follows_the_bank_template_and_keeps_facts_calculations_and_judg
     assert judgement and all("[Reviewer judgement]" in tb.rows[0].cells[0].text for tb in judgement)
     memo = next(tb for tb in doc.tables if tb.rows[0].cells[0].text == "Date")
     assert [r.cells[0].text for r in memo.rows] == ["Date", "To", "From", "Subject"]
-    rec = names.index("Recommendation")
-    start = texts.index(f"{rec + 1}. Recommendation")
-    end = texts.index(f"{rec + 2}. {names[rec + 1]}")
+    assert memo.rows[3].cells[1].text.startswith("Approval for investment in IPO of ")
+    first = lambda label: next(tb for tb in doc.tables if tb.rows[0].cells[0].text == label)  # noqa: E731
+    assert [r.cells[0].text for r in first("Issuer").rows] == [
+        "Issuer", "Sector / Industry / Date of Inc.", "Business", "Promoter/s", "Reg. Office & Corp Office",
+        "Present Issue – Details", "EPS & P/E Ratio", "Date of Issue Opening / Closure", "Lead Manager / Book Runner",
+        "Underwritten by", "Listing Proposed", "Objects of Issue"]
+    assert [c.text for c in first("Limits").rows[0].cells] == ["Limits", "Narration", "Amt (In Crs)",
+                                                                "Current exposure", "Available Limit",
+                                                                "Application Amt"]
+    assert [r.cells[0].text for r in first("Amount Reserved under QIB Investors").rows][1:4] == [
+        "Present Investment proposal", "Amount to be Blocked for No of days", "Tentative Date of Listing of Shares"]
+    assert [c.text for c in first("Name").rows[0].cells] == ["Name", "Limit", "Applicable limit in amount",
+                                                              "Proposed Investment"]
+    start, end = texts.index("Recommendation:"), texts.index("Annexure 1")
     assert texts[start + 1].startswith("Left empty by design")
     assert "Computed proposal parameters (not a recommendation)" in texts[start:end]
     sign = next(tb for tb in doc.tables if tb.rows[0].cells[0].text == "Reviewer")
     assert all(r.cells[1].text == "" for r in sign.rows)                           # the decision is the reviewer's
-    off = next(tb for tb in doc.tables if [c.text for c in tb.rows[0].cells] == ["", "Name", "Signature", "Date"])
-    assert [r.cells[0].text for r in off.rows[1:]] == ["Proposed by", "Checked by", "Approved by"]
-    assert "No deviation recorded against any rule in this version." in " ".join(texts)
+    assert {"Proposed By", "Checked By", "Submitted for approval.", "Approved by"} <= set(texts)
+    assert any(t.startswith("No Deviation") and "no deviation recorded" in t for t in texts)
     tags = {s.section_name: s.paragraph_tags for s in session.query(IcNoteSection)}
     assert "Reviewer judgement" in tags["Industry outlook"] and "AI narrative" in tags["Competitive strengths"]
     # a section that prints a gap (a Not available line, pending bank inputs, no narrative) is tagged with it
     assert "Not available" in tags["Capital market exposure"] and "Not available" not in tags["Deviation"]
-    for i, name in enumerate(names):
-        body = texts[texts.index(f"{i + 1}. {name}"):(texts.index(f"{i + 2}. {names[i + 1]}") if i + 1 < len(names)
-                                                    else len(texts))]
-        gap = any(t.endswith("[Not available]") or t.startswith(("AI narrative not", "AI narrative not generated"))
-                  for t in body)
-        assert ("Not available" in tags[name]) == gap, name
+    paras = doc.paragraphs
+    at = [i for i, p in enumerate(paras) if p.style.name.startswith("Heading")]
+    body = {paras[i].text: [p.text for p in paras[i + 1:(at[k + 1] if k + 1 < len(at) else len(paras))]]
+            for k, i in enumerate(at)}
+    for s in specs:
+        if s.get("heading"):
+            gap = any(t.endswith("[Not available]") or t.startswith("AI narrative not") for t in body[s["heading"]])
+            assert ("Not available" in tags[s["name"]]) == gap, s["name"]
 
 
 def test_ipo_summary_sheet_links_each_item_to_its_record_rounded_for_display_only(session, case, tmp_path,
@@ -175,14 +192,14 @@ def test_ipo_summary_sheet_links_each_item_to_its_record_rounded_for_display_onl
     store = LocalStorage(tmp_path)
     g = _generate(session, store, case, monkeypatch)
     wb = load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))
-    assert wb.sheetnames[:2] == ["Cover", "IPO Summary"]
-    ws = wb["IPO Summary"]
+    assert wb.sheetnames[:4] == ["IPO working", "IPO Summary", "Cover", "Key figures"]
+    ws = wb["Key figures"]
     items = {ws.cell(r, 1).value: r for r in range(3, ws.max_row + 1)}
     assert {"Issue", "Valuation", "Shareholding"} <= set(items)
     formulas = [c.value for row in ws.iter_rows(min_row=3, min_col=2, max_col=3) for c in row
                 if isinstance(c.value, str) and c.value.startswith("=")]
     assert formulas and all(re.search(r"(Calculations|Inputs)!\$[A-Z]+\$\d+", f) for f in formulas)
-    summary = {k: v for k, v in seen.items() if k[0] == "IPO Summary"}
+    summary = {k: v for k, v in seen.items() if k[0] == "Key figures"}
     assert summary and all(isinstance(v, Decimal | date) for v in summary.values())
     assert len(summary) == len(formulas)                                       # every formula is reconciled
 
@@ -362,7 +379,7 @@ def test_excel_mismatch_blocks_export_once_and_a_clean_reconciliation_resolves_i
     assert g.outputs == {} and g.notes[0].startswith("Export blocked: Excel mismatch")
     assert not list(tmp_path.rglob("*.xlsx")) and not list(tmp_path.rglob("*.docx"))     # nothing stored
     (exc,) = [e for e in session.query(ExceptionRecord) if e.type == ExceptionType.EXCEL_MISMATCH]
-    assert exc.blocking and exc.clear_before_final and "Calculations!E" in exc.description
+    assert exc.blocking and exc.clear_before_final and "(Python " in exc.description and "Excel 12345" in exc.description
     assert exc.linked_records and exc.linked_records[0]["record_type"] == "metric"
     again = _generate(session, store, case, monkeypatch, recalc=False)
     assert again.outputs == {} and "(already open)" in again.notes[0]

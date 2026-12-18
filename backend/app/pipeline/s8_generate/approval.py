@@ -142,14 +142,18 @@ class Note:
 
 def read_note(docx: bytes) -> Note:
     template, sections, name = None, {}, None
+    from app.pipeline.s8_generate.ic_note import SECTION_MARK
+
     for block in Docx(io.BytesIO(docx)).iter_inner_content():
         if isinstance(block, Table):
             rows = [" | ".join(c.text for c in r.cells) for r in block.rows]
-            if name is None:                                        # the stamp, before the first section
-                template = next((r.split(" | ", 1)[1] for r in rows if r.startswith("Template version | ")), template)
-            else:
+            template = next((r.split(" | ", 1)[1] for r in rows if r.startswith("Template version | ")), template)
+            if name is not None:
                 sections[name] += rows
-        elif block.style is not None and block.style.name == "Heading 1":
+        elif block.text.startswith(SECTION_MARK) and block.text.endswith("]"):     # the desk's layout: a hidden mark
+            name = block.text[len(SECTION_MARK):-1]
+            sections[name] = []
+        elif block.style is not None and block.style.name == "Heading 1" and re.fullmatch(r"\d+\. .+", block.text):
             heading = re.fullmatch(r"\d+\. (.+)", block.text)
             name = heading.group(1) if heading else block.text      # the appendix has no number and no section record
             sections[name] = []

@@ -20,6 +20,9 @@ pending-commitment ledger into commitments; gives the case's bank fields as cite
   worth, capital funds) and cme (portfolio tentative exposure, main-board IPO exposure, SME IPO exposure, reported
   exposure, reported exposure % of net worth) give the bank.* fields of BANK_FIGURES, amount in utilisation_inr,
   cited to the cell; an unknown or repeated name is an issue, never guessed.
+- Portfolio holdings: rows of category portfolio_existing_equity, portfolio_mainboard_ipo or portfolio_sme_ipo
+  (name = the holding, amount in utilisation_inr) give bank.portfolio_holdings, one list in file order with each
+  holding's group, cited to its cells; a row without an amount is an issue and the list is not given.
 - Point-in-time: a summary dated after the appraisal as-of time gives no candidates (an issue). One as-on date
   per summary; mixed dates are an issue.
 - Simulated data: a file whose notes say "Simulated data" must be ingested as simulated (Document.simulated), so
@@ -67,6 +70,9 @@ BANK_FIGURES = {("bank_figure", "paid-up capital and reserves"): ("bank.paid_up_
                 ("cme", "sme ipo exposure"): ("bank.cme_sme_ipo", "INR"),
                 ("cme", "reported exposure"): ("bank.cme_reported", "INR"),
                 ("cme", "reported exposure % of net worth"): ("bank.cme_reported_pct_net_worth", "ratio")}
+# the portfolio behind the tentative exposure, holding by holding (the desk's Current Exposure Summary)
+PORTFOLIO_GROUPS = {"portfolio_existing_equity": "Existing equity", "portfolio_mainboard_ipo": "Main Board IPO",
+                    "portfolio_sme_ipo": "SME IPO"}
 LEDGER_COLUMNS = ("commitment_ref", "issuer", "group", "industry", "amount_inr", "status", "as_of", "notes")
 _EXCEL_EPOCH = date(1899, 12, 30)
 
@@ -120,7 +126,7 @@ class Exposure:
 @dataclass(frozen=True)
 class BankCandidate:
     field_name: str
-    value: Decimal | str
+    value: Decimal | str | list
     raw_text: str
     base_unit: str | None
     cells: tuple[Cell, ...]                     # the cells the value is read or summed from
@@ -312,6 +318,16 @@ def bank_fields(summary: Exposure, ledger: Exposure | None, *, issuer: str | Non
         else:
             seen.add(known[0])
             add(known[0], r, known[1])
+
+    held = [r for r in summary.rows if r.category in PORTFOLIO_GROUPS]
+    if held and all(r.utilisation is not None and r.utilisation_cell is not None for r in held):
+        out.candidates.append(BankCandidate(
+            "bank.portfolio_holdings",
+            [{"group": PORTFOLIO_GROUPS[r.category], "name": r.name, "amount": str(r.utilisation)} for r in held],
+            "; ".join(f"{r.name} {r.utilisation_cell.raw}" for r in held), "INR",
+            tuple(r.utilisation_cell for r in held), f"{label}: portfolio holdings"[:80], "exposure.portfolio"))
+    elif held:
+        out.issues.append("bank.portfolio_holdings: a portfolio row has no amount: not read")
 
     holding = row("holding_shares", issuer)
     if holding is None:

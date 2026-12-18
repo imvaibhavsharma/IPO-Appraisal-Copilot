@@ -1,69 +1,50 @@
-# IC Note section template (design §4.9, §5.4, §11). Order and contents follow the bank's IC Note (decision 14 Dec
-# 2026: the expected note's section order plus the contents the bank's investment policy requires: board
-# composition, promoter track record, industry outlook, listing price and stop-loss views, capital market
-# exposure). Each section shows, visibly apart, its verified facts (Extracted, cited), its system calculations
-# (Calculated, from the frozen records) and the reviewer's judgement (an empty box, never filled by the system).
+# IC Note section template (design §4.9, §5.4, §11). The layout is the DCM desk's own IC Note (the bank's expected
+# output for UC2, a format reference only: no figure of it is here): its headings, its order and its tables, each
+# table filled from the same values as the IPO Working's "IPO Summary" sheet (bank_sheets.values), so the note and the
+# workbook quote one figure. Under each table, a grey line cites the sources and tags the facts Extracted and the
+# figures Calculated; prose the desk writes from the RHP (business, biographies) is a reviewer box with the RHP pages
+# to read. The Recommendation is always empty: the decision is the reviewer's and the committee's.
 #
-# Keys per section: name; facts (field keys or prefixes "issue.*"); calculations (metric keys); builder (memo,
-# limits, policy, deviation, recommendation, sign_off, annexure, anchors, financials); limit_rows (the bank's
-# limits table: label, param (its % in the bank's overlay), limit and available metrics, current field, caveat);
-# narrative (the AI narrative it prints: Strengths or Key risks); evidence (offer document sections whose pages
-# are listed for the reviewer); judgement (what the reviewer writes in the box).
-template_version: "bank-order.1"
+# The contents the bank's investment policy requires and the desk's note does not carry (key risks, anchor analysis,
+# industry outlook, promoter track record, board composition, capital market exposure, listing price and stop-loss
+# views) follow as Annexure 2 (part: annexure2), each with verified facts, system calculations and a reviewer box.
+#
+# Keys per section: name (the IC Note Section record); heading (the desk's heading as printed; none: no heading);
+# builder (the desk's tables: memo, exec_summary, promoter_bg, background, strengths, strategies, limits, exposure,
+# proposal, policy, deviation, regulatory, recommendation, sign_off, annexure1; generic sections have none); limit_rows
+# (the limits the Policy checks screen lists); facts,
+# calculations, narrative, evidence, judgement (generic sections, and the parts a builder reuses); part.
+template_version: "bank-layout.1"
 memo: {to: "Investment Committee", from: "Treasury Front Office"}
 sections:
   - name: Memo header
     builder: memo
   - name: Executive summary
-    facts: [issuer.legal_name, issuer.nse_symbol, issuer.industry, issuer.promoters, issuer.registered_office,
-            issue.type, issue.fresh_issue_amount, issue.ofs_shares, issue.employee_reservation_shares,
-            issue.employee_discount, issue.face_value, issue.price_band_lower, issue.price_band_upper,
-            issue.lot_size, issue.qib_pct, issue.nib_pct, issue.retail_pct, issue.anchor_date, issue.bid_open,
-            issue.bid_close, issue.brlms, issue.registrar, issue.listing_exchanges, issue.objects]
-    calculations: [issue_size, market_cap_post_issue, eps_annualised, pe, qib_portion_max, nib_portion_shares,
-                   retail_portion_shares]
-  - name: Promoter background
-    facts: [issuer.promoters, shareholding.promoter_pre_shares, shareholding.promoter_post_shares,
-            issue.promoter_ofs_shares]
-    calculations: [promoter_pre_pct, promoter_post_shares_derived, promoter_post_pct]
-    evidence: [Promoters and promoter group]
-    judgement: "Background of the promoters, from the pages listed."
-  - name: Promoter track record
-    evidence: [Promoters and promoter group, Outstanding litigation]
-    judgement: "Track record of the promoters, the promoter group and other investors (policy: required content)."
-  - name: Board composition
-    facts: [issuer.directors]
-    evidence: [Management]
-    judgement: "Composition of the board (policy: required content)."
-  - name: Background
-    facts: [issuer.legal_name, issuer.cin, issuer.registered_office, issuer.nse_symbol, issuer.credit_rating,
-            issuer.subsidiaries_wholly_owned]
-  - name: Business overview
-    facts: [issuer.industry, issuer.ip_ownership]
+    heading: "EXECUTIVE SUMMARY"
+    builder: exec_summary
     evidence: [Our business]
-    judgement: "The business, its segments and growth prospects, from the pages listed."
-  - name: Industry outlook
-    facts: [issuer.industry]
-    evidence: [Industry overview]
-    judgement: "Industry outlook (policy: required content), from the pages listed."
+  - name: Promoter background
+    heading: "Promoter Background:"
+    builder: promoter_bg
+    evidence: [Promoters and promoter group, Management]
+    judgement: "Background of each promoter and director (qualifications, experience, since when with the company), from the pages listed."
+  - name: Background
+    heading: "Background"
+    builder: background
+    evidence: [Our business, Industry overview]
   - name: Competitive strengths
+    heading: "COMPETITIVE STRENGTHS:"
+    builder: strengths
     narrative: Strengths
   - name: Key business strategies
+    heading: "Key Business Strategies"
+    builder: strategies
     evidence: [Our business]
-    judgement: "The issuer's strategies as the RHP states them."
-  - name: Key risks
-    narrative: Key risks
-  - name: Anchor analysis
-    builder: anchors
-    facts: [anchor.total_shares, anchor.total_amount]
-    calculations: [anchor_share_of_issue, anchor_share_of_qib, anchor_top5_concentration, anchor_mix_mf,
-                   anchor_mix_insurer, anchor_mix_fpi, anchor_mix_other]
   - name: Limits
+    heading: "Limits:"
     builder: limits
-    calculations: [allotment_amount_25x, industry_group_exposure_after, bank_holding_post_allotment,
-                   max_holding_shares]
-    # The bank's limits table (decision 15 Dec 2026): current exposure = the portfolio tentative exposure, which
-    # includes pending IPO amounts (the bank's working); percentages and clauses from the bank's policy overlay.
+    # The limits the Policy checks screen lists (api/limits_view.py); the note prints the desk's table from the IPO
+    # Summary sheet. Current exposure = the portfolio tentative exposure, which includes pending IPO amounts.
     limit_rows:
       - {label: "Direct capital market exposure (regulatory)", param: direct_cme_pct, limit: bank_limit_direct_cme,
          current: bank.cme_portfolio_tentative, available: bank_available_direct_cme,
@@ -76,29 +57,21 @@ sections:
       - {label: "SME IPOs (internal)", param: sme_ipo_pct, limit: bank_limit_sme_ipo, current: bank.cme_sme_ipo,
          available: bank_available_sme_ipo}
   - name: Current exposure summary
-    facts: [bank.existing_holding_shares, bank.industry_category, bank.industry_utilisation,
-            bank.industry_pending_commitments, bank.group_utilisation, bank.group_pending_commitments]
-  - name: Capital market exposure
-    facts: [bank.cme_reported, bank.cme_reported_pct_net_worth, bank.cme_portfolio_tentative, bank.net_worth]
-    calculations: [bank_net_worth_implied]
-    judgement: "The bank's outstanding capital market exposure (policy: required content)."
+    heading: "Current Exposure Summary:"
+    builder: exposure
   - name: Proposal
-    facts: [issue.refund_date, issue.listing_date]
-    calculations: [application_shares, application_pct_post_issue, max_application_shares_lot, full_book_size,
-                   days_money_blocked, allotment_amount_25x, allotment_amount_50x, allotment_amount_75x,
-                   allotment_amount_100x, allotment_shares_lot_25x, allotment_pct_post_25x, stop_loss_per_share]
-  - name: Listing price and stop-loss views
-    facts: [valuation.gmp_per_share, issue.listing_date]
-    calculations: [gmp_premium_pct, stop_loss_per_share, stop_loss_trigger_price]
-    judgement: "Views on the expected listing price and the proposed stop loss (policy: required content)."
+    heading: "Proposal"
+    builder: proposal
   - name: Investment policy guidelines
+    heading: "Investment Policy guidelines:"
     builder: policy
   - name: Deviation
+    heading: "Deviation:"
     builder: deviation
   - name: Regulatory limits
-    calculations: [statutory_cap_issuer_fv, max_holding_fv_amount]
-    # The regulatory table (decision 15 Dec 2026): current exposure = the reported CME as on the deck's date.
-    limit_rows:
+    heading: "Regulatory limits:"
+    builder: regulatory
+    limit_rows:                                     # for the Policy checks screen, as above
       - {label: "Aggregate capital market exposure", param: total_cme_pct, limit: bank_limit_total_cme,
          current: bank.cme_reported, available: bank_available_total_cme,
          caveat: "reported capital market exposure, as on the CME deck's date"}
@@ -106,14 +79,62 @@ sections:
          current: bank.cme_reported, caveat: "reported capital market exposure, as on the CME deck's date"}
       - {label: "Single borrower", param: single_borrower_pct, limit: bank_limit_single_borrower}
       - {label: "Group borrower", param: group_borrower_pct, limit: bank_limit_group_borrower}
+    # the regulatory texts (Banking Regulation Act s 19(2), RBI master directions); percentages come from the bank's
+    # policy rules and limits at run time
+    statutory: "Not exceeding {pct} of the paid-up share capital of that company or {pct} of our own paid-up share capital and reserves, whichever is less"
+    total_cme: "In all forms (both fund based & non-fund based): {pct} of Paid-up capital & Reserves of the Bank"
+    direct_cme: "Direct investment in shares, convertible bonds / debentures, units of equity-oriented mutual funds and all exposures to Venture Capital Funds: {pct} of Paid-up capital & Reserves of the Bank"
+    borrower: "{pct} of Capital Funds (Tier I + Tier II Capital)"
+    bank_fi_rows:
+      - ["Cross Holding of capital among banks / financial institutions", "Applies where the issuer is a bank or financial institution"]
+      - ["Banks / FIs holding of fresh stake in a bank's equity shares", "5% of the investee bank's / FI's equity capital (Assuming Post Issued)"]
+      - ["Banks' / FIs' investment in the Equity Shares, Preference Shares, Sub debt instruments, Hybrid debt capital instruments and Any other instrument capital as in the nature of capital", "Regulatory: 10% of the investing bank's capital funds (Tier I plus Tier II) Internal: 7.5% of capital funds (Tier I plus Tier II)"]
   - name: Recommendation
+    heading: "Recommendation:"
     builder: recommendation
     calculations: [max_application_shares_lot, application_shares]
   - name: Sign-off
     builder: sign_off
   - name: Annexure 1
-    builder: annexure
-    facts: [issuer.directors, shareholding.pre_issue_shares]
-    calculations: [share_capital_pre_issue, share_capital_post_issue, promoter_pre_pct, promoter_post_pct,
-                   public_holding_pre_issue, public_holding_post_issue, pe, pe_printed_check, revenue_growth_yoy,
-                   ebitda_margin, pat_margin, roe, roce, peer_median_pe, pe_premium_to_peer_median]
+    heading: "Annexure 1"
+    builder: annexure1
+  - name: Key risks
+    heading: "Key risks"
+    part: annexure2
+    narrative: Key risks
+    evidence: [Risk factors]
+  - name: Anchor analysis
+    heading: "Anchor analysis"
+    part: annexure2
+    facts: [anchor.total_shares, anchor.total_amount]
+    calculations: [anchor_share_of_issue, anchor_share_of_qib, anchor_top5_concentration, anchor_mix_mf,
+                   anchor_mix_insurer, anchor_mix_fpi, anchor_mix_other]
+  - name: Industry outlook
+    heading: "Industry outlook"
+    part: annexure2
+    facts: [issuer.industry]
+    evidence: [Industry overview]
+    judgement: "Industry outlook (policy: required content), from the pages listed."
+  - name: Promoter track record
+    heading: "Promoter track record"
+    part: annexure2
+    evidence: [Promoters and promoter group, Outstanding litigation]
+    judgement: "Track record of the promoters, the promoter group and other investors (policy: required content)."
+  - name: Board composition
+    heading: "Board composition"
+    part: annexure2
+    facts: [issuer.directors]
+    evidence: [Management]
+    judgement: "Composition of the board (policy: required content)."
+  - name: Capital market exposure
+    heading: "Capital market exposure"
+    part: annexure2
+    facts: [bank.cme_reported, bank.cme_reported_pct_net_worth, bank.cme_portfolio_tentative, bank.net_worth]
+    calculations: [bank_net_worth_implied]
+    judgement: "The bank's outstanding capital market exposure (policy: required content)."
+  - name: Listing price and stop-loss views
+    heading: "Listing price and stop-loss views"
+    part: annexure2
+    facts: [valuation.gmp_per_share, issue.listing_date]
+    calculations: [gmp_premium_pct, stop_loss_per_share, stop_loss_trigger_price]
+    judgement: "Views on the expected listing price and the proposed stop loss (policy: required content)."

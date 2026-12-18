@@ -20,3 +20,8 @@ as_on_date,category,name,limit_inr,utilisation_inr,clause,notes
 2026-09-30,cme,Reported exposure % of net worth,,0.1595,SIM-4.2,Simulated data: reported exposure / net worth
 2026-09-30,cme,Main-board IPO exposure,,1800000000,SIM-4.3,Simulated data: main-board IPO holdings
 2026-09-30,cme,SME IPO exposure,,0,SIM-4.3,Simulated data: no SME IPO holdings
+2026-09-30,portfolio_existing_equity,Simulated unlisted holding A,,12000000000,SIM-4.3,Simulated data: a holding behind the portfolio tentative exposure
+2026-09-30,portfolio_existing_equity,Simulated unlisted holding B,,10200000000,SIM-4.3,Simulated data: a holding behind the portfolio tentative exposure
+2026-09-30,portfolio_existing_equity,Simulated unlisted holding C,,8000000000,SIM-4.3,Simulated data: a holding behind the portfolio tentative exposure
+2026-09-30,portfolio_mainboard_ipo,Simulated IPO holding D,,1000000000,SIM-4.3,Simulated data: a holding behind the portfolio tentative exposure
+2026-09-30,portfolio_mainboard_ipo,Simulated IPO holding E,,800000000,SIM-4.3,Simulated data: a holding behind the portfolio tentative exposure

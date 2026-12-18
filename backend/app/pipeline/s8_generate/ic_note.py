@@ -2,8 +2,9 @@
 Builds the IC Note (Word, then PDF through LibreOffice) from one frozen Case Version; tags paragraphs Extracted /
 Calculated / AI narrative (design §4.9).
 
-- Sections, their order and contents come from catalogue/ic_note_template.yaml: the bank's IC Note order plus the
-  contents its investment policy requires (decision 14 Dec 2026). Each section shows, under visible sub-headings,
+- Layout: the DCM desk's own IC Note (catalogue/ic_note_template.yaml): its headings, order and tables, filled by
+  ic_note_bank.py from the IPO Working's own values, then Annexure 2 with the contents the bank's investment policy
+  requires (decision 14 Dec 2026). Each Annexure 2 section shows, under visible sub-headings,
   its verified facts (Extracted: an Extracted Field Record, with "RHP p. 89" style citations from the printed page
   label), its system calculations (Calculated: a Calculated Metric Record, at both price-band ends where it is band
   dependent) and the reviewer's judgement (an empty box the system never fills, with the offer document pages to
@@ -30,7 +31,7 @@ Inputs:   Frozen case version, documents, Stamp, the conclusion text
 Outputs:  .docx bytes (+ .pdf bytes when LibreOffice is installed); IC Note Section records
 Tests:    tests/test_generate.py: recommendation empty with the sign-off box; DRAFT while critical exceptions open
 Design:   docs/design.md §4.9
-Status:   done (see docs/file-ownership.md); the bank's docxtpl template replaces the built-in layout when it arrives
+Status:   done (see docs/file-ownership.md); the layout is the desk's own note (ic_note_bank.py)
 """
 
 import io
@@ -63,6 +64,7 @@ GREY, RED = RGBColor(0x80, 0x80, 0x80), RGBColor(0xC0, 0x00, 0x00)
 DOC_SHORT = {"rhp": "RHP", "drhp": "DRHP", "rhp_addendum": "RHP addendum", "price_band_ad_en": "Price band ad",
              "price_band_ad_hi": "Price band ad (Jansatta)", "anchor_filing": "Anchor letter",
              "rating_rationale": "Rating rationale", "exposure_summary": "Exposure summary",
+             "official_filing": "Exchange filing",
              "investment_policy": "Investment policy"}
 NARRATIVE_PENDING = ("AI narrative not generated: the narrative guard (placeholders filled by code, every number "
                      "post-checked) is not built yet. To be written by the reviewer.")
@@ -116,6 +118,8 @@ def _cite(rec: Any, docs: dict[Any, Any]) -> str:
     d = docs.get(rec.source_document_id)
     if d is None:
         return ""
+    if d.doc_type.value == "exposure_summary" and rec.page_label:               # a spreadsheet: cited by cell
+        return f"{DOC_SHORT['exposure_summary']} cell {rec.page_label}"
     page = f"p. {rec.page_label}" if rec.page_label else f"PDF page {rec.page_index + 1}" if rec.page_index is not None \
         else ""
     return f"{DOC_SHORT.get(d.doc_type.value, d.doc_type.value)} {page}".strip()
@@ -383,17 +387,40 @@ def _limit_table(doc: Any, rows: list[dict[str, Any]], metrics: list[Any], field
     return used_m, used_f
 
 
+SECTION_MARK = "[section: "
+
+
+def _mark(doc: Any, name: str) -> None:
+    """A hidden line opening each section ("[section: Limits]"): the desk's headings are not the section names and some
+    sections print none, so approval.read_note finds each section's text by it. Not shown or printed."""
+    run = doc.add_paragraph().add_run(f"{SECTION_MARK}{name}]")
+    run.font.hidden, run.font.size = True, Pt(1)
+
+
+def _heading(doc: Any, text: str, level: int = 1) -> None:
+    """The desk's headings: bold, underlined, 12 point, black."""
+    h = doc.add_heading("", level)
+    run = h.add_run(text)
+    run.bold, run.underline, run.font.size, run.font.color.rgb = True, True, Pt(12 if level == 1 else 11), \
+        RGBColor(0, 0, 0)
+
+
 def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclusion: str,
                sections: list[dict[str, Any]] | None = None, narratives: dict[str, Any] | None = None,
                evidence: dict[str, list[dict[str, Any]]] | None = None,
-               memo_date: Any = None, limit_clauses: dict[str, str] | None = None) -> tuple[bytes, list[dict[str, Any]]]:
-    """The IC Note .docx and, per section, the records it cited (for the IC Note Section records). narratives:
-    by narrative name (Strengths, Key risks); evidence: offer document pages by section (records.evidence_pages)."""
+               memo_date: Any = None, limit_clauses: dict[str, str] | None = None,
+               assumptions: dict[str, Decimal] | None = None) -> tuple[bytes, list[dict[str, Any]]]:
+    """The IC Note .docx in the desk's layout and, per section, the records it cited (for the IC Note Section
+    records). narratives: by narrative name (Strengths, Key risks); evidence: offer document pages by section
+    (records.evidence_pages); assumptions: as for the IPO Working (the application amount, the policy parameters)."""
+    from app.pipeline.s8_generate import ic_note_bank as bank
+
     docs = {d.id: d for d in documents}
     sections = sections or load_sections()
     evidence = evidence or {}
     basis = primary_basis(frozen.fields)
     doc = Docx()
+    doc.styles["Normal"].font.size = Pt(10)
     head = doc.sections[0].header.paragraphs[0]
     if stamp.draft:
         r = head.add_run("DRAFT")
@@ -403,15 +430,75 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         r = head.add_run("   Simulated data")
         r.bold, r.font.color.rgb = True, RED
     doc.sections[0].footer.paragraphs[0].text = stamp.footer()
+    top = doc.add_paragraph().add_run(NOT_A_RECOMMENDATION)
+    top.italic, top.font.size, top.font.color.rgb = True, Pt(7), GREY
 
-    doc.add_heading(f"IC Note: {stamp.issuer}", 0)
-    doc.add_paragraph(NOT_A_RECOMMENDATION).runs[0].italic = True
-    legend = doc.add_paragraph("Each section keeps apart: Verified facts [Extracted, cited], System calculations "
-                               "[Calculated], AI narrative [AI narrative, cited and checked] and Reviewer judgement "
-                               "[empty until the reviewer writes it].")
+    ctx = bank.Ctx(frozen, docs, bank.sheet_values(frozen, assumptions), stamp.issuer, evidence,
+                   _TEMPLATE.get("memo", {}), memo_date, conclusion)
+    used_by_section: list[dict[str, Any]] = []
+    annexure2 = False
+    for order, spec in enumerate(sections, start=1):
+        name = spec["name"]
+        builder = spec.get("builder")
+        if spec.get("part") == "annexure2" and not annexure2:
+            annexure2 = True
+            doc.add_page_break()
+            _heading(doc, "Annexure 2: additional analysis (the investment policy's required contents)")
+        _mark(doc, name)
+        if spec.get("heading"):
+            _heading(doc, spec["heading"], 2 if annexure2 else 1)
+        first = len(doc.paragraphs)
+        out = bank.Out()
+        n = (narratives or {}).get(spec["narrative"]) if spec.get("narrative") else None
+        if builder in bank.BUILDERS:
+            bank.BUILDERS[builder](doc, ctx, spec, out)
+        elif builder == "strengths":
+            bank.strengths(doc, ctx, spec, out, n)
+        elif builder == "recommendation":
+            doc.add_paragraph("Left empty by design: the recommendation and the decision are the reviewer's and the "
+                              "committee's. The system's best automated conclusion is a policy eligibility statement, "
+                              "never a recommendation.")
+            _part(doc, "Computed proposal parameters (not a recommendation)")
+            pool = [m for m in frozen.metrics if m.reporting_basis in (basis, ReportingBasis.NOT_APPLICABLE)]
+            for metric in spec.get("calculations", []):
+                out.metrics += _metric_lines(doc, pool, metric)
+            box = doc.add_table(rows=4, cols=2)
+            box.style = "Table Grid"
+            for i, k in enumerate(("Reviewer", "Recommendation", "Signature", "Date")):
+                box.rows[i].cells[0].text = k
+            out.tags |= {"Calculated", "Reviewer sign-off"}
+        else:                                           # Annexure 2: facts, calculations, narrative, pages, judgement
+            if spec.get("facts"):
+                out.fields += _facts(doc, spec["facts"], frozen.fields, docs)
+                out.tags.add("Extracted")
+            if spec.get("calculations"):
+                out.metrics += _calculations(doc, spec["calculations"], frozen.metrics, basis)
+                out.tags.add("Calculated")
+            if spec.get("narrative"):
+                _narrative(doc, n)
+                out.tags.add("AI narrative")
+            if spec.get("evidence"):
+                _evidence(doc, spec["evidence"], evidence, docs)
+            if spec.get("judgement"):
+                _judgement(doc, spec["judgement"])
+                out.tags.add("Reviewer judgement")
+        gap = any(p.text.endswith("[Not available]") for p in doc.paragraphs[first:]) or (
+            builder is None and spec.get("narrative") and (n is None or (n.locked is None and not n.printed)))
+        if gap:
+            out.tags.add("Not available")                   # the section prints a gap: completeness counts it
+        used_by_section.append({"name": name, "order": order, "fields": out.fields, "metrics": out.metrics,
+                                "tags": sorted(out.tags), "narrative": n})
+
+    doc.add_page_break()
+    _mark(doc, "Document control")
+    _heading(doc, "Document control")
+    legend = doc.add_paragraph("Tags: [Extracted] a fact read from a cited document page; [Calculated] a figure "
+                               "computed by the system from those facts (the IPO Working shows each formula); "
+                               "[AI narrative] text the narrative guard checked, cited; [Reviewer judgement] an "
+                               "empty box for the reviewer; [Not available] a value the documents do not give.")
     legend.runs[0].font.size = Pt(8)
     table = doc.add_table(rows=0, cols=2)
-    table.style = "Light List Accent 1"
+    table.style = "Table Grid"
     for k, v in stamp.lines():
         row = table.add_row().cells
         row[0].text, row[1].text = k, clean_text(v)
@@ -419,106 +506,8 @@ def build_note(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, conclu
         doc.add_paragraph("Open exceptions keeping this note in Draft:").runs[0].bold = True
         for reason in stamp.draft_reasons:
             doc.add_paragraph(clean_text(reason), style="List Bullet")
-
-    memo = _TEMPLATE.get("memo", {})
-    used_by_section: list[dict[str, Any]] = []
-    for order, spec in enumerate(sections, start=1):
-        name = spec["name"]
-        builder = spec.get("builder")
-        doc.add_heading(f"{order}. {name}", 1)
-        first = len(doc.paragraphs)
-        fields_used: list[Any] = []
-        metrics_used: list[Any] = []
-        tags: list[str] = []
-        n = (narratives or {}).get(spec["narrative"]) if spec.get("narrative") else None
-        if builder == "memo":
-            box = doc.add_table(rows=4, cols=2)
-            box.style = "Table Grid"
-            when = memo_date.date().isoformat() if hasattr(memo_date, "date") else str(memo_date or "")
-            for i, (k, v) in enumerate((("Date", when or "Not available"), ("To", memo.get("to", "")),
-                                        ("From", memo.get("from", "")),
-                                        ("Subject", f"Investment in the initial public offer of {stamp.issuer}"))):
-                box.rows[i].cells[0].text, box.rows[i].cells[1].text = k, v
-            tags.append("Template")
-        elif builder == "recommendation":
-            doc.add_paragraph("Left empty by design: the recommendation and the decision are the reviewer's and the "
-                              "committee's. The system's best automated conclusion is a policy eligibility statement, "
-                              "never a recommendation.")
-        elif builder == "sign_off":
-            box = doc.add_table(rows=4, cols=4)
-            box.style = "Table Grid"
-            for i, h in enumerate(("", "Name", "Signature", "Date")):
-                box.rows[0].cells[i].text = h
-            for i, k in enumerate(("Proposed by", "Checked by", "Approved by"), start=1):
-                box.rows[i].cells[0].text = k
-            tags.append("Reviewer sign-off")
-        elif builder == "policy":
-            par = doc.add_paragraph()
-            par.add_run("Policy eligibility statement (rules, not a recommendation): ").bold = True
-            par.add_run(clean_text(conclusion))
-            _tag(par, "Calculated")
-            _tests_table(doc, frozen.tests)
-            tags.append("Calculated")
-        elif builder == "limits":
-            _part(doc, "Policy limit tests")
-            _tests_table(doc, frozen.tests, {"R5", "R6"})
-            tags.append("Calculated")
-        elif builder == "deviation":
-            devs = [t for t in frozen.tests if t.deviation_reference]
-            if devs:
-                for t in devs:
-                    par = doc.add_paragraph(clean_text(f"{t.rule_id}: deviation {t.deviation_reference}"
-                                            + (f", approved by {t.deviation_approved_by}" if t.deviation_approved_by
-                                               else ", not yet approved")), style="List Bullet")
-                    _tag(par, "Calculated")
-            else:
-                _tag(doc.add_paragraph("No deviation recorded against any rule in this version."), "Calculated")
-            tags.append("Calculated")
-        if spec.get("limit_rows"):
-            _part(doc, "The bank's limits")
-            m_used, f_used = _limit_table(doc, spec["limit_rows"], frozen.metrics, frozen.fields, docs,
-                                          limit_clauses or {})
-            metrics_used += m_used
-            fields_used += f_used
-            tags.append("Calculated")
-        if spec.get("facts"):
-            fields_used += _facts(doc, spec["facts"], frozen.fields, docs)
-            tags.append("Extracted")
-        if builder == "annexure":
-            _part(doc, "Key financial numbers")
-            fields_used += _financial_table(doc, frozen.fields, basis, docs)
-            tags.append("Extracted")
-        if spec.get("calculations"):
-            if builder == "recommendation":
-                _part(doc, "Computed proposal parameters (not a recommendation)")
-                pool = [m for m in frozen.metrics if m.reporting_basis in (basis, ReportingBasis.NOT_APPLICABLE)]
-                for metric in spec["calculations"]:
-                    metrics_used += _metric_lines(doc, pool, metric)
-            else:
-                metrics_used += _calculations(doc, spec["calculations"], frozen.metrics, basis)
-            tags.append("Calculated")
-        if builder == "recommendation":
-            box = doc.add_table(rows=4, cols=2)
-            box.style = "Table Grid"
-            for i, k in enumerate(("Reviewer", "Recommendation", "Signature", "Date")):
-                box.rows[i].cells[0].text = k
-            tags.append("Reviewer sign-off")
-        if spec.get("narrative"):
-            _narrative(doc, n)
-            tags.append("AI narrative")
-        if spec.get("evidence"):
-            _evidence(doc, spec["evidence"], evidence, docs)
-        if spec.get("judgement"):
-            _judgement(doc, spec["judgement"])
-            tags.append("Reviewer judgement")
-        if any(p.text.endswith("[Not available]") for p in doc.paragraphs[first:]) or (
-                spec.get("narrative") and (n is None or (n.locked is None and not n.printed))):
-            tags.append("Not available")                   # the section prints a gap: completeness counts it
-        used_by_section.append({"name": name, "order": order, "fields": fields_used, "metrics": metrics_used,
-                                "tags": sorted(set(tags)), "narrative": n})
-
     other = ReportingBasis.STANDALONE if basis == ReportingBasis.CONSOLIDATED else ReportingBasis.CONSOLIDATED
-    doc.add_heading(f"Appendix: {other.value.lower()} summary", 1)
+    _heading(doc, f"Appendix: {other.value.lower()} summary")
     _financial_table(doc, frozen.fields, other, docs)
     buf = io.BytesIO()
     doc.save(buf)

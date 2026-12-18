@@ -17,7 +17,8 @@ AS_OF = datetime(2026, 10, 14, 9, 0, tzinfo=IST)
 TONBO = "Tonbo Imaging India Limited"
 # Bank-wide figures in the simulated summary: read for every issuer, so they never say anything about one issuer.
 BANK_WIDE = {"bank.net_worth", "bank.paid_up_capital_reserves", "bank.capital_funds", "bank.cme_portfolio_tentative",
-             "bank.cme_reported", "bank.cme_reported_pct_net_worth", "bank.cme_mainboard_ipo", "bank.cme_sme_ipo"}
+             "bank.cme_reported", "bank.cme_reported_pct_net_worth", "bank.cme_mainboard_ipo", "bank.cme_sme_ipo",
+             "bank.portfolio_holdings"}
 
 
 @pytest.fixture
@@ -52,6 +53,18 @@ def test_defence_demo_fields_are_cited_to_their_cells_and_released_never_counts(
                                    as_of=AS_OF))
     assert banking["bank.industry_pending_commitments"].value == 0                          # SIM-PC-003 released
     assert banking["bank.industry_pending_commitments"].raw_text == "none counting"
+
+
+def test_portfolio_holdings_are_listed_by_group_each_cited_and_add_up_to_the_group_totals(files):
+    f = by_field(bank_fields(*files, issuer=TONBO, industry="Defence and Aerospace", group=None, as_of=AS_OF))
+    held = f["bank.portfolio_holdings"]
+    assert {x["group"] for x in held.value} == {"Existing equity", "Main Board IPO"}
+    assert all(set(x) == {"group", "name", "amount"} and D(x["amount"]) > 0 for x in held.value)
+    assert len(held.cells) == len(held.value) and held.rule == "exposure.portfolio"
+    ipo = sum(D(x["amount"]) for x in held.value if x["group"] == "Main Board IPO")
+    assert ipo == f["bank.cme_mainboard_ipo"].value                       # the holdings add up to the group total
+    total = sum(D(x["amount"]) for x in held.value)
+    assert total == f["bank.cme_portfolio_tentative"].value - f["bank.cme_sme_ipo"].value
 
 
 def test_group_commitments_and_later_commitments_are_point_in_time(files):
