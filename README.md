@@ -75,8 +75,8 @@ the restated statements).
 
 ## Demo
 
-- **Live demo:** `DEMO_URL` (username and password are in the submission form)
-- **Demo video:** `VIDEO_URL`
+- **Live demo:** https://13-201-238-73.sslip.io/ (username and password are in the submission form)
+- **Demo video:** https://youtu.be/zeIrt2nMDVM
 
 The demo case is Tonbo Imaging, built from the public documents. The bank's own figures in it (exposure, limits,
 policy values) are simulated and labelled **Simulated data**; every IPO figure comes from the RHP, cited.
@@ -327,7 +327,7 @@ audit event.
 **Prerequisites:** Python 3.11, Node.js with npm, Docker (for OCR, PDF and Excel recalculation), git.
 
 ```bash
-git clone <this repository>
+git clone https://github.com/imvaibhavsharma/IPO-Appraisal-Copilot
 cd IPO-Appraisal-Copilot
 cp .env.example .env
 ```
