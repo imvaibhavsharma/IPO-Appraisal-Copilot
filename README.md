@@ -47,8 +47,8 @@ each check, and a person reviews, corrects and approves everything.
 ## Results at a glance
 
 Measured on the reference case, **Tonbo Imaging India Ltd** (offer for sale, price band ₹665–700), using the
-bank's own input package, scored against the bank's expected IPO Working and IC Note. Full method and every
-caveat: [`docs/evaluation-report.md`](docs/evaluation-report.md).
+bank's own input package, scored against the bank's expected IPO Working and IC Note, with the code of 15 to 18 Dec
+2026. Full method and every caveat: [`docs/evaluation-report.md`](docs/evaluation-report.md).
 
 | Rubric line (weight) | Result | How it was measured |
 | --- | --- | --- |

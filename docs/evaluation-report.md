@@ -147,7 +147,9 @@ handled by guessing a value.
 ### 5.1 Other companies' RHPs (28 Dec 2026)
 
 Everything above is measured on one RHP. On 18 Dec a second one, APPL Containers, gave 20 of 68 fields and no
-financial figure. The readers were then widened, and measured on RHPs they had not seen.
+financial figure. The readers were then widened, and measured on RHPs they had not seen. Run A and the comparison with
+the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
+The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
 
 **How it was measured.** Eighteen Mainboard RHPs from SEBI's list (29 Nov to 23 Dec 2026, lenders left out) were split
 by their position in the list: nine to work on, nine to stay unopened until the code was frozen. Each has an answer key
