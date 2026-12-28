@@ -25,7 +25,7 @@ the site.
 7. **AI on:** for a new case with Public documents, Groq writes the two AI sections (Competitive strengths, Key risks)
    and cross-checks table images. The Tonbo demo keeps its recorded answers.
 
-After this the demo's fingerprint is `0e97fc4bd82b0a34` (it was `4931351903f2fd45` at the first deployment).
+After this the demo's fingerprint is `80cc87fa18de8724` (it was `4931351903f2fd45` at the first deployment).
 
 ## Rules
 
@@ -121,7 +121,7 @@ nohup bash seed.sh > /root/seed.log 2>&1 &
 tail -f /root/seed.log                   # Ctrl+C stops watching, not the load
 ```
 
-It takes about 10 minutes and must end with `fingerprint 0e97fc4bd82b0a34 (as expected)`. The load always uses the
+It takes about 10 minutes and must end with `fingerprint 80cc87fa18de8724 (as expected)`. The load always uses the
 recorded answers, whatever `.env` says, so the Tonbo demo is the same as on the laptop. If it prints a different
 fingerprint, stop and tell Vaibhav before anyone sees the site.
 

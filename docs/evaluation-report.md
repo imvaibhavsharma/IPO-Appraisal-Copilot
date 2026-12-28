@@ -12,7 +12,7 @@ IPO Working and IC Note are Confidential: they stay in `data/private/` and no fi
 | Run | Inputs | Scored against | Reproducible by |
 | --- | --- | --- | --- |
 | **A. Bank package** | The official input package for Tonbo (RHP, the English and Jansatta price band ads as scans, anchor intimation letter, two NSE filings, rating rationale), all filed as Confidential, and the bank's exposure summary and commitment ledger | The bank's expected IPO Working and IC Note, entered value by value as an answer key (`eval_gold.py --expected`) | Team only (the package is Confidential) |
-| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `0e97fc4bd82b0a34`) |
+| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `80cc87fa18de8724`) |
 
 Both runs use the same code and the same Docker image: SQLite, the `mock` LLM provider replaying recorded
 answers (no network during the run), LibreOffice headless to recalculate the workbook, Tesseract for scanned
@@ -87,7 +87,9 @@ The run loaded the frozen demo of 15 Dec (seed fingerprint `47791532f2be31a7`). 
 `4931351903f2fd45`, the same on SQLite and PostgreSQL: the simulated exposure summary gained bank figures and CME
 rows, so the limits tables fill. On 18 Dec it was re-frozen as `0e97fc4bd82b0a34`: the outputs follow the desk's layout (§2.1),
 the strengths and strategies are read as the RHP's own headings, and the simulated exposure summary lists each
-holding. No reading of a gold-set field changed, so the gold-set scores below still hold. Gold set:
+holding. On 28 Dec it was re-frozen as `80cc87fa18de8724` (two loads on SQLite; not repeated on PostgreSQL): the
+widened readers (§5.1) read more fields, and the two AI sections were recorded again, because their request lists more
+values. No reading of a gold-set field changed, so the gold-set scores below still hold. Gold set:
 30 / 31 correct (97%) and 30 / 30 cited on the gold page and box (100%). The one missing value is the
 issuer-reported revenue growth (§5, case 3).
 
@@ -142,49 +144,56 @@ handled by guessing a value.
 | 7 | The bank's own data disagrees with itself in places | Listed in `docs/bank-data-inconsistencies.md`. Each one raises an exception, and the system computes from the source documents. | By design |
 | 8 | On a machine without Tesseract, scanned pages are not read | The page keeps no words, and this is noted in the parse event. Nothing is filled in. The Docker image installs Tesseract with English and Hindi, and both runs used it. In AWS, Textract takes over. | By design |
 
-### 5.1 A second company: APPL Containers Ltd (18 Dec 2026)
+### 5.1 Other companies' RHPs (28 Dec 2026)
 
-Everything above is measured on one RHP. To see what a reviewer gets on an IPO the readers were never tuned on, the
-public documents of a different Mainboard IPO were run through the same pipeline: APPL Containers Ltd (fresh issue
-and offer for sale, price band ₹774–819), its RHP dated 9 Dec 2026 (598 pages, from the company's website) and its
-scanned English price band ad, with a copy of the simulated bank files. The run used the Docker image (Tesseract,
-LibreOffice) and Groq for the two AI-written sections, which only see Public documents. There is no answer key for
-this company, so the table counts what was found and checks each value against the RHP by hand.
+Everything above is measured on one RHP. On 18 Dec a second one, APPL Containers, gave 20 of 68 fields and no
+financial figure. The readers were then widened, and measured on RHPs they had not seen.
 
-| | First run | After the fixes below |
+**How it was measured.** Eighteen Mainboard RHPs from SEBI's list (29 Nov to 23 Dec 2026, lenders left out) were split
+by their position in the list: nine to work on, nine to stay unopened until the code was frozen. Each has an answer key
+typed from its printed pages, about 160 values: offer terms, dates, shareholding and the restated statements of every
+period (`data/bench/gold/`). `scripts/bench_rhp.py` downloads the RHPs, runs the readers and scores them.
+
+| Set | Code of 18 Dec | New code |
 | --- | --- | --- |
-| Fields available (of 68 for this case) | 12 | 20 |
-| Critical fields Not available (each a blocking exception) | 25 | 19 |
-| Fields read from the RHP's text | 2 | 9 |
-| Competitive strengths (AI) | Not written: the strengths section was not found | Written: 5 sentences, all passed the guard |
-| Key risks (AI) | Written | Written: 5 sentences, all passed the guard |
-| Run time | about 8 minutes, from upload | about 5 minutes, from Extraction |
-| Conclusion | Manual review required | Manual review required |
+| **Nine unopened RHPs, first run, before any fix** | 194 / 1,421 (14%); it crashed on one | **1,258 / 1,421 (88.5%)**; 6 wrong (0.4%), 11 flagged as conflicts, 146 not found |
+| The same nine, after fixing what that run showed | | 1,417 / 1,421 (99.7%), none wrong |
+| The nine used for development | 106 / 1,450 (7%) | 1,435 / 1,450 (99.0%), none wrong |
 
-What the first run missed, and what was fixed (`text_fields.py`, `narrative.py`): the cover prints "Corporate
-Identity Number" in sentence case; its offer table spells each cell out ("Fresh issue of up to 12,30,000 Equity
-Shares …"); it names the promoters in a sentence ("THE PROMOTERS OF OUR COMPANY ARE …"); and it heads the strengths
-"STRENGTHS", not "OUR STRENGTHS". Each is a fallback that applies only when the Tonbo wording is absent: the Tonbo
-text fields and strengths passages come out identical, and the demo fingerprint is unchanged (`4931351903f2fd45`).
-Legal name, CIN, issue type, shares offered for sale, face value, promoters and registered office now read, each
-matching the RHP cover; with the legal name known, the bank's exposure row for the issuer is matched as well.
+Only the first row says what to expect on a new company; the other two are tuned on the RHPs they measure. After that
+first run we corrected 18 values of our own keys (17 promoter holdings typed without the promoter group, and one
+address). With the keys as first typed, the run scores 1,240 right and 24 wrong.
 
-What still does not read, each shown as Not available and raised as an exception, never guessed:
+**A second blind check.** Five RHPs of September 2026 (A-One Steels, Orient Cables, AceVector, German Green, Adroit)
+were run once on the code of commit `92bda33`, frozen before they were opened. They have no answer key, so there is no
+percentage:
 
-- **Restated financial statements: no figure read.** The RHP prints a standalone and a consolidated set for the same
-  years, so the document cannot say which basis a column is on, and the reader refuses it; its dates are printed
-  "30th June 2026"; a note-number column and an empty column sit between the periods; the P&L column headers run
-  together. Revenue, profit, EPS, net worth, P/E and every price-dependent check therefore stay at Manual review.
-  This is the main work before the readers are used on other IPOs (roadmap §2).
-- **Price band and lot size from the scanned ad:** OCR reads the rupee sign as "8" and "%" ("8774 TO %819"), and
-  the rule refuses an amount without its sign.
-- **Listing exchanges** come out as BSE only, where the ad prints BSE and NSE: a Medium-confidence value for the
-  reviewer to correct.
-- **Issuer name** is stored as "Appl Containers Limited": a name printed in capitals is put in title case, which
-  breaks an acronym. The raw text keeps "APPL CONTAINERS LIMITED".
+- 559 values were read and 3 more flagged as conflicts. All 45 accounting sums that could be tested tie, and 60
+  financial values picked at random all match the printed page.
+- Two companies had gaps. Orient Cables' accounts were skipped, because its contents page calls them "Restated
+  Consolidated and Standalone Financial Information". AceVector's cover facts were mostly missing, because its contents
+  page is a picture and the run had no OCR.
+- Looking through the names, dates and texts (not each against its page) found three wrong values: AceVector's registrar
+  and its industry, and German Green's own row read as one of its peers.
+- The causes are fixed since: Orient's accounts and AceVector's cover facts read, with every sum tying, and AceVector's
+  industry is Not available instead of wrong. The bullets above are the result before the fixes.
+- One slip: shortly before the freeze, a comparison tool of ours parsed the text of these five files. It printed only
+  that two versions of the code agree on the reporting basis, and nothing of the content.
 
-The website says this on the New case form and on an empty case's Overview: the readers are validated on one RHP,
-so another company's case will show more Not available fields and more exceptions to review.
+**Without a key.** Another 38 RHPs (August to November 2026) were used to find layouts and faults. On all of them the
+accounting identities were tested; the few that fail are contradictions or roundings printed in the RHP itself, for
+example an EPS computed from the whole profit instead of the owners' part. Industry, peers, directors, strengths and
+strategies are in no answer key: they were read by eye, and that found faults the scores had not shown.
+
+What still does not read, each shown as Not available or raised as an exception, never guessed:
+
+- **What an RHP does not print:** price band, lot size, printed P/E and the employee discount come from the price band
+  ad, and only Tonbo's and APPL's ads have been tried.
+- **Profit attributable to the owners** where it is printed nowhere (13 of the 58 documents read before the
+  second check).
+- **Ratings in a table** whose dates and grades cannot be paired from the text: a note names the page.
+- **Contents pages or statements that are pictures,** on a machine without Tesseract.
+- **SME issues, banks and lenders:** not tested.
 
 ## 6. Productivity: method
 

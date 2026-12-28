@@ -7,7 +7,7 @@ AUreka Hackathon by AU Small Finance Bank · Use Case 2: AI-Powered IPO Note and
 
 ### Every number traceable. Every rule checked. Every decision human.
 
-![Tests](https://img.shields.io/badge/tests-887%20passed-2ea44f)
+![Tests](https://img.shields.io/badge/tests-1371%20passed-2ea44f)
 ![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -58,7 +58,7 @@ caveat: [`docs/evaluation-report.md`](docs/evaluation-report.md).
 | Policy compliance (15%) | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's |
 | Output completeness (10%) | **20 / 22 sections (91%)** | A section counts only if it is present and prints no gap. The 2 gaps are stated in the report (§2, §5) |
 | Productivity (10%) | **296 s** for one full run, upload to outputs; **2.7 s** to regenerate after a reviewer input | The system's time is measured. The timed manual baseline is reported separately; no percentage saving is claimed |
-| Usability and audit (10%) | Scripted walkthrough and **887 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
+| Usability and audit (10%) | Scripted walkthrough and **1,371 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
 
 **Matched against the bank's expected files, cell by cell** (layout and values; evaluation report §2.1):
 
@@ -67,6 +67,11 @@ caveat: [`docs/evaluation-report.md`](docs/evaluation-report.md).
 | IPO Working (the desk's "IPO working" and "IPO Summary" sheets) | **381 / 451 cells (84%)** | 52 cells show `#REF!` in the bank's own sheet (we hold the formula the label describes); values typed in the bank's sheet with no source in any input, and the cells built on them; stale or misspelt labels; policy cells worded from the rules or left at Manual review by design; anchor cells the bank leaves at zero; a date shown with a time |
 | IC Note (every table cell) | **137 / 172 cells (80%)** | Corrections from the RHP where the sample has a slip, prose the desk writes itself (a reviewer box with the RHP pages instead), and number formats |
 | Excel formulas | **453 / 453** | The workbook is recalculated in LibreOffice and every formula cell reconciled with Python |
+
+**On other companies' RHPs** (28 Dec 2026, evaluation report §5.1): on nine Mainboard RHPs the readers had never seen,
+the first run read **1,258 of 1,421 printed values correctly (88.5%)**, 6 wrongly (0.4%), and marked the rest as
+conflicts or Not available. The code of 18 Dec read 14%. The keys and the benchmark are in this repository
+([`data/bench`](data/bench), [`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
 
 A separate check on the public documents, against our own hand-labelled key of 31 values confirmed against the
 RHP page by page ([`data/gold/tonbo_gold.yaml`](data/gold/tonbo_gold.yaml)): **30 / 31 correct**. The one missing
@@ -383,7 +388,7 @@ make demo                         # loads the Tonbo demo case once (prints a fin
 
 Without `make`: `docker compose run --rm -v ./data:/data:ro api sh -c "alembic upgrade head && python scripts/seed_demo.py --data /data"`.
 The Tonbo PDFs are not in git: put them in `data/raw/tonbo/` first (sources in [`data/sources.yaml`](data/sources.yaml)).
-The load is reproducible: with the mock AI it prints the fingerprint `0e97fc4bd82b0a34`.
+The load is reproducible: with the mock AI it prints the fingerprint `80cc87fa18de8724`.
 `docker compose down -v` drops the database to start again.
 
 **3. The review screens:**
@@ -430,7 +435,7 @@ GPU server is the production path.
 
 ```bash
 cd backend
-pytest -q                         # 887 passed, 2 skipped (about 6 minutes)
+pytest -q                         # 1,371 passed, 2 skipped (about 6 minutes)
 ruff check .                      # lint
 ```
 
@@ -515,9 +520,9 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 
 **Known limits, stated plainly:**
 
-- **Tuned on one RHP.** On a second company, APPL Containers Ltd (598-page RHP), 20 of 68 fields read and no
-  restated financial figure did, so every price-dependent check stays at Manual review. Nothing was guessed: each
-  gap is an exception (evaluation report §5.1).
+- **Not every RHP reads in full.** On unseen Mainboard RHPs about one printed value in nine is not read or needs a
+  reviewer, and a few are wrong (evaluation report §5.1). SME issues, banks and lenders are not tested. The price band
+  comes from the price band ad, and only two companies' ads have been tried.
 - **Sign-in is a demo role picker,** not the bank's identity provider (Entra ID or Cognito). Roles, clearance and
   masking are enforced on every screen; only the identity source changes.
 - **No job queue yet.** Runs execute inside the API process (`QUEUE_BACKEND=inline`); production needs a queue and
@@ -531,8 +536,8 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 
 - **Phase 2, pilot inside the bank:** the bank's model server or Azure OpenAI tenant, a queue and worker, the bank's
   sign-in, run alongside the manual process with the DCM desk.
-- **Phase 3, breadth:** more RHP layouts (standalone and consolidated side by side, other date formats), a second
-  gold set including an SME issue, the bank's data feeds instead of files.
+- **Phase 3, breadth:** SME issues and lenders, price band ads of more companies, the bank's data feeds instead of
+  files.
 - **Phase 4, extend:** a pipeline radar from new filings, post-listing stop-loss and lock-in alerts.
 
 ## Team
@@ -549,7 +554,8 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
   never committed. No figure from it appears here.
 - **Public filings used:** the Tonbo Imaging RHP and DRHP, its English and Hindi price band advertisements and the
   anchor allocation letter, from SEBI and the stock exchanges (listed in [`data/sources.yaml`](data/sources.yaml));
-  and the APPL Containers RHP and price band ad, from the company's website, for the second-company test.
+  the APPL Containers RHP and price band ad, from the company's website; and other issuers' public RHPs from SEBI's
+  website, for the tests on other companies (23 are listed in [`data/bench/manifest.yaml`](data/bench/manifest.yaml)).
 - **Simulated data:** the bank figures in the demo (`data/simulated/`) are invented and labelled **Simulated data**
   in every output.
 - **Models and services:** disclosed in [`docs/disclosure.md`](docs/disclosure.md).

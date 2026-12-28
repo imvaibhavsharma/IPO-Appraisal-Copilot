@@ -101,14 +101,15 @@ export function Banner({ tone = "info", title, children, action, className, role
   );
 }
 
-/** What a new company's case should expect: the readers are validated on one RHP so far (evaluation-report.md §5.1). */
+/** What a new company's case should expect: how the readers did on RHPs they had not seen (evaluation-report.md §5.1). */
 export function ScopeNote() {
   return (
     <Banner tone="info" title="Prototype scope.">
-      The document readers are validated on one RHP (Tonbo Imaging). Another company's RHP goes through the same rules,
-      so expect more fields marked Not available and more exceptions to review: the system flags what it cannot read
-      instead of guessing. The two AI-written IC Note sections (Competitive strengths, Key risks) are written only when a
-      live AI model is configured, and only from Public documents. Reading more RHP layouts is the next step on the roadmap.
+      On nine Mainboard RHPs the readers had never seen, 88.5% of the printed values were read correctly and 0.4%
+      wrongly. Expect some fields marked Not available and more exceptions to review: the system flags what it cannot
+      read instead of guessing. SME issues, banks and lenders are not tested. The two AI-written IC Note sections
+      (Competitive strengths, Key risks) are written only when a live AI model is configured, and only from Public
+      documents.
     </Banner>
   );
 }

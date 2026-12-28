@@ -649,6 +649,43 @@ Public sources show useful test material: the offer size changed between the DRH
   - LLM field-group extraction (prompt `extract_field_group`): fields are read by code from the text layer and tables (method A) and cross-checked by the vision model (method B); the LLM never extracts a figure from prose.
   - ChatGPT API provider (`providers/openai_api.py`): Public documents only and not needed; the router still lists `openai` as Public-only, and `get_provider` refuses it.
   - SQS queue and worker (`workers/`): jobs run `inline` and are idempotent; the AWS worker is in the roadmap.
+- **Other issuers' RHPs: how the readers were widened and tested (28 Dec 2026).** Until 20 Dec the readers were written on
+  one RHP. They were widened on nine Mainboard RHPs of December 2026 with hand-made answer keys and checked, once, on nine
+  others that stayed unopened until the code was frozen; the split is by position in SEBI's list
+  (`data/bench/manifest.yaml`, `scripts/bench_rhp.py`). Five more were read once on code frozen again. Another 38 RHPs
+  (August to November) have no key and were used to find layouts and faults: every accounting identity is tested on
+  them, and industry, peers, directors and headings were read by eye. Results: `docs/evaluation-report.md` §5.1.
+- **Definitions widened for other offers (28 Dec 2026, kept by the team lead).** Sixteen fields and six calculations were
+  added, and eleven fields and thirteen calculations changed, so that the formulas also hold for a fresh issue, for an
+  offer stated in rupees instead of shares, for reservations other than the employees', for the RHP's own QIB share
+  instead of a fixed 50%, and for an issuer with no listed peer. No threshold, policy rule or source order changed.
+  A figure the RHP prints always wins over a derived one, and a difference above 0.01% between the two is a conflict.
+- **Tables, periods and reporting basis (28 Dec 2026).** A column is read only if its heading names one period and the
+  document says on which basis that period is presented. The basis comes, in this order, from the restated accounts' own
+  definition, from what the audit report says, and from the company's own description; two statements that disagree leave
+  it unknown. A heading such as "2025-26" or "Mar-26" alone stays refused: it does not say whether it is a year or a
+  date. A total printed without words ("4,210.33" under a rule) is taken only when the lines above it add up to it.
+- **Units are never assumed (28 Dec 2026).** A figure takes the unit printed on its line, else in its table, else in the
+  note above the table; the note on earnings per share may also use the page's note for all amounts ("All amounts are in
+  INR million, unless otherwise stated"). With none of them, or with two that differ, it is not read.
+- **Profit attributable to the owners, and the shares behind the EPS (28 Dec 2026).** The policy's P/E rests on the EPS,
+  so check 4 recomputes it from the owners' profit and the weighted average number of shares. Where the statement of
+  profit and loss does not print the owners' profit, it is read from the note on earnings per share, before any
+  adjustment for dilution. A share count or an EPS headed as before a bonus issue or split is used only when no adjusted
+  one is printed.
+- **Exceptional items, borrowings and ratings (28 Dec 2026).** Exceptional items printed as a heading over their parts are
+  read when one part has a figure; with two, nothing is added up. Current borrowings are not taken from a capitalisation
+  statement that counts the current maturities with the long-term loans. Total borrowings may come from a table in the
+  management's discussion if every column names a date, never from a list of bank facilities. Two readings of a credit
+  rating agree when agency, grade and term agree and one of them simply leaves the outlook out.
+- **Peers, directors, strengths and industry (28 Dec 2026).** Where an RHP prints two peer comparisons, the one whose
+  highest and lowest P/E match the RHP's own summary is used, else the consolidated one, and a note says so. Names and
+  figures cut over two printed lines are joined by their position. The industry is the RHP's own description of the
+  company, not of its parent or its customers.
+- **Sanity checks and exports (28 Dec 2026).** Five plausibility checks (for example, a peer's printed P/E against its own
+  price and EPS) now run on every case. In the Excel working, the split of the non-institutional portion into two
+  categories follows the desk's formulas when that portion is 15%, and the two-thirds and one-third rule otherwise.
+  An upload that is cut off (a PDF without its end) is refused instead of read in part.
 
 ### 14.2 Open questions (sent to the organisers)
 
