@@ -1,0 +1,68 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:                                   # cover pages 0-2; capital structure 155; timetable 548
+  issuer.legal_name: Ujin Pharma Limited
+  issuer.cin: U46691MH2024PLC425527
+  issuer.registered_office: 610/6th floor Neelkanth Corporate Park, Kirol Road, Vidyavihar West, Mumbai – 400 086, Maharashtra, India
+  issuer.promoters: [Jinesh Rasiklal Sheth, Umang Ketan Mehta, Neha Umang Mehta]
+  issue.type: both
+  issue.face_value: "10"
+  issue.ofs_shares: "7282300"
+  issue.anchor_date: 2026-12-16           # the cover; a footnote on page 548 says 15 December
+  issue.bid_open: 2026-12-17
+  issue.bid_close: 2026-12-21
+  issue.refund_date: 2026-12-23
+  issue.listing_date: 2026-12-24
+  issue.brlms: [SMC Capitals Limited, Marwadi Chandarana Intermediaries Brokers Private Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  shareholding.pre_issue_shares: "64705883"
+  issue.fresh_issue_shares: "11869100"
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.promoter_pre_pct: "0.8372"
+  shareholding.promoter_pre_shares: "54175000"
+statements:
+  - unit: million                         # pages 128-133, titled consolidated; page 77 says Fiscal 2024 is standalone. No "profit before tax" line
+    basis: [consolidated, consolidated, consolidated, standalone]
+    periods:
+      - {flow: 3M ended 30-Jun-2026, as_at: As at 30-Jun-2026}
+      - {flow: FY26, as_at: As at 31-Mar-2026}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+    values:
+      financial.inventories: ["1,468.63", "2,058.76", "526.75", "736.50"]
+      financial.trade_receivables: ["5,776.10", "3,723.99", "3,671.96", "3,047.65"]
+      financial.cash_and_equivalents: ["6.76", "3.35", "14.40", "85.79"]
+      financial.total_assets: ["10,259.61", "8,534.09", "6,162.90", "4,835.03"]
+      financial.other_equity: ["1,246.20", "1,574.87", "1,145.15", "1,085.76"]
+      financial.total_equity: ["2,045.48", "1,774.57", "1,322.88", "1,085.81"]
+      financial.revenue_from_operations: ["11,817.81", "21,943.26", "16,288.27", "14,909.02"]
+      financial.other_income: ["63.28", "169.34", "72.36", "64.25"]
+      financial.total_income: ["11,881.09", "22,112.60", "16,360.63", "14,973.27"]
+      financial.finance_cost: ["94.37", "322.04", "244.49", "162.03"]
+      financial.total_expenses: ["11,523.74", "21,548.54", "16,180.04", "14,775.97"]
+      financial.total_tax_expense: ["89.94", "143.62", "39.32", "37.24"]
+      financial.pat: ["271.05", "451.60", "142.92", "160.06"]
+      financial.basic_eps: ["4.01", "6.64", "2.51", "3.20"]
+      financial.diluted_eps: ["4.01", "6.64", "2.51", "3.20"]
+      financial.cfo: ["-1.77", "-251.53", "367.78", "-428.91"]
+      financial.cash_closing: ["6.76", "3.35", "14.40", "85.79"]
+      financial.equity_share_capital: ["550.00", "50.00", "50.00", "0.05"]
+      financial.non_controlling_interests: ["152.22", "140.88", "118.91", "-"]
+      financial.non_current_borrowings: ["170.66", "30.57", "44.03", "10.95"]
+      financial.total_non_current_liabilities: ["185.88", "45.00", "51.29", "12.31"]
+      financial.current_borrowings: ["2,822.89", "2,857.27", "2,032.80", "1,461.23"]
+      financial.trade_payables_msme: ["50.75", "0.59", "4.15", "-"]
+      financial.trade_payables_others: ["4,864.64", "3,520.17", "2,702.57", "2,243.02"]
+      financial.total_current_liabilities: ["8,028.25", "6,714.53", "4,788.73", "3,736.91"]
+      financial.share_of_associates: ["3.64", "31.16", "1.65", "-"]
+      financial.pat_attributable_to_owners: ["259.67", "429.66", "139.15", "160.06"]
+      financial.net_cash_flow: ["3.41", "-11.05", "-71.39", "77.47"]
+      financial.cash_fx_difference: ["-", "-", "-", "-"]
+      financial.cash_opening: ["3.35", "14.40", "85.79", "8.32"]
+      # page 217; net worth page 450, whose table prints no unit
+      financial.ebitda: ["391.75", "729.15", "354.46", "296.17"]
+      financial.net_worth: ["2,045.48", "1,774.57", "1,322.88", "1,085.81"]
+      financial.roe_printed: ["14.72%", "30.28%", "12.15%", "15.85%"]
+      financial.roce_printed: ["8.98%", "19.05%", "12.54%", "14.05%"]

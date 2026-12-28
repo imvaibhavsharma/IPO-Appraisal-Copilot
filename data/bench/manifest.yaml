@@ -1,0 +1,219 @@
+# The RHP benchmark: which companies, where each file comes from, and which half it belongs to (scripts/bench_rhp.py).
+#
+# Every Red Herring Prospectus of a Mainboard IPO on SEBI's list (Filings > Public Issues > Red Herring Documents
+# filed with ROC) dated 29 Nov to 23 Dec 2026, in the order SEBI lists them, newest first. Three lenders are left out
+# (Svatantra Microfin, Veritas Finance, Social Worth): a lender's statements have other lines (interest income, loans),
+# which the field catalogue does not cover. None was chosen or dropped by hand for any other reason.
+#
+# split: by position, not by hand. Odd = dev: the readers are developed on these. Even = heldout: never opened while
+# the readers were being written; run once they were frozen, to measure how they do on companies they have not seen.
+# After that run they were improved on these too.
+#
+# heldout2 (19-23): a second set for the same question, run once after the readers were frozen again. The five most
+# recent Mainboard RHPs on the same list filed before 23 Sep 2026, a lender (Moneyview) left out. The RHPs filed
+# between 23 Sep and 28 Nov and in August were read without answer keys, to find layouts the readers missed.
+#
+# The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
+companies:
+  - slug: shriram-food
+    company: Shriram Food Industry Limited
+    position: 1
+    split: dev
+    filed: 2026-12-23
+    pages: 480
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/shriram-food-industry-limited-red-herring-prospectus_106436.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1798007452585.pdf
+    sha256: d9fbe4a4328f7161001381d38bedb340451c3c9ae2a8a4a56fcef54121ffd284
+  - slug: oswal-cables
+    company: Oswal Cables Limited
+    position: 2
+    split: heldout
+    filed: 2026-12-21
+    pages: 549
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/oswal-cables-limited-rhp_106412.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797933083646.PDF
+    sha256: 67aa605de576ac5e2d9c8d05dbb3316da96743fa77170bcf1e31bb80bb588fba
+  - slug: sagar-defence
+    company: Sagar Defence Engineering Limited
+    position: 3
+    split: dev
+    filed: 2026-12-16
+    pages: 542
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/sagar-defence-engineering-limite-rhp_106311.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797484057446.pdf
+    sha256: 68225d9e95d51bdba2f1b712b948935196e3b6dace8e04131d42eca4a218511e
+  - slug: krishna-buildspace
+    company: Krishna Buildspace Limited
+    position: 4
+    split: heldout
+    filed: 2026-12-16
+    pages: 609
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/krishna-buildspace-limited-rhp_106295.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797404463504.pdf
+    sha256: 9dc4d8dfe65aa0fe6c1271027a8179ba73b37bc2dac85109acff166b7af4153f
+  - slug: supreet-chemicals
+    company: Supreet Chemicals Limited
+    position: 5
+    split: dev
+    filed: 2026-12-16
+    pages: 436
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/supreet-chemicals-limited-rhp_106294.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797404225618.pdf
+    sha256: f5a19aed74a655dfa06851b62abc2fbe507ff40c3a5350865d53405a2bdfaaba
+  - slug: anjali-labtech
+    company: Anjali LabTech Limited
+    position: 6
+    split: heldout
+    filed: 2026-12-15
+    pages: 574
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/anjali-labtech-limited-rhp_106285.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797332001156.PDF
+    sha256: ee68244d3cdd5cfe108c904c1ad2211e312da9c1148de00a4ff35f28697a58ac
+  - slug: carlsberg-india
+    company: Carlsberg India Limited
+    position: 7
+    split: dev
+    filed: 2026-12-14
+    pages: 535
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/carlsberg-india-limited-rhp_106262.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797245667057.pdf
+    sha256: 04de22df59b8721b11bbab4bd00ebc4355d9b33fc6668dcd7b49c31d48f0ece3
+  - slug: hotel-polo-towers
+    company: Hotel Polo Towers Limited
+    position: 8
+    split: heldout
+    filed: 2026-12-14
+    pages: 623
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/hotel-polo-towers-limited-rhp_106258.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797232909370.pdf
+    sha256: 65dda3f553d7884de5c0674d7616a2f9ba1642aa99b4c7cec37531fdf8571ef9
+  - slug: ujin-pharma
+    company: Ujin Pharma Limited
+    position: 9
+    split: dev
+    filed: 2026-12-11
+    pages: 630
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/ujin-pharma-limited-rhp_106261.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1797245465831.pdf
+    sha256: 1f2483de42c04b7ad30569ba995e2e981a89b7d9db0fbf1c98c62a6032e43358
+  - slug: sillverton
+    company: Sillverton Industries Limited
+    position: 10
+    split: heldout
+    filed: 2026-12-11
+    pages: 532
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/sillverton-industries-limited-rhp_106247.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796988474377.pdf
+    sha256: 7d06ee79ca84f7ff2d4c1ba3d195fa7febffcf995c6d163b21eade5eca6217da
+  - slug: appl-containers
+    company: APPL Containers Limited
+    position: 11
+    split: dev
+    filed: 2026-12-11
+    pages: 598
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/appl-containers-limited-rhp_106220.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796980920845.pdf
+    sha256: 7846b01501029d41cd566520694556c4e39842700612526358b5a90f355d139a
+  - slug: atomberg
+    company: Atomberg Technologies Limited
+    position: 12
+    split: heldout
+    filed: 2026-12-07
+    pages: 581
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/atomberg-technologies-limited-rhp_91873.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf
+    sha256: 44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f
+  - slug: oravel-stays
+    company: Oravel Stays Limited
+    position: 13
+    split: dev
+    filed: 2026-12-06
+    pages: 1224
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/oravel-stays-limited-rhp_106105.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796628228140.PDF
+    sha256: 1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131
+  - slug: gujarat-victory
+    company: Gujarat Victory Forgings Limited
+    position: 14
+    split: heldout
+    filed: 2026-12-02
+    pages: 449
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/gujarat-victory-forgings-limited-rhp_80600.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf
+    sha256: 8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add
+  - slug: mehta-hitech
+    company: Mehta Hitech Industries Limited
+    position: 15
+    split: dev
+    filed: 2026-12-01
+    pages: 610
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2026/mehta-hitech-industries-limited-rhp_82713.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796211671274.pdf
+    sha256: e2c2a0d4577732395fdf5dce550626aeccc4b3488b9e725c293a087a91b081b1
+  - slug: tmc-transformers
+    company: TMC Transformers (India) Limited
+    position: 16
+    split: heldout
+    filed: 2026-11-30
+    pages: 519
+    page: https://www.sebi.gov.in/filings/public-issues/nov-2026/tmc-transformers-india-limited-rhp_103902.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf
+    sha256: 42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1
+  - slug: travelstack
+    company: Travelstack Tech Limited
+    position: 17
+    split: dev
+    filed: 2026-11-30
+    pages: 492
+    page: https://www.sebi.gov.in/filings/public-issues/nov-2026/travelstack-tech-limited-rhp_103325.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796022174989.pdf
+    sha256: 450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57
+  - slug: swara-baby
+    company: Swara Baby Products Limited
+    position: 18
+    split: heldout
+    filed: 2026-11-29
+    pages: 580
+    page: https://www.sebi.gov.in/filings/public-issues/nov-2026/swara-baby-products-limited-rhp_103317.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796010336388.pdf
+    sha256: d7d13c265d9ba30c660edd70a00cde588b7f714f09c97c5b4f02471c430f36d6
+  - slug: a-one-steel
+    company: A One Steel Limited
+    position: 19
+    split: heldout2
+    filed: 2026-09-22
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2026/a-one-steel-limited_104624.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790051681404.pdf
+    sha256: 23b38abbf69d7a23b523a1519b5b92c948395945ccb35a31c05aaf13bf3744eb
+  - slug: orient-cables
+    company: Orient Cables (India) Limited
+    position: 20
+    split: heldout2
+    filed: 2026-09-21
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2026/orient-cables-india-limited-rhp_104663.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790144515401.pdf
+    sha256: b0a8bcacf8cc44c3d1a592163daadd247dbfe20d6e5431fe65d8fe2cd7241307
+  - slug: acevector
+    company: Acevector Limited
+    position: 21
+    split: heldout2
+    filed: 2026-09-21
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2026/acevector-limited-rhp_104628.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790052915761.pdf
+    sha256: b6465e70c3d404c2d072f1003bf5ecf39ef32cab2a37416783a7098c4e227b42
+  - slug: german-green
+    company: German Green Steel and Power Limited
+    position: 22
+    split: heldout2
+    filed: 2026-09-21
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2026/german-green-steel-and-power-ltd-rhp_104626.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790052525734.pdf
+    sha256: 2edac6b25883bc924a62879e3a00a83859ab74c33038741a97cb509f6303ad0e
+  - slug: adroit
+    company: Adroit Industries Limited
+    position: 23
+    split: heldout2
+    filed: 2026-09-21
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2026/adroit-industries-limited-rhp_104607.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1789986760331.pdf
+    sha256: 72a14fe726dfd7f9a65bda61dbd7d84aa4804980e72f0806f216d86e4fc0d288

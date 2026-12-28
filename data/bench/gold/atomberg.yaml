@@ -1,0 +1,72 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; promoters and promoter group page 164
+  issuer.legal_name: Atomberg Technologies Limited
+  issuer.cin: U72900MH2012PLC229788
+  issuer.registered_office: "3rd Floor, Tower B, 247 Embassy Park, LBS Marg, Vikhroli West, Mumbai, 400 083, Maharashtra, India"
+  issuer.promoters: [Manoj Kumar Meena, Sibabrata Das]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "4250000000"
+  issue.ofs_shares: "71225656"
+  issue.employee_reservation_amount: "40000000"
+  issue.anchor_date: 2026-12-10
+  issue.bid_open: 2026-12-11
+  issue.bid_close: 2026-12-15
+  issue.refund_date: 2026-12-17
+  issue.listing_date: 2026-12-18
+  issue.brlms: [ICICI Securities Limited, Avendus Capital Private Limited, IIFL Capital Services Limited]
+  issue.registrar: MUFG Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "515251381"
+  shareholding.promoter_pre_pct: "0.2761"
+  shareholding.promoter_pre_shares: "142278354"
+statements:
+  # pages 91-96, consolidated by title
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2026, as_at: As at 30-Sep-2026}
+      - {flow: 6M ended 30-Sep-2025, as_at: As at 30-Sep-2025}
+      - {flow: FY26, as_at: As at 31-Mar-2026}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+    values:
+      financial.inventories: ["3,318.78", "2,083.19", "2,849.62", "1,410.84", "1,212.78"]
+      financial.trade_receivables: ["2821.04", "2,063.23", "2,389.05", "1,755.71", "1,677.15"]
+      financial.cash_and_equivalents: ["220.33", "227.66", "407.53", "156.31", "1.24"]
+      financial.total_assets: ["13,205.27", "9,980.08", "11,946.38", "9,511.25", "8,449.72"]
+      financial.equity_share_capital: ["150.62", "0.59", "0.60", "0.58", "0.56"]
+      financial.other_equity: ["2,293.27", "370.62", "2,043.72", "903.46", "1,838.93"]
+      financial.non_controlling_interests: ["(66.79)", "(240.48)", "(357.89)", "(130.98)", "-"]
+      financial.total_equity: ["2,647.40", "304.76", "1,861.46", "947.09", "2,013.71"]
+      financial.non_current_borrowings: ["143.40", "239.97", "142.25", "87.11", "164.42"]
+      financial.total_non_current_liabilities: ["1,859.80", "3,688.56", "3,575.26", "3438.82", "2,985.63"]
+      financial.current_borrowings: ["3,437.18", "2,337.86", "2433.03", "1676.02", "1,431.57"]
+      financial.trade_payables_msme: ["270.77", "89.31", "138.32", "53.70", "133.62"]
+      financial.trade_payables_others: ["3,399.80", "2,148.83", "2,424.01", "2,155.09", "1,110.32"]
+      financial.total_current_liabilities: ["8,698.07", "5,986.76", "6509.66", "5125.34", "3,450.38"]
+      financial.total_liabilities: ["10,557.87", "9,675.32", "10,084.92", "8,564.16", "6,436.01"]
+      financial.revenue_from_operations: ["9,636.10", "6,518.55", "12,937.67", "9,595.12", "7,969.76"]
+      financial.other_income: ["155.49", "148.64", "302.67", "411.41", "289.49"]
+      financial.total_income: ["9,791.59", "6,667.19", "13,240.34", "10,006.53", "8,259.25"]
+      financial.finance_cost: ["299.78", "183.20", "449.07", "476.33", "276.16"]
+      financial.total_expenses: ["10,563.05", "7284.41", "14,600.08", "11,180.58", "10,250.05"]
+      financial.exceptional_items: ["930.42", "(82.50)", "(129.07)", "-", "-"]
+      financial.pbt: ["158.96", "(699.72)", "(1,488.81)", "(1,174.05)", "(1,990.80)"]
+      financial.total_tax_expense: ["-", "-", "-", "-", "-"]
+      financial.pat: ["158.96", "(699.72)", "(1,488.81)", "(1,174.05)", "(1,990.80)"]
+      financial.pat_attributable_to_owners: ["261.32", "(590.99)", "(1,262.08)", "(1,038.29)", "(1,990.80)"]
+      financial.basic_eps: ["0.61", "(1.49)", "(3.09)", "(2.62)", "(5.07)"]
+      financial.diluted_eps: ["0.49", "(1.49)", "(3.09)", "(2.62)", "(5.07)"]
+      financial.cfo: ["(165.44)", "(1,452.58)", "(2,483.60)", "125.34", "(781.95)"]
+      financial.net_cash_flow: ["(187.20)", "60.03", "251.22", "155.07", "(812.22)"]
+      financial.cash_opening: ["407.53", "156.31", "156.31", "1.24", "813.46"]
+      financial.cash_closing: ["220.33", "216.34", "407.53", "156.31", "1.24"]
+      # page 437
+      financial.ebitda: ["902.08", "(190.34)", "(330.04)", "(207.94)", "(1,323.32)"]
+      financial.net_worth: ["2,714.83", "545.79", "2,220.37", "1,079.14", "2,014.43"]
+      financial.roe_printed: ["5.86%", "(128.20%)", "(67.05%)", "(108.80%)", "(98.83%)"]

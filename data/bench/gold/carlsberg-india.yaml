@@ -1,0 +1,66 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:                                   # cover pages 0-1; capital structure 109; timetable 464
+  issuer.legal_name: Carlsberg India Limited
+  issuer.cin: U15111DL2006PLC148579
+  issuer.registered_office: 4th Floor, Rectangle No. 1 Commercial Complex, D4 Saket, New Delhi - 110 017, India
+  issuer.promoters: [Carlsberg A/S, South Asian Breweries Pte. Ltd]
+  issue.type: ofs
+  issue.face_value: "1"
+  issue.ofs_shares: "86418887"
+  issue.anchor_date: 2026-12-16
+  issue.bid_open: 2026-12-17
+  issue.bid_close: 2026-12-21
+  issue.refund_date: 2026-12-23
+  issue.listing_date: 2026-12-24
+  issue.brlms: [Kotak Mahindra Capital Company Limited, Citigroup Global Markets India Private Limited, J.P. Morgan India Private Limited]
+  issue.registrar: MUFG Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  shareholding.pre_issue_shares: "576125910"
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "576125910"
+statements:
+  - unit: million                         # pages 90-94; earnings per share page 279. Consolidated by title, every period
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2026, as_at: As at 30-Sep-2026}
+      - {flow: 6M ended 30-Sep-2025, as_at: As at 30-Sep-2025}
+      - {flow: FY26, as_at: As at 31-Mar-2026}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+    values:
+      financial.inventories: ["4,178.93", "4,726.90", "5,382.34", "4,630.63", "4,683.86"]
+      financial.trade_receivables: ["4,490.74", "4,358.74", "6,232.09", "4,825.98", "4,253.02"]
+      financial.cash_and_equivalents: ["103.89", "102.31", "1,011.16", "706.32", "1,523.63"]
+      financial.total_assets: ["36,036.42", "36,638.92", "33,505.52", "32,324.91", "26,420.12"]
+      financial.other_equity: ["24,467.30", "22,643.20", "21,682.06", "22,165.57", "17,784.96"]
+      financial.total_equity: ["25,043.43", "23,219.33", "22,258.19", "22,741.70", "18,361.09"]
+      financial.total_liabilities: ["10,992.99", "13,419.59", "11,247.33", "9,583.21", "8,059.03"]
+      financial.revenue_from_operations: ["54,964.62", "44,666.55", "87,087.90", "89,064.95", "79,424.91"]
+      financial.other_income: ["469.14", "609.05", "1,061.70", "1,116.51", "800.51"]
+      financial.total_income: ["55,433.76", "45,275.60", "88,149.60", "90,181.46", "80,225.42"]
+      financial.finance_cost: ["21.92", "61.53", "98.66", "156.61", "134.68"]
+      financial.total_expenses: ["51,338.07", "41,270.25", "80,908.05", "84,262.28", "76,108.99"]
+      financial.exceptional_items: ["-", "-", "82.58", "-", "-"]
+      financial.pbt: ["4,106.23", "4,011.68", "7,174.18", "5,933.69", "4,132.43"]
+      financial.total_tax_expense: ["(1,042.36)", "(1,104.10)", "(1,829.11)", "(1,554.26)", "(922.18)"]
+      financial.pat: ["3,063.87", "2,907.58", "5,345.07", "4,379.43", "3,210.25"]
+      financial.basic_eps: ["5.32", "5.05", "9.28", "7.60", "5.57"]
+      financial.diluted_eps: ["5.32", "3.54", "6.75", "5.44", "3.91"]
+      financial.cfo: ["6,215.28", "4,170.12", "3,011.53", "4,820.55", "1,670.53"]
+      financial.cash_closing: ["103.89", "102.31", "1,011.16", "706.32", "1,523.63"]
+      financial.equity_share_capital: ["576.13", "576.13", "576.13", "576.13", "576.13"]
+      financial.total_non_current_liabilities: ["102.69", "50.99", "123.22", "50.01", "85.22"]
+      financial.current_borrowings: ["-", "336.10", "9.60", "333.65", "245.11"]
+      financial.trade_payables_msme: ["523.94", "579.84", "699.63", "616.44", "376.16"]
+      financial.trade_payables_others: ["6,149.61", "5,243.25", "6,480.64", "4,739.56", "3,938.38"]
+      financial.total_current_liabilities: ["10,890.30", "13,368.60", "11,124.11", "9,533.20", "7,973.81"]
+      financial.share_of_associates: ["10.54", "6.33", "15.21", "14.51", "16.00"]
+      financial.net_cash_flow: ["(907.27)", "(604.01)", "304.84", "(817.31)", "1,449.53"]
+      financial.cash_opening: ["1,011.16", "706.32", "706.32", "1,523.63", "74.10"]
+      # page 128; net worth and its return page 405; only an adjusted return on capital is printed
+      financial.ebitda: ["4,576.55", "4,466.59", "8,132.46", "6,825.46", "5,018.90"]
+      financial.net_worth: ["24,587.00", "22,930.69", "21,493.13", "22,613.97", "18,234.54"]
+      financial.roe_printed: ["12.46%", "12.68%", "24.87%", "19.37%", "17.61%"]

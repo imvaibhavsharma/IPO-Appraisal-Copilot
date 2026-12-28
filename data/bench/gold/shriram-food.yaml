@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:                                   # cover pages 0-2; capital structure 99; timetable 405
+  issuer.legal_name: Shriram Food Industry Limited
+  issuer.cin: U15118MH2014PLC252387
+  issuer.registered_office: S.No.181/2, 182/1A, 182/2, Marodi, Mauda Tahsil, Nagpur – 441 104, Maharashtra, India
+  issuer.promoters: [Anup Ramavtar Goyal, Nitesh Chaudhari, Aman Anup Goyal, Orient Dealtrade Private Limited, Greta Industries Pte Limited]
+  issue.type: both
+  issue.face_value: "10"
+  issue.ofs_shares: "5200000"
+  issue.bid_open: 2026-12-28
+  issue.bid_close: 2026-12-30
+  issue.refund_date: 2027-01-01
+  issue.listing_date: 2027-01-04
+  issue.brlms: [Choice Capital Advisors Private Limited]
+  issue.registrar: MUFG Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.employee_reservation_shares: "100000"
+  shareholding.pre_issue_shares: "84000070"
+  issue.fresh_issue_shares: "21200000"
+  issue.qib_pct: "0.01"
+  issue.nib_pct: "0.29"
+  issue.retail_pct: "0.7"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "84000070"
+statements:
+  - unit: lakh                            # pages 81-86. Page 82: Jun-2026 and FY2026 consolidated, FY2025 and FY2024 standalone
+    basis: [consolidated, consolidated, standalone, standalone]
+    periods:
+      - {flow: 3M ended 30-Jun-2026, as_at: As at 30-Jun-2026}
+      - {flow: FY26, as_at: As at 31-Mar-2026}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+    values:
+      financial.inventories: ["5,007.42", "3,617.95", "9,977.24", "5,410.74"]
+      financial.trade_receivables: ["63,773.91", "45,707.80", "20,884.32", "3,122.01"]
+      financial.cash_and_equivalents: ["122.36", "276.78", "297.21", "71.86"]
+      financial.total_assets: ["83,158.50", "63,725.00", "41,087.84", "16,155.46"]
+      financial.other_equity: ["10,735.69", "9,345.30", "12,169.08", "7,895.65"]
+      financial.total_equity: ["19,135.70", "17,745.31", "14,569.08", "10,295.65"]
+      financial.total_liabilities: ["64,022.80", "45,979.69", "26,518.76", "5,859.81"]
+      financial.revenue_from_operations: ["50,722.35", "1,34,614.73", "1,35,944.79", "66,604.88"]
+      financial.other_income: ["99.62", "2,947.32", "1,126.45", "801.78"]
+      financial.total_income: ["50,821.97", "1,37,562.05", "1,37,071.24", "67,406.66"]
+      financial.finance_cost: ["392.41", "1,202.15", "1,338.40", "458.63"]
+      financial.total_expenses: ["49,047.67", "1,33,350.82", "1,31,335.23", "65,363.19"]
+      financial.pbt: ["1,774.24", "4,209.55", "5,736.01", "2,043.47"]
+      financial.total_tax_expense: ["397.79", "974.44", "1,459.90", "595.60"]
+      financial.pat: ["1,376.45", "3,235.11", "4,276.11", "1,447.87"]
+      financial.pat_attributable_to_owners: ["1,376.45", "3,235.11", "4,276.11", "1,447.87"]     # page 291
+      financial.basic_eps: ["1.64", "3.85", "5.09", "1.72"]
+      financial.diluted_eps: ["1.64", "3.85", "5.09", "1.72"]
+      financial.cfo: ["(6,980.97)", "8,868.17", "(15,534.22)", "6,130.98"]
+      financial.cash_closing: ["122.36", "276.78", "297.21", "71.86"]
+      financial.equity_share_capital: ["8,400.01", "8,400.01", "2,400.00", "2,400.00"]
+      financial.non_current_borrowings: ["4,510.04", "4,035.20", "2,220.18", "2,299.43"]
+      financial.total_non_current_liabilities: ["4,974.91", "4,481.00", "2,639.86", "2,711.26"]
+      financial.current_borrowings: ["20,940.50", "12,248.07", "20,016.21", "103.46"]
+      financial.trade_payables_msme: ["2,766.47", "320.52", "327.56", "286.72"]
+      financial.trade_payables_others: ["33,991.90", "27,454.99", "2,191.14", "2,477.84"]
+      financial.total_current_liabilities: ["59,047.89", "41,498.69", "23,878.90", "3,148.55"]
+      financial.share_of_associates: ["(0.06)", "(1.68)", null, null]
+      financial.net_cash_flow: ["(144.74)", "(18.78)", "225.35", "(8.85)"]
+      financial.cash_fx_difference: ["(9.69)", "(1.64)", "-", "-"]
+      financial.cash_opening: ["276.78", "297.21", "71.86", "80.71"]
+      # page 129; net worth page 388
+      financial.ebitda: ["2,268.00", "5,718.37", "7,355.00", "2,782.47"]
+      financial.net_worth: [null, "17,745.31", "14,569.08", "10,295.65"]
+      financial.roe_printed: ["7.46%", "20.02%", "34.39%", "15.08%"]
+      financial.roce_printed: ["5.45%", "15.11%", "28.14%", "17.00%"]
