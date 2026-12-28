@@ -1,0 +1,44 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 4457,
+  "tokens_out": 1022,
+  "recorded_at": "2026-12-28T12:43:50.235064+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The business is cyclical, driven by geopolitics and government budget cycles.",
+        "pages": [
+          26
+        ]
+      },
+      {
+        "text": "Revenue is not tied to a single customer, yet a few customers have contributed significantly to recent revenue.",
+        "pages": [
+          27
+        ]
+      },
+      {
+        "text": "The company relies on a limited set of global suppliers for critical components and raw materials.",
+        "pages": [
+          29
+        ]
+      },
+      {
+        "text": "As a global defence electronics OEM, its business depends on exports and the performance of the geographies it serves.",
+        "pages": [
+          31
+        ]
+      },
+      {
+        "text": "The industry is highly regulated, subject to stringent government rules, high quality standards, and may require performance bank guarantees, exposing the firm to reputational and cash‑flow risks.",
+        "pages": [
+          32,
+          33,
+          35
+        ]
+      }
+    ]
+  }
+}

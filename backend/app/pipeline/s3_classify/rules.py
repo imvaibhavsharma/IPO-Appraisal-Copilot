@@ -15,7 +15,7 @@ whole title ("Summary of [restated] [consolidated] financial information"), so a
 another company's accounts ("G6 FINANCIAL STATEMENTS") are not. Front matter before the first entry is "Cover page". A
 section outside the catalogue (Definitions, Offer procedure, ...) still ends the previous one: its pages are
 labelled by rule with no section, so the LLM fallback only sees pages the rules could not place at all. With
-no contents page, only catalogue headings count and the front matter is left unlabelled.
+no readable contents page, only catalogue headings count, and the front matter is the pages before the printed page 1.
 
 Other documents (ads, anchor letter, filings, snapshots, policy) are not split into sections: every page gets
 the label sections.yaml gives their document type. Templates and previous IC notes get none. Each document is
@@ -196,6 +196,12 @@ def find_headings(lines: list[tuple[str, bool]], titles: Container[str]) -> list
     return found
 
 
+def _front_pages(page_labels: list[str | None]) -> int:
+    """How many pages stand before the printed page 1, for a document whose contents page cannot be read (a picture)."""
+    at = next(((i, int(x)) for i, x in enumerate(page_labels[:12]) if x and x.isdigit()), None)
+    return max(0, at[0] - at[1] + 1) if at else 0
+
+
 def classify(page_labels: list[str | None], headings: list[list[str]], toc: list[TocEntry],
              catalogue: SectionCatalogue, *, toc_page: int | None) -> list[Assignment]:
     """One Assignment per page from printed labels, headings found per page, and the contents entries."""
@@ -220,8 +226,8 @@ def classify(page_labels: list[str | None], headings: list[list[str]], toc: list
     if not starts:
         return out
     first = min(starts)
-    if toc:
-        out[:first] = [Assignment(COVER, None, ClassificationMethod.RULE)] * first
+    front = first if toc else min(first, _front_pages(page_labels))
+    out[:front] = [Assignment(COVER, None, ClassificationMethod.RULE)] * front
     current: str | None = None
     for i in range(first, n):
         current = starts.get(i, current)

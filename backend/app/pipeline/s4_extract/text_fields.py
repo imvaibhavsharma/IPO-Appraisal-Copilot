@@ -1058,7 +1058,7 @@ _ANY_INDUSTRY = re.compile(
     r"nascent|emerging|new|complex|specific|concentrated|consolidated|"
     r"organi[sz]ed|unorgani[sz]ed|human|labou?r|capital|working|resource|knowledge|technology|intensive|high-value|commodity|cyclical|"
     r"seasonal|large|niche|specialized|specialised|same|this|such|and|&),?|,)\s+", re.I)
-_NO_INDUSTRY = re.compile(r"\b(?:competitive|regulated|intensive|dynamic|commodity|market|related|the|for)\b")
+_NO_INDUSTRY = re.compile(r"\b(?:competitive|competitors?|regulated|intensive|dynamic|commodity|market|related|the|for)\b")
 _WE = (r"(?:\b[Ww]e|\b[Oo]ur\s+[Cc]ompany|(?<!\w)(?:[A-Z][\w&.’-]*\s+|\(?[“\"][^”\"]{1,30}[”\"]\)?\s+|or\s+|"
        r"\([A-Z]\w+\)\s+){1,9}?)")
 _WHAT = (r"(?:compan(?:y|ies)|manufactur\w+|developers?|providers?|platforms?|business|centre|center|lenders?|banks?|"
@@ -1066,7 +1066,8 @@ _WHAT = (r"(?:compan(?:y|ies)|manufactur\w+|developers?|providers?|platforms?|bu
          r"[Ee]nterprise\s+(?:providing|offering|engaged\s+in))")
 _ENDS = (r"(?:\s*,\s+(?:which|with|offering|operating|catering|serving|providing|that|and\s+we|having|as)\b"
          r"|(?<!\bservices)(?<!\bproducts)(?<!\bsolutions)\s*,\s+including\b)")            # "a suite of services, including ..."
-_NOT_ITSELF = r"(?!an?\s+related|(?:an?|the)\s+(?:\w+\s+(?:and\s+)?)?(?:parent|holding|controlling|promoter|associate)\b)"
+_NOT_ITSELF = (r"(?!an?\s+(?:related|competitor|(?:public\s+|private\s+)?limited)\b|"
+               r"(?:an?|the)\s+(?:\w+\s+(?:and\s+)?)?(?:parent|holding|controlling|promoter|associate)\b)")
 _CLAUSE = (r"\s+(?:that|which|who|whose|where|offering|providing|delivering|catering|serving|operating|focused|focusing|present|"
            r"headquartered|across|to\s+(?:an?|our|various|support)|in\s+terms\s+of|with\s+over|with\s+(?:a\s+)?(?:presence|expertise|portfolio))\b")
 _BUSINESS_IS = re.compile(

@@ -988,7 +988,9 @@ def test_the_issuers_own_words_for_its_industry(section, text, value):
 
 
 def test_words_that_fit_any_industry_are_not_one():
-    for text in ("We operate in a highly competitive industry and may lose customers.", "We are a public limited undertaking.",
+    for text in ("If a provider determines that we are a competitor, our access to its platform may be limited.",
+                 "We are a limited liability company incorporated under the laws of India.",
+                 "We operate in a highly competitive industry and may lose customers.", "We are a public limited undertaking.",
                  "We operate in a highly competitive and commoditized industry.",
                  "We operate in a high-value, precious commodity sector.",
                  # sentences about something else: the market, the page, another company, a group

@@ -58,7 +58,7 @@ _ROLES = (                                        # on the heading without its s
 )
 _MILLION = (("crore", Decimal(10)), ("lakh", Decimal("0.1")), ("lac", Decimal("0.1")), ("million", Decimal(1)),
             ("mn", Decimal(1)))
-_GROUP = re.compile(r"^\W*(?:(?:indian|global|foreign|other|domestic|international|listed|industry)\s+)*"
+_GROUP = re.compile(r"^\W*(?:(?:indian|global|foreign|other|domestic|international|(?:and\s*)?(?:un)?listed|industry)\s+)*"
                     r"(?:peers?(?:\s+(?:group|compan(?:y|ies)|set))?|(?:compan|entit)ies)\b[^A-Za-z]*$", re.I)
 _OWN = re.compile(r"^(?:our|the|issuer) company\b|^company$|^issuer\b", re.I)
 _TOTAL = re.compile(r"^(?:(?:industry|peers?)\s+)?(?:average|mean|median|composite|highest|lowest|high|low)\b", re.I)

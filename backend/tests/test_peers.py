@@ -250,3 +250,11 @@ def test_the_issuers_row_cut_by_the_end_of_the_page_is_no_peer():
     second = TextPage(135, SECTION, words(*HEADER, [(50, "Company")], *table(ROWS, header=[], own=None, group=None)))
     c = peers_of(extract_peers([TextPage(133, SECTION, words(SUMMARY)), first, second]))
     assert [p["name"] for p in c.value][0] == "Paras Defence and Space Technologies Limited" and len(c.value) == 5
+
+
+@pytest.mark.parametrize("group", ["Listed and unlisted peers", "Listed andunlisted Peers", "Listed Peers:"])
+def test_the_line_over_the_peers_is_not_part_of_the_issuers_name(group):
+    """German Green heads its peers "Listed and unlisted Peers": its own row was read as one of them."""
+    got = {c.field_name: c.value for c in extract_peers(pages(group=group)).candidates}
+    assert [p["name"] for p in got["valuation.peers"]] == \
+        [p["name"] for p in {c.field_name: c.value for c in extract_peers(pages()).candidates}["valuation.peers"]]

@@ -178,10 +178,11 @@ companies:
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796010336388.pdf
     sha256: d7d13c265d9ba30c660edd70a00cde588b7f714f09c97c5b4f02471c430f36d6
   - slug: a-one-steel
-    company: A One Steel Limited
+    company: A-One Steels India Limited
     position: 19
     split: heldout2
     filed: 2026-09-22
+    pages: 807
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/a-one-steel-limited_104624.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790051681404.pdf
     sha256: 23b38abbf69d7a23b523a1519b5b92c948395945ccb35a31c05aaf13bf3744eb
@@ -190,14 +191,16 @@ companies:
     position: 20
     split: heldout2
     filed: 2026-09-21
+    pages: 491
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/orient-cables-india-limited-rhp_104663.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790144515401.pdf
     sha256: b0a8bcacf8cc44c3d1a592163daadd247dbfe20d6e5431fe65d8fe2cd7241307
   - slug: acevector
-    company: Acevector Limited
+    company: AceVector Limited
     position: 21
     split: heldout2
     filed: 2026-09-21
+    pages: 575
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/acevector-limited-rhp_104628.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790052915761.pdf
     sha256: b6465e70c3d404c2d072f1003bf5ecf39ef32cab2a37416783a7098c4e227b42
@@ -206,14 +209,16 @@ companies:
     position: 22
     split: heldout2
     filed: 2026-09-21
+    pages: 601
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/german-green-steel-and-power-ltd-rhp_104626.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1790052525734.pdf
     sha256: 2edac6b25883bc924a62879e3a00a83859ab74c33038741a97cb509f6303ad0e
   - slug: adroit
-    company: Adroit Industries Limited
+    company: Adroit Industries (India) Limited
     position: 23
     split: heldout2
     filed: 2026-09-21
+    pages: 600
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/adroit-industries-limited-rhp_104607.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1789986760331.pdf
     sha256: 72a14fe726dfd7f9a65bda61dbd7d84aa4804980e72f0806f216d86e4fc0d288

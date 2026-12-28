@@ -128,6 +128,16 @@ def test_classify_follows_toc_and_headings():
     assert out[3].heading == "DEFINITIONS AND ABBREVIATIONS" and out[9].heading == "OFFER PROCEDURE"
 
 
+def test_the_pages_before_printed_page_1_are_the_cover_when_the_contents_page_is_a_picture():
+    """AceVector's contents page has no text: its first pages were left without a section and the cover was not read."""
+    labels = [None, None, None, None, "2", "3", "4"]
+    headings = [[], [], [], [], [], ["RISK FACTORS"], []]
+    out = classify(labels, headings, [], CAT, toc_page=None)
+    assert [a.section for a in out] == ["Cover page"] * 3 + [None, None, "Risk factors", "Risk factors"]
+    out = classify(["1", "2", "3"], [[], [], ["RISK FACTORS"]], [], CAT, toc_page=None)          # numbered from the first page
+    assert [a.section for a in out] == [None, None, "Risk factors"]
+
+
 def test_heading_repeated_later_starts_where_the_printed_page_matches():
     toc = [TocEntry("RISK FACTORS", "1"), TocEntry("DECLARATION", "4")]
     labels = ["1", "2", "3", "4", "5"]
@@ -142,10 +152,12 @@ def test_toc_entry_without_a_found_heading_starts_on_its_printed_page():
     assert [a.section for a in out] == ["Risk factors", "Risk factors", "Capital structure", "Capital structure"]
 
 
-def test_without_toc_only_catalogue_headings_count_and_front_matter_stays_unlabelled():
-    out = classify([None, "1", "2", "3"], [[], ["RISK FACTORS"], [], ["CAPITAL STRUCTURE"]], [], CAT, toc_page=None)
-    assert [a.section for a in out] == [None, "Risk factors", "Risk factors", "Capital structure"]
-    assert out[0].method == NONE                                        # left for the LLM fallback
+def test_without_toc_only_catalogue_headings_count_and_front_matter_needs_page_numbers():
+    headings = [[], ["RISK FACTORS"], [], ["CAPITAL STRUCTURE"]]
+    out = classify([None, "1", "2", "3"], headings, [], CAT, toc_page=None)
+    assert [a.section for a in out] == ["Cover page", "Risk factors", "Risk factors", "Capital structure"]
+    out = classify([None] * 4, headings, [], CAT, toc_page=None)          # no printed page 1 to count from
+    assert out[0].section is None and out[0].method == NONE
 
 
 def test_last_heading_on_a_page_wins():
@@ -294,6 +306,8 @@ def test_sections_file_is_safe_yaml():
 
 @pytest.mark.parametrize(("title", "label"), [
     ("SUMMARY FINANCIAL STATEMENTS", "Restated financial information"),
+    ("RESTATED CONSOLIDATED AND STANDALONE FINANCIAL INFORMATION", "Restated financial information"),      # Orient Cables
+    ("SUMMARY OF RESTATED CONSOLIDATED & STANDALONE FINANCIAL STATEMENTS", "Restated financial information"),
     ("SUMMARY OF RESTATED CONSOLIDATED FINANCIAL INFORMATION", "Restated financial information"),
     ("SUMMARY OF CONSOLIDATED FINANCIAL INFORMATION", "Restated financial information"),
     ("RESTATED IND AS CONSOLIDATED FINANCIAL STATEMENTS", "Restated financial information"),

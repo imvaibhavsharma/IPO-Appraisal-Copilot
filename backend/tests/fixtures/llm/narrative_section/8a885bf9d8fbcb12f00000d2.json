@@ -1,0 +1,42 @@
+{
+  "prompt": "narrative_section.v2",
+  "model": "openai/gpt-oss-120b",
+  "provider": "groq",
+  "tokens_in": 4701,
+  "tokens_out": 1289,
+  "recorded_at": "2026-12-28T12:43:22.045291+00:00",
+  "response": {
+    "sentences": [
+      {
+        "text": "The RHP describes the company as a leading defence technology solutions provider with pioneering proprietary technologies.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "The company owns {{P46}} of its intellectual property, ensuring full control over its technology roadmap.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "It is a software‑led firm that integrates optics, AI‑accelerated image processing and low‑SWaP optics to create lighter, smarter, cost‑effective systems.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "Its modular technology portfolio, covering infrared sensors, computer‑vision algorithms and high‑power microwave systems, enables scalable configurations across platforms.",
+        "pages": [
+          257
+        ]
+      },
+      {
+        "text": "An R&D centre in Bengaluru focuses on cost reduction and advanced product development, employing a substantial engineering team.",
+        "pages": [
+          258
+        ]
+      }
+    ]
+  }
+}
