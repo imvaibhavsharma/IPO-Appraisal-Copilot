@@ -113,6 +113,8 @@ def display(value: Any, unit: str | None) -> str:
         return f"{value:.2f}x"
     if unit in ("shares", "count"):
         return _indian(value, 0)
+    if unit == "days":
+        return f"{_indian(value, 0)} days"
     return str(value)
 
 

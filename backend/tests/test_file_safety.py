@@ -54,6 +54,17 @@ def test_corrupt_pdf_is_rejected():
     assert not r.ok and ("corrupt" in r.reason or "no pages" in r.reason)
 
 
+def test_a_cut_off_pdf_is_rejected_though_it_still_opens():
+    """Half a download of an RHP opened with all 441 pages, 33 of them blank, and was accepted."""
+    data = make_pdf(40)
+    short = data[:int(len(data) * 0.9)]
+    with pymupdf.open(stream=short, filetype="pdf") as doc:
+        assert doc.page_count == 40 and doc.is_repaired
+    r = check_file(short, "rhp.pdf")
+    assert not r.ok and "incomplete PDF" in r.reason and "download it again" in r.reason
+    assert check_file(data + b"\n" * 20, "rhp.pdf").ok                # bytes after the end mark do no harm
+
+
 def test_oversize_file_is_rejected():
     r = check_file(make_pdf(1), "rhp.pdf", max_bytes=100)
     assert not r.ok and "size limit" in r.reason

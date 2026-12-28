@@ -72,6 +72,10 @@ def parse_number(raw: str) -> ParsedNumber:
     if m:
         notes.append(m.group(1))
         s = s[: m.start()]
+    m = re.match(r"([*#^†‡]+)\s*(?=[\d(])", s)             # or leading ones: "*4.45"
+    if m:
+        notes.append(m.group(1))
+        s = s[m.end():]
     m = re.fullmatch(r"(.*[\d%)])\(([0-9]{1,2}|[a-z]{1,2})\)", s)   # "4,690.80(1)"
     if m:
         notes.append(f"({m.group(2)})")
@@ -148,13 +152,24 @@ def parse_amount(raw: str) -> Decimal | None:
 
 # --- dates --------------------------------------------------------------------------------------------------
 _DATE_FORMATS = ("%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%Y-%m-%d", "%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%d %B %Y",
-                 "%d %b %Y", "%d %B, %Y", "%d %b, %Y", "%d-%b-%Y", "%d-%B-%Y")
+                 "%d %b %Y", "%d %B, %Y", "%d %b, %Y", "%d-%b-%Y", "%d-%B-%Y", "%d-%b-%y", "%d-%B-%y")
+
+
+MONTH_PATTERN = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?"
+                 r"|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+_ORD = r"(?:st|nd|rd|th)?"
+# A printed date inside other text (search case-insensitively; read the match with parse_date).
+DATE_PATTERN = (rf"(?:{MONTH_PATTERN}\.?\s*\d{{1,2}}{_ORD}\s*,?\s*(?:19|20)\d{{2}}"
+                rf"|\d{{1,2}}\s*{_ORD}\s+{MONTH_PATTERN}\.?\s*,?\s*(?:19|20)\d{{2}}"
+                rf"|\d{{1,2}}-{MONTH_PATTERN}-(?:(?:19|20)\d{{2}}|\d{{2}})(?!\d)"          # "30-Jun-26"
+                r"|\d{1,2}[./-]\d{1,2}[./-](?:19|20)\d{2})")
 
 
 def parse_date(raw: str) -> date:
-    """Day-first: 03/04/2026 is 3 April 2026."""
-    s = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", raw.strip().translate(_DEVANAGARI))
-    s = re.sub(r"\s+", " ", s)
+    """Day-first: 03/04/2026 is 3 April 2026. "30th June 2026", "June 30,2026" and "Sept 30, 2026" read as printed."""
+    s = re.sub(r"(\d+)\s*(st|nd|rd|th)\b", r"\1", raw.strip().translate(_DEVANAGARI), flags=re.I)
+    s = re.sub(r"\bsept\b", "Sep", re.sub(r"(?<=[a-z])\.", " ", s, flags=re.I), flags=re.I)
+    s = re.sub(r"\s+", " ", re.sub(r"\s*,\s*", ", ", s)).strip()
     for fmt in _DATE_FORMATS:
         try:
             return datetime.strptime(s, fmt).date()

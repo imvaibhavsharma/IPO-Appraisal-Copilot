@@ -115,10 +115,20 @@ def total_borrowings_derived(current: Decimal, non_current: Decimal) -> Decimal:
     return current + non_current
 
 
+@metric("trade_payables_derived")
+def trade_payables_derived(msme: Decimal, others: Decimal) -> Decimal:
+    """Trade payables where the balance sheet prints only Schedule III's two lines (derived: sum of printed lines)."""
+    return msme + others
+
+
 @metric("pat_attributable_derived")
-def pat_attributable_derived(pat: Decimal, wholly_owned: str) -> Decimal:
-    """PAT attributable to owners equals PAT when non-controlling interests are nil: only on the RHP's statement
-    that every subsidiary is wholly owned (issuer.subsidiaries_wholly_owned == "yes"), never assumed."""
-    if str(wholly_owned).strip().casefold() != "yes":
+def pat_attributable_derived(pat: Decimal, wholly_owned: str | None = None, total_equity: Decimal | None = None,
+                             share_capital: Decimal | None = None, other_equity: Decimal | None = None) -> Decimal:
+    """PAT attributable to owners equals PAT when non-controlling interests are nil, never assumed: the RHP states
+    that every subsidiary is wholly owned (issuer.subsidiaries_wholly_owned == "yes"), or the balance sheet at the
+    period's end shows it, its total equity being the share capital and the other equity alone."""
+    if str(wholly_owned).strip().casefold() == "yes":
+        return pat
+    if None in (total_equity, share_capital, other_equity) or share_capital + other_equity != total_equity:
         raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "non-controlling interests not shown as nil")
     return pat

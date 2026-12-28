@@ -19,6 +19,7 @@ Design:   docs/design.md §4.9
 Status:   done (see docs/file-ownership.md)
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
@@ -250,12 +251,17 @@ def exec_summary(doc: Any, ctx: Ctx, spec: dict[str, Any], out: Out) -> None:
     symbol = r.field("issuer.nse_symbol")
     issuer = ctx.issuer + (f" ({symbol.value})" if symbol is not None else "")
     fv = plain(v.get("B23"))
-    fresh = v.get("C6")
+
+    def offered(ref: str, amount_key: str) -> str:
+        """A part of the offer in shares; where the offer document states an amount, that too (the shares then
+        follow from the upper price)."""
+        n, amount = v.get(ref), r.field(amount_key)
+        shares = f"{NA if n is None else 'NIL' if n == 0 else indian(n)} Equity Shares of face value of ₹ {fv} each"
+        return shares if amount is None else f"{shares}, aggregating up to ₹ {crore_text(amount.value)} Crs"
+
     lines = [
-        f"Fresh issue of up to {'NIL' if fresh == 0 else indian(fresh) if fresh is not None else NA} Equity Shares "
-        f"of face value of ₹ {fv} each",
-        f"OFS issue of up to {indian(v['C7']) if v.get('C7') is not None else NA} Equity Shares of face value of "
-        f"₹ {fv} each",
+        f"Fresh issue of up to {offered('C6', 'issue.fresh_issue_amount')}",
+        f"OFS issue of up to {offered('C7', 'issue.ofs_amount')}",
         f"Total Issue Size: ₹ {val(ctx, out, 'B5', 'Total issue size')} Crs at upper end of the issue.",
         f"QIB {pct_text(v['H2']) if v.get('H2') is not None else NA} (of which reserved "
         f"{pct_text(cv['qib_mf_share'])} for MF); NIB {pct_text(v['H3']) if v.get('H3') is not None else NA}; "
@@ -282,7 +288,9 @@ def exec_summary(doc: Any, ctx: Ctx, spec: dict[str, Any], out: Out) -> None:
     if ex is None:
         out.gaps.append("Listing exchanges")
     objects = r.field("issue.objects")
-    obj = f"The objects of the offer are: to {objects.value}" if objects is not None else NA
+    # "(i) achieve the benefits of listing ..." follows "to"; a numbered list of headings stands on its own
+    to = "to " if objects is not None and re.match(r"\W*(?:\(?[ivx]+\)\s*)?[a-z]", str(objects.value)) else ""
+    obj = f"The objects of the offer are: {to}{objects.value}" if objects is not None else NA
     if objects is None:
         out.gaps.append("Objects of the offer")
     industry = text_of("issuer.industry", "Industry")
@@ -439,7 +447,8 @@ def proposal(doc: Any, ctx: Ctx, spec: dict[str, Any], out: Out) -> None:
     out.use(ctx, ("issue.price_band_upper", "issue.refund_date", "issue.bid_close", "issue.listing_date",
                   "valuation.gmp_per_share", "anchor.total_shares"), ("qib_portion_max",))
     times = cv["application_scenarios"][:2]
-    qib = (v["D30"] + v["D31"]) if isinstance(v.get("D30"), Decimal) and isinstance(v.get("D31"), Decimal) else None
+    # D30 is the QIB portion less the anchor's part, or the whole of it until an anchor allocation is filed
+    qib = v["D30"] + (v.get("D31") or 0) if isinstance(v.get("D30"), Decimal) else None
     listing = v.get("B13")
     if not isinstance(listing, date):
         out.gaps.append("Listing date")
@@ -714,7 +723,7 @@ def annexure1(doc: Any, ctx: Ctx, spec: dict[str, Any], out: Out) -> None:
                 ["at Lower End of the Price", eps, val(ctx, out, "B22", "P/E at the lower band", num2)]])
 
     doc.add_paragraph().add_run("Peer Comparison:").bold = True
-    peers = r.field("valuation.peers")
+    peers, none = r.field("valuation.peers"), None
     roe = r.metric("roe") if pat is None else next(
         (m for m in ctx.frozen.metrics if m.metric == "roe" and m.period_end == pat.period_end
          and m.reporting_basis == pat.reporting_basis and isinstance(m.result, Decimal)), None)
@@ -743,12 +752,15 @@ def annexure1(doc: Any, ctx: Ctx, spec: dict[str, Any], out: Out) -> None:
         if unread:
             out.gaps.append(f"Peer RoNW ({unread} of {len(rows) - 2} peers: the RHP's peer table prints NA or no "
                             f"figure)")
+    elif (none := r.field("valuation.no_listed_peers")) is not None:
+        out.fields.append(none)
     else:
         out.gaps.append("Listed peers")
     table(doc, rows)
+    said = ("Peers as printed in the RHP's basis for the offer price." if len(rows) > 2 or none is None else
+            "The RHP states that no listed company is comparable with the issuer, so there are no peers to show.")
     _grey(doc.add_paragraph(), f"The issuer's NAV: total equity at the end of {fy} over the pre-issue shares; its "
-                               f"EPS and P/E as in the executive summary. Peers as printed in the RHP's basis for "
-                               f"the offer price.", 7)
+                               f"EPS and P/E as in the executive summary. {said}", 7)
     out.gaps = list(dict.fromkeys(out.gaps))
     trail(doc, ctx, out)
 

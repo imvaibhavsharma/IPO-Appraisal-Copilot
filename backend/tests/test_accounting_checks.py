@@ -124,7 +124,7 @@ def pbt_check(label: str | None, exceptional: str, pbt: str):
 
 
 @pytest.mark.parametrize("label", ["Exceptional items", "Exceptional items (refer note 34)", "Exceptional expense",
-                                   "Exceptional (gain)/loss", None])
+                                   "Exceptional (gain)/loss", "Exceptional items ((income)/expense)", None])
 def test_a_charge_label_deducts_the_line_positive_or_negative(label):
     # positive: a charge, deducted (Tonbo FY25: 1,000.41 - 7.76 = 992.65)
     assert pbt_check(label, "10.00", "669.60").status == CheckStatus.PASS
@@ -133,17 +133,26 @@ def test_a_charge_label_deducts_the_line_positive_or_negative(label):
 
 
 @pytest.mark.parametrize("label", ["Exceptional income", "Exceptional gain/(loss)",
-                                   "Exceptional items - income/(expense)"])
+                                   "Exceptional items - income/(expense)", "Exceptional items (Income/(Expense))"])
 def test_a_gain_label_adds_the_line_positive_or_negative(label):
     assert pbt_check(label, "10.00", "689.60").status == CheckStatus.PASS        # a gain, added
     assert pbt_check(label, "-10.00", "669.60").status == CheckStatus.PASS       # a loss printed (10.00)
 
 
+def test_a_gain_printed_as_plain_exceptional_items_is_told_by_the_totals():
+    # Supreet Chemicals, 3 months to 30 Jun 2026: before exceptional items 205.35, exceptional items 137.10, PBT 342.45
+    r = pbt_check("Exceptional items", "10.00", "689.60")
+    assert r.status == CheckStatus.PASS and "are a gain, by the statement's own totals" in r.reason
+    r = pbt_check("Exceptional items", "-10.00", "669.60")                       # a charge printed (10.00)
+    assert r.status == CheckStatus.PASS
+
+
 @pytest.mark.parametrize("label,exceptional,wrong_pbt", [
-    ("Exceptional items", "10.00", "689.60"),          # the charge added instead of deducted: off by twice it
-    ("Exceptional items", "-10.00", "669.60"),         # a bracketed gain deducted again
+    ("Exceptional expense", "10.00", "689.60"),        # the charge added instead of deducted: off by twice it
+    ("Exceptional (gain)/loss", "-10.00", "669.60"),   # a bracketed gain deducted again
     ("Exceptional income", "10.00", "669.60"),         # the gain deducted instead of added
     ("Exceptional items", "10.00", "668.60"),          # a misread PBT (669.60 read as 668.60)
+    ("Exceptional items", "10.00", "688.60"),          # a misread PBT whichever side the line is on
 ])
 def test_a_planted_mismatch_still_fails_whatever_the_label(label, exceptional, wrong_pbt):
     r = pbt_check(label, exceptional, wrong_pbt)
@@ -154,6 +163,69 @@ def test_a_planted_mismatch_still_fails_whatever_the_label(label, exceptional, w
 def test_a_label_naming_both_sides_is_not_checked():
     r = pbt_check("Exceptional income and expense", "10.00", "669.60")
     assert r.status == CheckStatus.NOT_CHECKED and "does not say whether a positive figure" in r.reason
+
+
+def test_totals_the_balance_sheet_does_not_print_come_from_its_own_lines():
+    lines = {"equity_share_capital": "114.56", "other_equity": "4000.69", "non_controlling_interests": "85.00",
+             "total_non_current_liabilities": "899.75", "total_current_liabilities": "1000.00"}
+    printed = statement(total_equity=None, total_liabilities=None)
+
+    def check(**changed):
+        parts = [v(k, mn(x), FY26_END) for k, x in {**lines, **changed}.items() if x]
+        [r] = [r for r in run_accounting_checks(printed + parts, rounding_unit=UNIT) if r.check_id == "balance_sheet"]
+        return r
+
+    r = check()
+    assert r.status == CheckStatus.PASS and "total equity and total liabilities not printed, taken as the sum" in r.reason
+    assert "financial.non_controlling_interests" in r.fields
+    r = check(non_controlling_interests=None)                     # a line may not have been read: no failure to report
+    assert r.status == CheckStatus.NOT_CHECKED and "do not make up the whole" in r.reason
+    assert check(total_current_liabilities=None).status == CheckStatus.NOT_CHECKED
+
+
+ASSOCIATES, TAX = "Cons-share_of_associates", "Cons-total_tax_expense"
+
+
+@pytest.mark.parametrize("label, share, pbt, status, said", [
+    ("Share of profit of associates", "5.00", "674.60", CheckStatus.PASS, ""),
+    ("Share of loss of associates", "5.00", "664.60", CheckStatus.PASS, ""),                    # a loss printed unsigned
+    ("Share of profit/(loss) of associates", "-5.00", "664.60", CheckStatus.PASS, ""),
+    ("Share of profit of associates", "5.00", "669.60", CheckStatus.PASS, "is printed after tax"),
+    ("Share of associates", "5.00", "664.60", CheckStatus.PASS, "is a loss"),
+    ("Share of profit of associates", "5.00", "670.60", CheckStatus.FAIL, "differs from")])
+def test_the_share_of_associates_wherever_the_statement_prints_it(label, share, pbt, status, said):
+    values = statement(pbt=mn(pbt)) + [v("share_of_associates", mn(share))]
+    [r] = [r for r in run_accounting_checks(values, rounding_unit=UNIT, labels={ASSOCIATES: label})
+           if r.check_id == "income_to_pbt"]
+    assert r.status == status and said in r.reason
+
+
+@pytest.mark.parametrize("label, tax, extra, pat, status, said", [
+    ("Total tax expense", "160.80", {}, "508.80", CheckStatus.PASS, "PBT - tax"),
+    ("Total tax expense", "-20.00", {}, "689.60", CheckStatus.PASS, "PBT - tax"),                              # a credit
+    ("Income tax (expense)/credit", "-160.80", {}, "508.80", CheckStatus.PASS, "PBT + tax credit"),
+    ("Total tax expense", "-160.80", {}, "508.80", CheckStatus.PASS, "printed as a deduction"),
+    ("Total tax expense", "160.80", {"share_of_associates": "4.00"}, "512.80", CheckStatus.PASS, "share of associates"),
+    ("Total tax expense", "160.80", {"profit_discontinued_operations": "-8.80"}, "500.00", CheckStatus.PASS,
+     "discontinued operations"),
+    ("Total tax expense", "160.80", {"profit_discontinued_operations": "-8.80"}, "508.00", CheckStatus.FAIL, "differs"),
+    ("Total tax expense", "160.80", {}, "580.80", CheckStatus.FAIL, "differs")])                       # digits transposed
+def test_tax_as_the_statement_prints_it(label, tax, extra, pat, status, said):
+    values = statement(total_tax_expense=mn(tax), pat=mn(pat)) + [v(k, mn(x)) for k, x in extra.items()]
+    [r] = [r for r in run_accounting_checks(values, rounding_unit=UNIT, labels={TAX: label}) if r.check_id == "pbt_to_pat"]
+    assert r.status == status and said in r.reason
+
+
+@pytest.mark.parametrize("closing, acquired, status, said", [
+    ("315.50", None, CheckStatus.PASS, ""),
+    ("315.15", None, CheckStatus.PASS, "printed after exchange differences"),              # already in the net cash flow
+    ("335.50", "20.00", CheckStatus.PASS, ""),
+    ("315.50", "20.00", CheckStatus.PASS, "exchange differences"),                          # the cash acquired already is
+    ("351.50", None, CheckStatus.FAIL, "differs from"), ("353.50", "20.00", CheckStatus.FAIL, "differs from")])
+def test_lines_the_net_cash_flow_already_holds_are_not_counted_twice(closing, acquired, status, said):
+    values = statement(cash_closing=mn(closing)) + ([v("cash_acquired", mn(acquired))] if acquired else [])
+    [r] = [r for r in run_accounting_checks(values, rounding_unit=UNIT) if r.check_id == "cash_roll_forward"]
+    assert r.status == status and said in r.reason
 
 
 def test_absent_optional_lines_are_taken_as_nil_and_said_so():
@@ -170,6 +242,20 @@ def test_absent_optional_lines_are_taken_as_nil_and_said_so():
 def test_eps_decimal_misread_fails():
     results = run_accounting_checks(statement(basic_eps=Decimal("88.8")), rounding_unit=UNIT)
     assert status(results, "eps") == CheckStatus.FAIL
+
+
+def test_the_whole_profit_stands_in_where_the_owners_share_is_not_printed():
+    results = run_accounting_checks(statement(pat_attributable_to_owners=None), rounding_unit=UNIT)
+    [r] = [r for r in results if r.check_id == "eps"]
+    assert r.status == CheckStatus.PASS and "the whole PAT is taken" in r.reason and "financial.pat" in r.fields
+    short = {"pat_attributable_to_owners": None, "basic_eps": Decimal("8.70")}
+    [r] = [r for r in run_accounting_checks(statement(**short), rounding_unit=UNIT) if r.check_id == "eps"]
+    assert r.status == CheckStatus.NOT_CHECKED and "non-controlling interests" in r.reason       # a part may be theirs
+    alone = run_accounting_checks(statement(ReportingBasis.STANDALONE, **short), rounding_unit=UNIT)
+    assert status(alone, "eps", ReportingBasis.STANDALONE) == CheckStatus.FAIL                   # nobody else's here
+    owners = "pat_attributable_to_owners"
+    disputed = [v(owners, mn("508.80"), conflict=True) if x.key.endswith(owners) else x for x in statement()]
+    assert status(run_accounting_checks(disputed, rounding_unit=UNIT), "eps") == CheckStatus.NOT_CHECKED
 
 
 def test_eps_with_non_positive_share_count_fails():

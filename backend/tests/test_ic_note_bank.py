@@ -94,6 +94,56 @@ def test_the_strengths_are_the_rhps_headings_cited_and_no_narrative_is_not_a_gap
     assert any(p.text.endswith("[Not available]") for p in doc.paragraphs)
 
 
+def executive_summary(fields=(), v=None):
+    from app.pipeline.s8_generate.ic_note_bank import Out, exec_summary
+
+    doc, out = Docx(), Out()
+    exec_summary(doc, ctx(fields, v={"B23": D("10.00"), **(v or {})}), {}, out)
+    return {row.cells[0].text: row.cells[1].text for row in doc.tables[0].rows}, out
+
+
+def test_the_offer_is_described_in_the_form_the_rhp_states_it():
+    """A number of shares, or an amount in rupees with the shares that follow from the upper price."""
+    note, out = executive_summary([rec("issue.fresh_issue_amount", D("1500000000"))],
+                                  {"C6": D("14285714"), "C7": D("15682354")})
+    fresh, sale = note["Present Issue – Details"].split("\n")[:2]
+    assert fresh == ("Fresh issue of up to 1,42,85,714 Equity Shares of face value of ₹ 10 each, aggregating up to "
+                     "₹ 150 Crs")
+    assert sale == "OFS issue of up to 1,56,82,354 Equity Shares of face value of ₹ 10 each"
+    assert not {"Fresh issue shares", "Offer for sale shares"} & set(out.gaps)
+    note, _ = executive_summary([rec("issue.ofs_amount", D("2500000000"))], {"C6": D(0), "C7": D("23809523")})
+    fresh, sale = note["Present Issue – Details"].split("\n")[:2]
+    assert fresh == "Fresh issue of up to NIL Equity Shares of face value of ₹ 10 each"
+    assert sale.endswith("2,38,09,523 Equity Shares of face value of ₹ 10 each, aggregating up to ₹ 250 Crs")
+    note, out = executive_summary()
+    assert note["Present Issue – Details"].startswith("Fresh issue of up to Not available Equity Shares")
+    assert {"Fresh issue shares", "Offer for sale shares"} <= set(out.gaps)
+
+
+def test_the_objects_read_on_after_to_only_where_they_are_worded_so():
+    def objects(text):
+        return executive_summary([rec("issue.objects", text)])[0]["Objects of Issue"]
+
+    assert objects("(i) achieve the benefits of listing the Equity Shares") == \
+        "The objects of the offer are: to (i) achieve the benefits of listing the Equity Shares"
+    assert objects("1. Repayment of borrowings; 2. General corporate purposes") == \
+        "The objects of the offer are: 1. Repayment of borrowings; 2. General corporate purposes"
+
+
+def test_an_issuer_with_no_listed_peer_says_so_and_it_is_not_a_gap():
+    from app.pipeline.s8_generate.ic_note_bank import Out, annexure1
+
+    def annexure(*fields):
+        doc, out = Docx(), Out()
+        annexure1(doc, ctx(fields), {}, out)
+        return " ".join(p.text for p in doc.paragraphs), out.gaps
+
+    text, gaps = annexure(rec("valuation.no_listed_peers", "yes"))
+    assert "no listed company is comparable with the issuer" in text and "Listed peers" not in gaps
+    text, gaps = annexure()
+    assert "no listed company is comparable" not in text and "Listed peers" in gaps
+
+
 def test_values_are_the_summary_sheets_own_figures():
     from app.pipeline.s8_generate import bank_sheets
 

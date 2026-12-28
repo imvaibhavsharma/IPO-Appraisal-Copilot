@@ -107,6 +107,15 @@ def test_agreeing_sources_resolve_to_the_top_ranked_and_log_why():
     assert two.basis_of_validation == ValidationBasis.TWO_METHODS
 
 
+def test_the_same_reading_twice_on_one_page_is_one_reading():
+    """A page that prints a figure in two tables, read by one method, says it once: no second source, no second page."""
+    twice = [cand("financial.pat", D("727570000"), raw="727.57", method=PARSER, basis=C, period=FY25, page=93)
+             for _ in range(2)]
+    r = resolve_group(twice, H)
+    assert r.chosen is twice[0] and not r.conflict and r.basis_of_validation is None
+    assert r.status == ValidationStatus.EXTRACTED and r.confidence == Confidence.MEDIUM
+
+
 def test_never_silently_picks_even_when_one_source_outranks_the_other():
     rhp = cand("issue.listing_exchanges", ["BSE", "NSE"], page=1)
     snap = cand("issue.listing_exchanges", ["BSE"], doc="approved_snapshot")
@@ -227,8 +236,23 @@ def test_ratings_agree_on_agency_grade_outlook_and_term():
                           .read_text(encoding="utf-8"))["fields"]["issuer.credit_rating"]["expected"]
     other = [{**gold[0], "agency": "CRISIL Ratings Limited", "as_on": None}, gold[1]]
     assert agree(cand("issuer.credit_rating", gold), cand("issuer.credit_rating", other))
+    short_name = [{**e, "agency": "CRISIL"} for e in gold]                     # one agency, two forms of its name
+    assert agree(cand("issuer.credit_rating", gold), cand("issuer.credit_rating", short_name))
+    another = [{**e, "agency": "CARE Ratings Limited"} for e in gold]
+    assert not agree(cand("issuer.credit_rating", gold), cand("issuer.credit_rating", another))
     worse = [{**gold[0], "grade": "BBB", "text": "BBB/Stable"}, gold[1]]
     assert not agree(cand("issuer.credit_rating", gold), cand("issuer.credit_rating", worse))
+
+
+def test_an_outlook_only_one_reading_prints_is_no_disagreement_and_the_fuller_reading_is_used():
+    """Priority Jewels: "CARE BBB" in one passage, "CARE BBB; Stable" in two others."""
+    def rated(outlook, page):
+        return cand("issuer.credit_rating", [{"agency": "CARE", "grade": "BBB", "outlook": outlook, "term": "long"}], page=page)
+
+    bare, stable = rated(None, 26), rated("Stable", 96)
+    assert agree(bare, stable) and agree(stable, bare) and not agree(stable, rated("Negative", 304))
+    r = resolve_group([bare, stable], H)
+    assert r.chosen is stable and not r.conflict
 
 
 # --- persistence ----------------------------------------------------------------------------------------------

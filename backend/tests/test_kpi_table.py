@@ -8,7 +8,7 @@ import pytest
 
 from app.models.enums import ReportingBasis
 from app.pipeline.s2_parse.tables import Row, Table
-from app.pipeline.s4_extract.kpi_table import read_kpi_table, read_kpi_tables
+from app.pipeline.s4_extract.kpi_table import _field_for, _label_text, read_kpi_table, read_kpi_tables
 from app.pipeline.s4_extract.period_basis import BasisStatement
 
 REPO = Path(__file__).resolve().parents[2]
@@ -60,6 +60,79 @@ def test_a_cell_that_is_not_one_number_is_an_issue_and_na_gives_nothing():
     assert len(res.issues) == 1 and "not one number" in res.issues[0].reason
 
 
+@pytest.mark.parametrize("label, field", [
+    ("Networth", "financial.net_worth"),
+    ("Net worth, as restated and consolidated", "financial.net_worth"),
+    ("Net worth, as restated4", "financial.net_worth"),                       # a footnote number on the word
+    ("Net worth (on a restated & consolidated basis)(iv)", "financial.net_worth"),
+    ("Restated Net Worth (D)(3)", "financial.net_worth"),
+    ("Net worth attributable to owners of the Company", "financial.net_worth"),
+    ("Closing Net Worth", "financial.net_worth"),
+    ("Net Worth (IV = I - II - III)", "financial.net_worth"),
+    ("Net Worth**** (J = H I)", "financial.net_worth"),                       # the formula lost its sign
+    ("Net worth (₹)", "financial.net_worth"),
+    ("7. Net worth in ₹ million", "financial.net_worth"),
+    ("ROCE7", "financial.roce_printed"),
+    ("Return on Average Capital Employed (RoCE) (P = E/ (average of O between two years or", "financial.roce_printed"),
+    ("Return on average capital employed (RoACE)(11)", "financial.roce_printed"),
+    ("EBITDA (A+B-C)", "financial.ebitda"),
+    ("Tangible Net Worth (III = I – II)", None),
+    ("Average Networth(II)", None),
+    ("Opening net worth (B)", None),
+    ("Net worth at the beginning", None),
+    ("Net Worth (Including NCI) (I)", None),                                  # not the owners' share alone
+    ("Net Debt to Net Worth (K = E/J)", None),
+    ("Operating EBITDA2", None),
+    ("Adjusted Return on Capital Employed (R=C/Q)", None),
+])
+def test_the_whole_label_must_name_the_indicator(label, field):
+    assert _field_for(_label_text([label])) == field
+
+
+def test_a_date_alone_is_the_date_for_net_worth_and_the_period_ending_then_for_a_return():
+    columns = [("KPIs",), ("Unit million)",), ("June 30, 2026",), ("Fiscal 2026",), ("As of March 31, 2025",)]
+    t = Table(7, 0, [7], (0, 0, 1, 1), columns,
+              1, [], None, [], [row("ROCE7", "%", "0.72%*", "22.21%", "29.29%"),
+                                row("Net worth9", "₹ (in million)", "8,054.88", "8,041.73", "6,486.82")])
+    res = read_kpi_table(t, [*STATEMENTS, BasisStatement(date(2026, 6, 30), C, 329, "consolidated ... June 30, 2026")])
+    assert not res.issues
+    assert {(c.field_name, c.period.label): c.value for c in res.candidates} == {
+        ("financial.roce_printed", "3M ended 30-Jun-2026"): D("0.0072"), ("financial.roce_printed", "FY26"): D("0.2221"),
+        ("financial.roce_printed", "FY25"): D("0.2929"),
+        ("financial.net_worth", "As at 30-Jun-2026"): D("8054880000"),
+        ("financial.net_worth", "As at 31-Mar-2026"): D("8041730000"),
+        ("financial.net_worth", "As at 31-Mar-2025"): D("6486820000")}
+
+
+def test_a_return_as_of_a_day_that_ends_no_period_is_an_issue():
+    t = Table(7, 0, [7], (0, 0, 1, 1), [("Particulars",), ("As at March 31, 2026",), ("As at June 15, 2026",)], 1, [], None, [],
+              [row("ROCE", "22.21%", "3.10%")])
+    res = read_kpi_table(t, [*STATEMENTS, BasisStatement(date(2026, 6, 15), C, 329, "consolidated ... June 15, 2026")])
+    assert [c.period.label for c in res.candidates] == ["FY26"]
+    assert len(res.issues) == 1 and "no period ends on 15 Jun 2026" in res.issues[0].reason
+
+
+def test_pro_forma_indicators_are_not_the_issuers_own():
+    own = row("1", "EBITDA", "₹ million", "4,123.84", "3,093.98", "NA#")
+    forma = row("1", "EBITDA", "₹ million", "4,344.87", "3,837.56", "")
+    own.groups, forma.groups = ["Financial KPIs based on Restated Information"], ["Financial KPIs based on Pro Forma Information"]
+    res = read_kpi_table(table([own, forma]), STATEMENTS)
+    assert [c.value for c in res.candidates] == [D("4123840000"), D("3093980000")] and not res.issues     # "NA#": no figure
+    titled = table([row("1", "EBITDA", "₹ million", "4,344.87", "3,837.55", "")])
+    titled.text_above = "Unaudited Pro Forma Consolidated Financial Information\n(in ₹ million, except percentages)"
+    assert not read_kpi_tables([titled], STATEMENTS).candidates
+    titled.text_above = "The pro forma figures are on page 412.\nRestated Consolidated Financial Information"
+    assert len(read_kpi_tables([titled], STATEMENTS).candidates) == 2
+
+
+def test_a_table_headed_with_another_companys_name_is_left_alone():
+    ours, peer = table([row("9", "ROCE", "%", "27.41", "14.54", "67.76")]), table([row("9", "ROCE", "%", "1.00", "2.00", "3.00")])
+    ours.text_above = "Our Company is a depository participant of\nCentral Depository Services Limited (CDSL). Our KPIs follow."
+    peer.text_above = "Key performance indicators of our listed peers\nFor Example Breweries Limited"
+    res = read_kpi_tables([ours, peer], STATEMENTS, issuer="Sample Foods Limited")
+    assert [c.value for c in res.candidates] == [D("0.2741"), D("0.1454"), D("0.6776")]
+
+
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
 def test_real_rhp_kpi_tables_agree_on_both_pages_with_boxes():
     import pymupdf
@@ -81,5 +154,5 @@ def test_real_rhp_kpi_tables_agree_on_both_pages_with_boxes():
                       ("financial.roce_printed", "3M ended 30-Jun-2026", C): D("-0.0431")}.items():
         assert {v for v, _ in by[key]} == {want} and {p for _, p in by[key]} == {148, 416}, key
     assert all(c.bbox for c in res.candidates)
-    stub = next(c for c in res.candidates if c.period.label == "3M ended 30-Jun-2026")
+    stub = next(c for c in res.candidates if c.field_name == "financial.roe_printed" and c.period.label == "3M ended 30-Jun-2026")
     assert "not annualised" in stub.notes                            # printed "(4.31%)*": a stub, as printed

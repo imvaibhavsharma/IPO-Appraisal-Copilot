@@ -57,10 +57,10 @@ class PageText:
 
 def page_words(page: pymupdf.Page) -> list[tuple]:
     """Words with boxes in display coordinates, rounded to 0.01 pt."""
-    m = page.rotation_matrix
+    m = page.rotation_matrix if page.rotation else None             # looked up once: it is slow per word
     out = []
     for x0, y0, x1, y1, text, block, line, word in page.get_text("words"):
-        r = pymupdf.Rect(x0, y0, x1, y1) * m if page.rotation else pymupdf.Rect(x0, y0, x1, y1)
+        r = pymupdf.Rect(x0, y0, x1, y1) * m if m is not None else pymupdf.Rect(x0, y0, x1, y1)
         r.normalize()
         out.append((round(r.x0, 2), round(r.y0, 2), round(r.x1, 2), round(r.y1, 2), text, block, line, word))
     return out

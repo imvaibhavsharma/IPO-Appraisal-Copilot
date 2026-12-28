@@ -5,7 +5,7 @@ Other figures are illustrative hand calculations.
 """
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -168,7 +168,7 @@ def test_price_dependent_metrics_exist_at_both_bands():
     for spec in load_registry():
         if spec.price_basis == "both":
             prices = {r.price_basis for r in res.find(spec.key)}
-            assert prices == {LOWER, UPPER}, spec.key
+            assert prices == (set() if spec.skip_if_missing else {LOWER, UPPER}), spec.key   # Tonbo prints the shares
 
 
 def test_fresh_issue_makes_shares_price_dependent():
@@ -188,6 +188,52 @@ def test_fresh_issue_makes_shares_price_dependent():
     fresh_upper = D("1000000000") / D("520")
     assert res.one("free_float_post_issue", price=UPPER).value == fresh_upper / (D("48000000") + fresh_upper)
     assert res.one("public_holding_post_issue", price=LOWER).value == D("0.4")        # supplementary
+
+
+def test_a_fresh_issue_stated_as_a_number_of_shares_gives_its_amount_at_each_band():
+    values = [Value("issue.type", "both"), Value("issue.fresh_issue_shares", D("1000000")),
+              Value("issue.ofs_shares", D("500000")), Value("issue.fresh_issue_amount", None),   # not printed
+              Value("issue.price_band_lower", D("95")), Value("issue.price_band_upper", D("100")),
+              Value("shareholding.pre_issue_shares", D("9000000")), fin("pat", FY26, "20000000"),
+              fin("net_worth", as_at(FY26), "300000000")]
+    res = run(values)
+    assert {(r.price_basis, r.value) for r in res.find("fresh_issue_shares")} == {(LOWER, D("1000000")), (UPPER, D("1000000"))}
+    assert res.one("fresh_issue_amount_derived", price=LOWER).value == D("95000000")
+    assert res.one("issue_size", price=UPPER).value == D("150000000")                      # (10 lakh + 5 lakh) x 100
+    assert res.one("post_issue_shares", price=UPPER).value == D("10000000")
+    assert res.one("free_float_post_issue", price=UPPER).value == D("0.15")
+    assert res.one("pe", price=UPPER, basis=C).value == D("50")
+    after = res.one("post_issue_net_worth", price=UPPER, basis=C)
+    assert after.value == D("400000000") and "expenses, which are not printed" in after.note
+
+
+def test_an_offer_for_sale_stated_as_an_amount_keeps_the_amount_and_derives_the_shares():
+    values = [Value("issue.type", "ofs"), Value("issue.fresh_issue_amount", None, not_applicable=True),
+              Value("issue.fresh_issue_shares", None, not_applicable=True), Value("issue.ofs_shares", None),
+              Value("issue.ofs_amount", D("28300000000")), Value("issue.price_band_lower", D("290")),
+              Value("issue.price_band_upper", D("307")), Value("shareholding.pre_issue_shares", D("1000000000")),
+              *SPLIT, Value("issue.employee_reservation_shares", None, not_applicable=True),
+              Value("issue.shareholder_reservation_shares", None, not_applicable=True)]
+    res = run(values)
+    assert {r.value for r in res.find("issue_size")} == {D("28300000000")}                # the printed amount, exactly
+    assert res.one("full_book_size", price=UPPER).value == D("28300000000") * D("0.7")
+    shares = res.one("ofs_shares_derived", price=UPPER).value
+    assert shares == D("28300000000") / D("307")
+    assert res.one("free_float_post_issue", price=UPPER).value == shares / D("1000000000")
+    assert res.one("post_issue_shares").value == D("1000000000")                          # no fresh issue: one value
+    assert res.one("retail_portion_shares", price=UPPER).value == (shares * D("0.35")).to_integral_value(ROUND_CEILING)
+
+
+def test_the_other_form_is_derived_only_where_it_is_not_printed():
+    keys = ("fresh_issue_amount_derived", "ofs_shares_derived", "employee_reservation_shares_derived",
+            "shareholder_reservation_shares_derived")
+    assert not [r for k in keys for r in run(tonbo()).find(k)]                             # nothing to derive
+    both = run([v for v in tonbo() if v.key not in ("issue.type", "issue.fresh_issue_amount")] + [
+        Value("issue.type", "both"), Value("issue.fresh_issue_shares", D("1000000")),
+        Value("issue.fresh_issue_amount", D("690000000"))])                                # both forms printed
+    assert not both.find("fresh_issue_amount_derived")
+    assert both.one("fresh_issue_shares", price=LOWER).value == D("1000000")
+    assert both.one("issue_size", price=LOWER).value == D("690000000") + D("12174046") * 665
 
 
 def test_post_issue_net_worth_ev_ebitda_and_pb():
@@ -542,8 +588,7 @@ def test_application_and_allotment_scenarios_follow_the_bank_working():
 
 
 def test_full_book_is_the_net_offer_less_the_maximum_anchor_portion():
-    res = run(tonbo() + [Value("issue.employee_reservation_shares", D("14000")),
-                         Value("issue.employee_discount", D("65"))])
+    res = run(tonbo() + SPLIT + RESERVED + [Value("issue.employee_discount", D("65"))])
     book = res.one("full_book_size", price=UPPER)
     assert book.value == D("5958422540.0")             # (852.09 cr - 14,000 x 635) x (1 - 50% x 60%) = 595.84 cr
     assert "anchor portion at its maximum" in book.note
@@ -627,6 +672,17 @@ def test_pat_attributable_equals_pat_only_on_the_wholly_owned_statement():
     yes = run(base + [Value("issuer.subsidiaries_wholly_owned", "yes")])
     assert yes.one("pat_attributable_derived", basis=C, period="FY26").value == D("18")
     assert yes.one("roe_computed", basis=C, period="FY26").value == D("0.18")
+    # or the balance sheet at the year's end shows no other holders: total equity is share capital and other equity
+    def equity(capital, other, total):
+        return [fin(k, as_at(FY26), v) for k, v in
+                (("equity_share_capital", capital), ("other_equity", other), ("total_equity", total))]
+
+    bare = [v for v in base if v.key not in ("financial.equity_share_capital", "financial.other_equity",
+                                             "financial.total_equity")]
+    shown = run(bare + equity("10", "90", "100"))
+    assert shown.one("pat_attributable_derived", basis=C, period="FY26").value == D("18")
+    others = run(bare + equity("10", "85", "100"))                     # 5 belongs to somebody else
+    assert others.one("pat_attributable_derived", basis=C, period="FY26").status == MS.UNSUPPORTED
     printed = run(financials() + [Value("issuer.subsidiaries_wholly_owned", "yes")])
     assert printed.one("roe_computed", basis=C, period="FY26").status == MS.CONFLICT_IN_INPUT  # 17 printed, PAT 18: a conflict
 
@@ -689,32 +745,51 @@ def test_promoter_pre_pct_is_cross_checked_against_the_shares_and_the_printed_va
 
 
 SPLIT = [Value("issue.qib_pct", D("0.50")), Value("issue.nib_pct", D("0.15")), Value("issue.retail_pct", D("0.35"))]
+RESERVED = [Value("issue.employee_reservation_shares", D("14000")),
+            Value("issue.shareholder_reservation_shares", None, not_applicable=True)]          # none for shareholders
 
 
-def test_qib_portion_max_is_the_net_offer_less_the_minimum_portions_and_only_for_an_offer_for_sale():
+def test_qib_portion_max_is_the_net_offer_less_the_retail_and_non_institutional_portions():
     """No document prints the QIB share count; the ad and the RHP print 'not more than 50% of the Net Offer' and
     the minimum portions. As the bank's working: retail and non-institutional rounded up, QIB the remainder."""
-    base = tonbo() + SPLIT + [Value("issue.employee_reservation_shares", D("14000")),
-                              Value("anchor.total_shares", D("3648013"))]
+    base = tonbo() + SPLIT + RESERVED + [Value("anchor.total_shares", D("3648013"))]
     res = run(base)
     qib = res.one("qib_portion_max")
     assert qib.value == D("6080022")             # 12,160,046 - 4,256,017 - 1,824,007 (a plain 50% floor is 6,080,023)
-    assert qib.input_args == ("offer", "employee", "kind", "retail_pct", "nib_pct")
+    assert qib.input_args == ("ofs", "fresh", "employee", "shareholder", "retail_pct", "nib_pct")
     share = res.one("anchor_share_of_qib")
     assert "metric.qib_portion_max" in [v.key for v in share.inputs]
     assert abs(share.value - D("0.6")) < D("0.000001")
     odd = run([v for v in base if v.key != "issue.ofs_shares"] + [Value("issue.ofs_shares", D("12174047"))])
     assert odd.one("qib_portion_max").value == D("6080022")                              # the extra share: QIB
-    both = run([v for v in base if v.key != "issue.type"] + [Value("issue.type", "both")])
-    assert both.one("qib_portion_max").status == MS.UNSUPPORTED                          # needs the fresh shares
+    unread = run([v for v in base if v.key not in ("issue.type", "issue.fresh_issue_amount")]
+                 + [Value("issue.type", "both")])
+    assert {r.status for r in unread.find("qib_portion_max")} == {MS.UNSUPPORTED}        # needs the fresh shares
+    unknown = run([v for v in base if v.key != "issue.shareholder_reservation_shares"])
+    assert unknown.one("qib_portion_max").status == MS.UNSUPPORTED                       # what is set aside: unknown
     printed = run(base + [Value("issue.qib_portion_shares", D("6080022"))])               # printed wins, agrees
     assert "issue.qib_portion_shares" in [v.key for v in printed.one("anchor_share_of_qib").inputs]
     spec = load_registry()["qib_portion_max"]
-    assert spec.excel.startswith('=IF({kind}="ofs",({offer}-{employee})-ROUNDUP(')
+    assert spec.excel.startswith("=(N({ofs})+{fresh}-N({employee})-N({shareholder}))-ROUNDUP(")
+
+
+def test_category_split_leaves_out_what_is_reserved_for_employees_and_shareholders():
+    """A listed parent's issue: a fresh issue in shares, both reservations stated as amounts (synthetic figures)."""
+    res = run([Value("issue.type", "fresh"), Value("issue.ofs_shares", None, not_applicable=True),
+               Value("issue.fresh_issue_shares", D("10000000")), Value("issue.fresh_issue_amount", None),
+               Value("issue.price_band_lower", D("90")), Value("issue.price_band_upper", D("100")),
+               Value("issue.employee_reservation_amount", D("9000000")), Value("issue.employee_discount", D("10")),
+               Value("issue.employee_reservation_shares", None), Value("issue.shareholder_reservation_shares", None),
+               Value("issue.shareholder_reservation_amount", D("90000000")), *SPLIT])
+    assert res.one("employee_reservation_shares_derived", price=UPPER).value == D("100000")          # 90 lakh / (100 - 10)
+    assert res.one("shareholder_reservation_shares_derived", price=UPPER).value == D("900000")
+    assert res.one("retail_portion_shares", price=UPPER).value == D("3150000")                       # 35% of 90 lakh shares
+    assert res.one("qib_portion_max", price=UPPER).value == D("4500000")
+    assert res.one("full_book_size", price=UPPER).value == (D("999000000") - D("9000000") - D("90000000")) * D("0.7")
 
 
 def test_category_split_follows_the_bank_working():
-    res = run(tonbo() + SPLIT + [Value("issue.employee_reservation_shares", D("14000"))])
+    res = run(tonbo() + SPLIT + RESERVED)
     assert res.one("retail_portion_shares").value == D("4256017")       # 35% of 12,160,046 = 4,256,016.1, up
     assert res.one("nib_portion_shares").value == D("1824007")          # 15%: 1,824,006.9, up
     assert res.one("nib1_shares").value == D("608002")                  # one-third, down

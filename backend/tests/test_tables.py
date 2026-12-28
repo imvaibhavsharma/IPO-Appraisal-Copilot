@@ -17,8 +17,12 @@ from app.pipeline.s2_parse.text_layer import page_words
 from app.pipeline.s2_parse.tables import (
     Row,
     Table,
+    _header_extent,
+    _made_whole,
     _phrases,
+    _regroup,
     assign_groups,
+    build_table,
     extract_tables,
     find_unit,
     is_value,
@@ -125,6 +129,187 @@ def test_spanning_header_reaches_every_column_it_covers():
     assert table.header_gaps == []
 
 
+def heads(*columns):
+    """Per column {header row: phrase}; a phrase is (height, left, right, text), the same one for all it spans."""
+    return [{}, *[{r: p for r, p in enumerate(c) if p} for c in columns]]
+
+
+JUNE, MARCH = (9, 205, 345, "Three months ended June 30,"), (9, 396, 485, "Fiscal ended March 31,")
+
+
+def year(x, text):
+    return (20, x, x + 18, text)
+
+
+def test_a_heading_never_holds_the_same_year_twice_the_outer_column_is_its_neighbours():
+    """Jio Platforms prints June 2026 and 2025, then March 2026, 2025 and 2024, and the box of the first heading ends
+    inside the third column: read by position alone, March 2026 would be a second June 2026."""
+    h = heads((JUNE, year(216, "2026")), (JUNE, year(282, "2025")), (JUNE, year(349, "2026")), (MARCH, year(415, "2025")),
+              (MARCH, year(480, "2024")))
+    assert _regroup(h, [1, 2, 3, 4, 5])
+    assert [h[c][0][3] for c in range(1, 6)] == [JUNE[3], JUNE[3], MARCH[3], MARCH[3], MARCH[3]]
+    # the other way round: the last June column taken by the March heading
+    h = heads((JUNE, year(216, "2026")), (MARCH, year(282, "2025")), (MARCH, year(349, "2026")), (MARCH, year(415, "2025")))
+    assert _regroup(h, [1, 2, 3, 4]) and h[2][0] == JUNE
+
+
+def test_one_year_printed_over_two_columns_stays_one_period():
+    """An amount and its percentage share one printed year: nothing is moved, nor where two moves would do."""
+    both = year(240, "2026")
+    h = heads((JUNE, both), (JUNE, both), (MARCH, year(349, "2025")), (MARCH, year(415, "2024")))
+    assert not _regroup(h, [1, 2, 3, 4]) and h[2][0] == JUNE
+    first, last = (9, 60, 90, "Quarter"), (9, 500, 560, "Fiscal")
+    h = heads((first, year(60, "2023")), (JUNE, year(216, "2026")), (JUNE, year(282, "2026")), (last, year(500, "2024")))
+    assert not _regroup(h, [1, 2, 3, 4]) and h[2][0] == h[3][0] == JUNE
+
+
+def two_dates_in_one_column(*figures):
+    """A column the finder left whole, headed with two dates, over lines of the figures given."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    rows = [["Particulars", "", "March 31, 2024"], *([f"Line {n} of the table", "", "7.40"] for n in range(len(figures)))]
+    draw_table(page, rows, edges=[60, 220, 420, 500], bold_rows={0})
+    for r, line in enumerate([("March 31, 2026", "March 31, 2025"), *figures]):
+        for right, text in zip((310, 410), line, strict=False):
+            font = "hebo" if r == 0 else "helv"
+            page.insert_text((right - pymupdf.get_text_length(text, fontname=font, fontsize=8), 100 + (r + 1) * ROW_H - 4.5),
+                             text, fontsize=8, fontname=font)
+    return page_tables(doc[0], 0)[0]
+
+
+def test_two_dates_over_two_figures_on_every_one_of_a_few_lines_are_two_columns():
+    t = two_dates_in_one_column(("9.19", "8.45"), ("8.88", "8.12"))
+    assert [c[0] for c in t.columns[1:]] == ["March 31, 2026", "March 31, 2025", "March 31, 2024"]
+    assert [r.cells for r in t.rows] == [["9.19", "8.45", "7.40"], ["8.88", "8.12", "7.40"]]
+    t = two_dates_in_one_column(("9.19", "8.45"), ("8.88",))                  # which year the single figure is of: not known
+    assert len(t.columns) == 3
+
+
+def built(rows, edges=(0, 200, 280, 360), cells=(), **kw):
+    """A table from its printed cells; "\\n" in a cell is a line break, "\\t" moves to the cell's second half. Letters are
+    4 points wide, nothing is bold."""
+    words, bands, y = [], [], 0.0
+    for row in rows:
+        lines = max(len(c.split("\n")) for c in row)
+        bands.append((y, y + 10 * lines + 4))
+        for c, text in enumerate(row):
+            for n, line in enumerate(text.split("\n")):
+                for half, part in enumerate(line.split("\t")):
+                    x = edges[c] + 2.0 + half * (edges[c + 1] - edges[c]) / 2
+                    for w in part.split():
+                        words.append((x, y + 2 + 10 * n, x + 4 * len(w), y + 10 + 10 * n, w))
+                        x += 4 * len(w) + 2
+        y = bands[-1][1]
+    return build_table(bands, list(edges), words, page_index=0, table_no=0, bbox=(0, 0, edges[-1], y), bold=[], cells=cells, **kw)
+
+
+def read(t):
+    return [(r.label, r.cells) for r in t.rows]
+
+
+def test_a_plain_header_is_known_by_its_words_and_particulars_heads_the_labels():
+    t = built([["Particulars", "30", "June, 2026"], ["Total income", "10.00", "20.00"]])
+    assert t.header_rows == 1 and t.columns[0] == ("Particulars",) and read(t) == [("Total income", ["10.00", "20.00"])]
+    t = built([["Particulars", "As at", "As at"], ["", "March 31, 2026", "March 31, 2025"], ["Total assets", "10.00", "20.00"]])
+    assert t.columns[1:] == [("As at", "March 31, 2026"), ("As at", "March 31, 2025")]
+
+
+def test_a_title_printed_inside_the_frame_stands_above_the_table():
+    t = built([["Restated Statement of Assets and Liabilities", "", ""], ["Particulars", "March 31, 2026", "March 31, 2025"],
+               ["Total assets", "10.00", "20.00"]])
+    assert t.text_above == "Restated Statement of Assets and Liabilities" and t.columns[1] == ("March 31, 2026",)
+    assert read(t) == [("Total assets", ["10.00", "20.00"])]
+
+
+def test_a_running_page_title_inside_the_frame_is_no_heading():
+    """Anjali LabTech draws the frame round the page's running title too; its columns are headed three rows further down."""
+    t = built([["Example Limited", "CIN:", "U32112GJ2021PLC122609"],
+               ["Statement of Cash Flows", "(In INR", "Millions, unless stated)"],
+               ["Particulars", "Year ended", "Year ended"], ["", "31 March 2026", "31 March 2025"],
+               ["Net cash used", "1.00", "2.00"]])
+    assert t.columns[1:] == [("Year ended", "31 March 2026"), ("Year ended", "31 March 2025")] and t.header_rows == 4
+    assert t.text_above.split("\n")[1].startswith("Statement of Cash Flows") and read(t) == [("Net cash used", ["1.00", "2.00"])]
+
+
+def test_a_title_over_a_group_of_rows_is_no_part_of_the_header():
+    """Swara Baby prints "Financial Measures" across the columns, right below their dates."""
+    dates = ["Measures", "Unit", "For the three months ended June 30, 2026", "Fiscal 2026"]
+    body = ["Revenue from operations", "₹ millions", "3,228.84", "11,639.00"]
+    assert _header_extent([dates, ["", "", "Financial", "Measures"], ["", "", "GAAP", "Measures"], body],
+                          [True, True, True, False]) == (1, [])
+    # what a column holds is part of its heading
+    assert _header_extent([dates, ["", "", "Proforma", "Restated"], body], [True, True, False]) == (2, [])
+
+
+def test_serial_numbers_and_labels_indented_into_their_own_column():
+    edges = (0, 40, 220, 300, 380)
+    t = built([["Sr. No.", "Particulars", "March 31, 2026", "March 31, 2025"], ["1", "Revenue from operations", "10.00", "20.00"],
+               ["2", "Other income", "1.00", "2.00"], ["3", "Total income", "11.00", "22.00"]], edges)
+    assert [r.label for r in t.rows] == ["Revenue from operations", "Other income", "Total income"]
+    assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)]
+    t = built([["Particulars", "", "March 31, 2026", "March 31, 2025"], ["Current assets", "", "", ""],
+               ["", "Inventories", "1.00", "2.00"], ["", "Trade receivables", "3.00", "4.00"],
+               ["", "Other assets", "5.00", "6.00"],
+               ["Total current assets", "", "9.00", "12.00"]], (0, 90, 220, 300, 380))
+    assert [r.label for r in t.rows] == ["Current assets", "Inventories", "Trade receivables", "Other assets",
+                                         "Total current assets"]
+    assert t.rows[1].cells == ["1.00", "2.00"]
+
+
+def test_a_label_that_runs_over_the_edge_of_the_numbers_column_is_one_label():
+    """Krishna Buildspace: "(a)" stands in a narrow column of its own, "Revenue from operations" runs over its edge."""
+    def lines(second, *cells):
+        return [["", "Particulars", "March 31, 2026", "March 31, 2025"], ["Income", "", "", ""],
+                ["Revenue from operations", "", "10.00", "20.00"], ["Other income", "", "1.00", "2.00"],
+                ["(a)", "Cost of materials", "5.00", "6.00"], ["(b)", "Other expenses", "2.00", "3.00"],
+                [second, *cells, "4.00", "13.00"], ["(a)", "Owners of the parent", "3.00", "9.00"]]
+    t = built(lines("Profit for the year", ""), (0, 31, 220, 300, 380))
+    assert [r.label for r in t.rows] == ["Income", "Revenue from operations", "Other income", "(a) Cost of materials",
+                                         "(b) Other expenses", "Profit for the year", "(a) Owners of the parent"]
+    assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)] and t.rows[-1].cells == ["3.00", "9.00"]
+    # words of its own beside the next column's words: two columns
+    t = built([["Particulars", "Nature", "March 31, 2026", "March 31, 2025"], ["Rent", "Paid to", "1.00", "2.00"],
+               ["Fees", "Received", "3.00", "4.00"], ["Loans", "Given to", "5.00", "6.00"]], (0, 90, 220, 300, 380))
+    assert [(r.label, r.cells[0]) for r in t.rows][-3:] == [("Rent", "Paid to"), ("Fees", "Received"), ("Loans", "Given to")]
+
+
+def test_lines_the_finder_left_in_one_row_are_rows_of_their_own():
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"],
+               ["Inventories\nTrade receivables\nOther assets", "1.00\n3.00\n5.00", "2.00\n4.00\n6.00"]])
+    assert read(t) == [("Inventories", ["1.00", "2.00"]), ("Trade receivables", ["3.00", "4.00"]),
+                       ("Other assets", ["5.00", "6.00"])]
+    # a heading and its first line in one cell: the figures belong to the line they stand beside
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"], ["Current assets\n(a) Inventories", "\n1.00", "\n2.00"]])
+    assert read(t) == [("Current assets", ["", ""]), ("(a) Inventories", ["1.00", "2.00"])]
+
+
+def test_a_heading_cut_off_from_its_column_by_a_rule_heads_the_figures_beside_it():
+    t = built([["Particulars", "March 31, 2026", "", "March 31, 2025"], ["Inventories", "", "1,000.00", "2,000.00"],
+               ["Total assets", "", "9,000.00", "8,000.00"]], (0, 200, 280, 330, 410))
+    assert t.columns == [("Particulars",), (), ("March 31, 2026",), ("March 31, 2025",)] and t.header_gaps == []
+
+
+def test_a_column_that_kept_only_a_part_of_its_heading_gets_all_of_it_from_the_empty_column_beside_it():
+    t = built([["Particulars", "AS AT", "AS AT", "AS AT"], ["", "31st March 2026", "", "31st March 2025"],
+               ["Inventories", "", "1,000.00", "2,000.00"], ["Total assets", "", "9,000.00", "8,000.00"]],
+              (0, 200, 280, 330, 410))
+    assert t.columns[1:] == [(), ("AS AT", "31st March 2026"), ("AS AT", "31st March 2025")]
+
+
+def test_an_empty_column_never_gives_its_date_to_a_column_with_a_date_of_its_own():
+    t = built([["Particulars", "As at", "As at", "As at"], ["", "March 31, 2026", "March 31, 2025", "March 31, 2024"],
+               ["Inventories", "", "1,000.00", "2,000.00"], ["Total assets", "", "9,000.00", "8,000.00"]],
+              (0, 200, 280, 360, 440))
+    assert t.columns[1:] == [("As at", "March 31, 2026"), ("As at", "March 31, 2025"), ("As at", "March 31, 2024")]
+
+
+def test_columns_without_a_rule_between_them_are_parted_with_their_dates():
+    t = built([["Particulars", "March 31, 2026\tMarch 31, 2025"], ["Inventories", "1,000.00\t2,000.00"],
+               ["Trade receivables", "3,000.00\t4,000.00"], ["Other assets", "5,000.00\t6,000.00"]], (0, 200, 360))
+    assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)] and t.header_gaps == []
+    assert [r.cells for r in t.rows] == [["1,000.00", "2,000.00"], ["3,000.00", "4,000.00"], ["5,000.00", "6,000.00"]]
+
+
 def test_header_row_labelling_only_some_columns_is_reported_not_guessed():
     with pymupdf.open(stream=statement_pdf(sparse=True), filetype="pdf") as doc:
         [table] = page_tables(doc[0], 0)
@@ -150,6 +335,21 @@ def test_continued_table_joined_by_matching_headers():
     tr = cells[("Trade receivables", ("As at June 30,", "2026"))]
     assert tr.text == "512.10" and tr.page_index == 1
     assert tr.row_groups == ("ASSETS", "Current assets")           # groups carry across the page break
+
+
+@pytest.mark.parametrize("again, joined", [
+    (("As at March", "31, 2026"), True),                            # the same words, however they break into lines
+    (("AS AT", "MARCH 31, 2026"), True), (("As at", "March 31, 2025"), False)])
+def test_a_repeated_heading_may_break_into_lines_differently(again, joined):
+    def page(i, heading, label):
+        t = built([["Particulars", "March 31, 2026"], [label, "1,000.00"]], (0, 200, 280))
+        t.columns, t.page_index, t.pages, t.last_on_page = [("Particulars",), heading], i, [i], True
+        for r in t.rows:
+            r.page_index = i
+        return t
+
+    tables = join_continued([page(4, ("As at", "March 31, 2026"), "Inventories"), page(5, again, "Trade receivables")])
+    assert [t.pages for t in tables] == ([[4, 5]] if joined else [[4], [5]])
 
 
 def test_continued_table_without_repeated_header_joined_on_column_positions():
@@ -391,3 +591,95 @@ def test_stacked_header_lines_never_merge_backwards():
     words = [(478, 359, 504, 369, "March"), (506, 359, 517, 369, "31,"), (488, 369, 506, 379, "2024"),
              (310, 373.5, 331, 383.5, "2026*")]
     assert [p[3] for p in _phrases(words)] == ["March 31,", "2024", "2026*"]
+
+
+def test_a_raised_footnote_mark_stays_on_its_line():
+    """Ujin Pharma, page 460: "Return on capital employed(7)" with the raised mark lifting the box of its word, and
+    the unit printed on the label's first line, the figures on its second."""
+    from app.pipeline.s2_parse.tables import Row, _text, merge_wrapped
+
+    label = [(80, 100.0, 105, 110, "Return"), (107, 100.0, 117, 110, "on"), (119, 100.0, 145, 110, "capital"),
+             (147, 98.2, 190, 109.4, "employed(7)")]
+    assert _text(label) == "Return on capital employed(7)"
+    rows = [Row(page_index=0, label="Return on", indent=80.0, cells=["%", "", ""], boxes=[(200, 1, 210, 9), None, None]),
+            Row(page_index=0, label="capital employed(7)", indent=80.0, cells=["", "8.98", "19.05"],
+                boxes=[None, (220, 1, 240, 9), (250, 1, 270, 9)])]
+    [row] = merge_wrapped(rows)
+    assert row.label == "Return on capital employed(7)" and row.cells == ["%", "8.98", "19.05"]
+    assert row.boxes == [(200, 1, 210, 9), (220, 1, 240, 9), (250, 1, 270, 9)]
+
+
+def test_a_total_without_words_above_the_next_heading_is_a_row_of_its_own():
+    """Molbio p296: the figures stand above the words "Current liabilities" in one grid row."""
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"], ["Borrowings", "2,000.00", "1,000.00"],
+               ["Provisions", "822.89", "500.00"], ["\nCurrent liabilities", "2,822.89\n", "1,500.00\n"],
+               ["Borrowings", "7.00", "8.00"]])
+    assert read(t)[2:4] == [("", ["2,822.89", "1,500.00"]), ("Current liabilities", ["", ""])]
+    # words that name no heading keep the figures printed beside or above them
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"], ["Provisions", "822.89", "500.00"],
+               ["\nOther payables", "2,822.89\n", "1,500.00\n"], ["Borrowings", "7.00", "8.00"]])
+    assert ("Other payables", ["2,822.89", "1,500.00"]) in read(t)
+
+
+def test_headings_of_a_header_an_inferred_edge_cuts_go_to_the_columns_in_order():
+    """Encube p337, at its printed positions: FY26's and FY25's headings stand in a drawn column of their own, left of
+    their figures, and the edge inferred between the last two columns' figures cuts the last heading."""
+    def words_at(y, *placed):
+        return [(x, y, x + w, y + 7, text) for x, w, text in placed]
+
+    days = ((262, "30th"), (330, "30th"), (404, "31st"), (473, "31st"), (541, "31st"))
+    header = words_at(80, *[(x, 10, day) for x, day in days],
+                      *[(x, 16, month) for x, month in ((274, "September"), (342, "September"), (414, "March"), (483, "March"),
+                                                        (551, "March"))]) + \
+        words_at(88, *[(x, 10, year) for x, year in ((274, "2026"), (342, "2025"), (411, "2026"), (479, "2025"), (548, "2024"))])
+    body, bands = [], [(79, 86), (86, 94)]
+    for n, label in enumerate(("Depreciation", "Amortisation", "Interest", "Provisions")):
+        y = 95 + 8 * n
+        body += words_at(y, (33, 40, label), *[(right - 14, 14, text) for right, text in (
+            (310, "403"), (379, "356"), (447, "722"), (516, "649"), (584, "505"))])
+        bands.append((y - 1, y + 7))
+    t = build_table(bands, [25, 242, 321, 392, 431, 461, 500, 586], header + body, page_index=0, table_no=0,
+                    bbox=(25, 79, 586, 128), bold=[])
+    held = [h for c, h in enumerate(t.columns) if c and any(r.cells[c - 1] for r in t.rows)]
+    assert held == [("30th September", "2026"), ("30th September", "2025"), ("31st March", "2026"), ("31st March", "2025"),
+                    ("31st March", "2024")]
+
+
+def test_a_unit_note_that_runs_across_the_cells_belongs_to_the_header():
+    """Gaja p72 prints "(All amounts are in ₹ million, except share data)" over two lines across three columns."""
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"],
+               ["", "(All amounts are\nexcept share data", "in ₹ million,\nand as stated)"],
+               ["Total income", "10.00", "20.00"]])
+    assert t.unit == "₹ million" and t.header_rows == 2 and read(t) == [("Total income", ["10.00", "20.00"])]
+    assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)]
+
+
+def test_a_word_a_narrow_heading_broke_is_made_whole():
+    assert _made_whole("Fiscal 2026 (Consolidat ed)") == "Fiscal 2026 (Consolidated)"
+    assert _made_whole("(Standalo ne)") == "(Standalone)" and _made_whole("Total of") == "Total of"
+
+
+@pytest.mark.parametrize("again, joined", [(("As at Fiscal 2026",), True), (("As at Fiscal 2025",), False)])
+def test_a_repeated_heading_may_be_shorter(again, joined):
+    """Sunshine Pictures heads the first page "As At Fiscal 2026 Standalone" and the next "As At Fiscal 2026"."""
+    def page(i, heading, label):
+        t = built([["Particulars", "March 31, 2026"], [label, "1,000.00"]], (0, 200, 280))
+        t.columns, t.page_index, t.pages, t.last_on_page = [("Particulars",), heading], i, [i], True
+        for r in t.rows:
+            r.page_index = i
+        return t
+
+    tables = join_continued([page(4, ("As At Fiscal 2026", "Standalone"), "Inventories"), page(5, again, "Trade receivables")])
+    assert [t.pages for t in tables] == ([[4, 5]] if joined else [[4], [5]])
+
+
+@pytest.mark.parametrize("title, kept", [("CAPITALISATION STATEMENT", True), ("Example Limited", False)])
+def test_a_statement_named_at_the_very_top_of_the_page_is_no_running_header(title, kept):
+    doc = pymupdf.open()
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((60, 30), title, fontname="hebo", fontsize=8)
+    page.insert_text((60, 80), "derived from our Restated Consolidated Financial Information", fontsize=8)
+    draw_table(page, [["Particulars", "Pre-Issue as at", "Adjusted", ""], ["Total borrowings", "3,714.02", "1.00", "2.00"]],
+               bold_rows={0})
+    [table] = page_tables(doc[0], 0)
+    assert (title in table.text_above) is kept and "derived from" in table.text_above

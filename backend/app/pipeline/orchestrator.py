@@ -53,13 +53,15 @@ from app.pipeline.s4_extract import (
     exposure,
     headings,
     industry_map,
+    eps_note,
     kpi_table,
     peers,
     table_reader,
     text_fields,
     vision_reader,
 )
-from app.pipeline.s4_extract.period_basis import find_basis_statements
+from app.pipeline.s4_extract.period_basis import basis_disagreements, find_basis_statements
+from app.pipeline.s4_extract.statement_pages import statement_pages
 from app.pipeline.s5_validate.availability import mark_availability
 from app.pipeline.s5_validate import confidence, snapshots
 from app.pipeline.s5_validate.resolver import resolve_case
@@ -159,7 +161,7 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             classify_document(session, storage, doc)
         with timed(out.timings, "s4_extract"):          # a `continue` inside still records the time
             text_pages = text_fields.load_pages(session, storage, doc)
-            res = text_fields.extract_document(doc.doc_type, text_pages, declared_date=doc.document_date)
+            res = cover = text_fields.extract_document(doc.doc_type, text_pages, declared_date=doc.document_date)
             out.text_candidates += len(text_fields.store_candidates(session, case_id, doc, res))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
             if doc.doc_type == DocumentType.ANCHOR_FILING:
@@ -169,7 +171,8 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
             if doc.doc_type not in OFFER:
                 continue
-            res = peers.extract_peers(text_pages)
+            issuer = next((c.value for c in cover.candidates if c.field_name == "issuer.legal_name"), None)
+            res = peers.extract_peers(text_pages, issuer=issuer)
             out.text_candidates += len(text_fields.store_candidates(
                 session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
@@ -180,24 +183,33 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             data = storage.get(doc.storage_path)
             with pymupdf.open(stream=data, filetype="pdf") as pdf:
                 found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
-                res = headings.extract_headings(pdf)
+                res = headings.extract_headings(pdf, [p.page_index for p in text_pages if p.section == headings.SECTION])
             out.text_candidates += len(text_fields.store_candidates(
                 session, case_id, doc, res, code_version=headings.CODE_VERSION, action="document.headings_read"))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
+            out.issues += [f"{doc.file_name} p{page}: {reason}" for page, reason in basis_disagreements(found)]
             if doc.doc_type == DocumentType.RHP or basis_doc is None:
                 statements, basis_doc = found, doc
             read_pages: dict[int, tuple[str, ...]] = {}
             for section, only in TABLE_SECTIONS.items():
-                table_pages = [p.page_index for p in pages if p.section == section]
-                read = table_reader.read_tables(extract_tables(data, table_pages), found, only=only)
+                wanted = statement_pages(((p.page_index, p.words) for p in text_pages if p.section == section), only)
+                read = table_reader.read_tables(extract_tables(data, wanted.pages), found, only=only,
+                                                notes_before=wanted.notes_before, issuer=issuer)
                 out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
                 read_pages.update({c.page_index: only for c in read.candidates})
-            kpi_pages = [p.page_index for p in pages if p.section in kpi_table.SECTIONS]
+            kpi_pages = kpi_table.kpi_pages((p.page_index, p.words) for p in text_pages if p.section in kpi_table.SECTIONS)
             if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
-                read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found)
+                read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found, issuer=issuer)
                 out.table_candidates += len(table_reader.store_candidates(
                     session, case_id, doc, read, code_version=kpi_table.CODE_VERSION, action="document.kpis_read"))
+                out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
+            eps_pages = eps_note.share_count_pages((p.page_index, p.words) for p in text_pages if p.section == eps_note.SECTION)
+            if eps_pages:                                  # the shares behind the basic EPS, for accounting check 4
+                units = eps_note.page_units((p.page_index, p.words) for p in text_pages if p.page_index in eps_pages)
+                read = eps_note.read_eps_notes(extract_tables(data, eps_pages), found, issuer=issuer, units=units)
+                out.table_candidates += len(table_reader.store_candidates(
+                    session, case_id, doc, read, code_version=eps_note.CODE_VERSION, action="document.eps_note_read"))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
         if doc.doc_type == DocumentType.RHP and read_pages:
             with timed(out.timings, "s4_vision"):
@@ -251,19 +263,20 @@ def _read_promoter_rows(session: Session, storage: Storage, case_id: Any, docs: 
 
 def _read_promoter_offered(session: Session, storage: Storage, case_id: Any, docs: list[Document],
                            out: ExtractionSummary) -> int:
-    """Shares the promoters and the promoter group offer for sale, from the latest RHP's cover offer sentence,
-    checked against the resolved offer for sale share count (text_fields.promoter_offered); 0 when no RHP."""
+    """What the promoters and the promoter group offer for sale, from the latest RHP's cover, checked against the
+    resolved offer for sale, a share count or an amount (text_fields.promoter_offered); 0 when no RHP."""
     from app.models.enums import Availability
     from app.pipeline.s5_validate.resolver import latest_fields
 
     rhps = [d for d in docs if d.doc_type == DocumentType.RHP]
     if not rhps:
         return 0
-    ofs = next((f.value for f in latest_fields(session, case_id)
-                if f.field_name == "issue.ofs_shares" and f.availability == Availability.AVAILABLE), None)
+    sold = {f.field_name: f.value for f in latest_fields(session, case_id)
+            if f.field_name in ("issue.ofs_shares", "issue.ofs_amount") and f.availability == Availability.AVAILABLE
+            and isinstance(f.value, Decimal)}
     doc = rhps[-1]                                     # in ingestion order: the later RHP wins
     res = text_fields.promoter_offered(text_fields.load_pages(session, storage, doc),
-                                       ofs_shares=ofs if isinstance(ofs, Decimal) else None)
+                                       ofs_shares=sold.get("issue.ofs_shares"), ofs_amount=sold.get("issue.ofs_amount"))
     out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
     added = text_fields.store_candidates(session, case_id, doc, res, action="document.promoter_offered_read")
     out.text_candidates += len(added)

@@ -2,14 +2,19 @@
 # One row per item, in the bank's order of topics. Each value is a live link to its record's cell on the Inputs or
 # Calculations sheet, rounded for display only (the metric's catalogue `display`, or the row's own for a field):
 # crore truncated or rounded as the metric says, ratios as percentages to 2 decimals, lakh shares rounded down.
-# A band-dependent metric shows both ends. Nothing here is typed: a missing record says Not available.
+# A band-dependent metric shows both ends. Nothing here is typed: a missing record says Not available. A row marked
+# if_read is shown only when the documents print it (the form of the offer this issuer does not use is left out);
+# latest_full_year takes the last full financial year the case has.
 rows:
   - {heading: Issue}
   - {field: issue.price_band_lower, display: {unit: inr, dp: 2, rounding: half_up}}
   - {field: issue.price_band_upper, display: {unit: inr, dp: 2, rounding: half_up}}
   - {field: issue.face_value, display: {unit: inr, dp: 2, rounding: half_up}}
   - {field: issue.lot_size}
+  - {field: issue.fresh_issue_shares, if_read: true}
+  - {field: issue.fresh_issue_amount, if_read: true, display: {unit: crore, dp: 2, rounding: half_up}}
   - {field: issue.ofs_shares}
+  - {field: issue.ofs_amount, if_read: true, display: {unit: crore, dp: 2, rounding: half_up}}
   - {field: issue.employee_reservation_shares}
   - {field: issue.employee_discount, display: {unit: inr, dp: 2, rounding: half_up}}
   - {metric: issue_size}
@@ -27,7 +32,7 @@ rows:
   - {field: issue.listing_date}
   - {metric: days_money_blocked}
   - {heading: Valuation}
-  - {field: financial.pat, period: FY26, display: {unit: crore, dp: 2, rounding: truncate}}
+  - {field: financial.pat, latest_full_year: true, display: {unit: crore, dp: 2, rounding: truncate}}
   - {field: shareholding.pre_issue_shares}
   - {metric: post_issue_shares}
   - {metric: eps_annualised}

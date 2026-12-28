@@ -1,13 +1,41 @@
 # Row labels for method A (s4_extract/table_reader.py): which statement carries each financial field and the printed
-# row label it sits on. A label matches when the printed label, lower-cased with leading dashes and repeated spaces
-# removed, equals a listed label or is the listed label followed by a bracket (a unit, note or formula, e.g.
-# "Diluted earnings per share (face value of ₹ 2 each) (in ₹)"). Prefixes never match across words, so "Total
-# equity" does not match "Total equity and liabilities". A field matched twice in one table and column gives two
-# candidates: the resolver raises the conflict; nothing here picks.
-# A table's statement comes from its title (the text printed above it), else from its marker rows; a field is read
+# row label it sits on. Labels are compared in one canonical form, on both sides: lower case; no numbering ("XIV.",
+# "(a)"), no "restated" or "the"; "profit/(loss)" and "(loss)/profit" read as "profit", "period/year" as "year",
+# "income tax" and "taxes" as "tax", "per equity share" as "per share". A printed label matches when it equals a
+# listed one or is a listed one followed only by brackets, a formula or a note number ("Diluted earnings per share
+# (face value of ₹ 2 each) (in ₹)", "Total equity and liabilities (A)+(B)"). Prefixes never match across words, so
+# "Total equity" does not match "Total equity and liabilities". A field matched twice in one table and column gives
+# two candidates: the resolver raises the conflict; nothing here picks.
+# pattern: wording whose order varies, matched whole against the canonical label with brackets and slashes removed
+# ("net cash used in from operating activities").
+# under: a label that says too little alone ("Basic"), read only below a heading that contains the given words.
+# in_section: a line printed under the same words in two places ("Borrowings"), read only below the heading named, the
+# nearest above it among the statement's `sections` ("Non-current liabilities" or "Current liabilities").
+# above: a line that can be printed again after an adjustment (net cash flow, then the exchange difference, then the net
+# cash flow after it): the one above the named field's row is read.
+# fallback: other wordings in order of preference ("profit after tax" beside "profit for the year"), each read only
+# where the table prints none before it with a figure; "~" opens a pattern.
+# not_in: headings (names in `sections` or `subsections`, headings inside a section) the line is never read below
+# (non-current trade receivables are another line).
+# unless: words anywhere in the label that make it another line.
+# lead: the label may open with "Add:" or "Less:". The sign is stored as printed.
+# between: a freely worded line known by its place: below the row `from`, above the row of the field `to`.
+# right_below: a label that says nothing alone ("Total"), read only right below a row with the given wording.
+# headed_total: the label may stand as a heading over its parts; then the line below that adds them up is read.
+# one_part: the label may stand as a heading without figures over what it is made of ("Exceptional items" over "Impact
+# of new wages code"), down to the row of the field named here: in a column where only one of those lines has a
+# figure, that figure is read; where two have, no total is printed and nothing is. The line belongs above that row:
+# "exceptional items (net of tax)" below the profit before tax are another line.
+# sum_of: a section whose total some issuers print without any words: the row of figures alone below its lines is read
+# only if every figure is their sum.
+# sum_above: the same for a total printed without words right above the `heading` of the next part: read only if every
+# figure is the sum of the lines from `since` on ("Net cash generated from operations", less the tax paid).
+# A table's statement comes from its title (a line printed above it), else from its marker rows; a field is read
 # only from a table of its own statement, so "Finance costs" in a cash flow's adjustments is never the P&L line.
-# Field keys and types are in fields.yaml; this file only says where each field is printed. Spaces around a slash
-# are ignored ("Profit / (Loss)" reads as "profit/(loss)").
+# prose: true: the statement is named in a sentence above the table rather than by a title of its own.
+# dated_markers: marker rows that count only in a table whose every column names a period end and that lists no bank
+# facilities: "Total borrowings" over sanctioned and drawn limits, guarantees included, is another figure.
+# Field keys and types are in fields.yaml; this file only says where each field is printed.
 # other_financial_information: the accounting ratios, non-GAAP reconciliations (EBITDA, net debt) and the
 # capitalisation statement, printed outside the restated statements; read only from the Other financial information
 # section, where only this statement is read (MD&A tables never give a second P&L). stock: true marks a line read
@@ -17,62 +45,164 @@
 # "Cash and bank balances" (Tonbo). A broader balance sheet label is never mapped to it.
 # Not printed by every issuer, and never derived here: PAT attributable to owners (no non-controlling interest
 # split in a P&L without one) and total borrowings per year (current + non-current is a sum, not a printed line).
-suffixes: ["(", "of face value"]                     # what may follow a listed label
+suffixes: ["of face value", "of nominal value", "of par value",          # words that may follow a listed label
+           "computed on the basis of profit for the year attributable"]
 statements:
   balance_sheet:
     titles: ["statement of assets and liabilities", "balance sheet", "statement of financial position"]
     markers: ["total assets", "total equity and liabilities"]
+    sections:
+      non_current_liabilities: "non-current liabilities"
+      current_liabilities: "current liabilities"
+      non_current_assets: "non-current assets"
+      current_assets: "current assets"
+      other: "assets|equity|total (?:non-current|current) (?:liabilities|assets)|total equity"
+    subsections:
+      other_payables: "other payables?"
+      trade_payables: "trade payables?"
   profit_and_loss:
-    titles: ["statement of profit and loss", "profit and loss", "statement of profit & loss"]
+    titles: ["statement of profit and loss", "profit and loss"]
     markers: ["revenue from operations", "total income"]
+    sections:
+      profit_to: "(?:of total comprehensive income above,? )?(?:net )?(?:profit|income) (?:(?:for year|after tax|for year after tax|after tax for year) )?(?:is )?attribut(?:able|ed|e)(?: to)?"
+      other: ".*comprehensive (?:income|loss|profit).*attribut.*"
   cash_flow:
-    titles: ["statement of cash flows", "statement of cash flow", "cash flow statement"]
-    markers: ["cash flow from operating activities", "cash flows from operating activities"]
+    titles: ["statement of cash flows", "cash flow statement", "cash flow"]
+    markers: ["cash flow from operating activities"]
   other_financial_information:
+    prose: true
     titles: ["accounting ratios", "reconciliation of", "reconciles", "capitalisation statement",
              "capitalization statement"]
-    markers: ["ebitda", "net debt", "net worth"]
+    markers: ["ebitda", "net debt", "net worth",                     # a list: only where all of them are printed
+              ["current borrowings", "non-current borrowings", "total borrowings"]]
+    dated_markers: ["total borrowings"]
 fields:
-  financial.revenue_from_operations: {statement: profit_and_loss, labels: ["revenue from operations"]}
-  financial.other_income: {statement: profit_and_loss, labels: ["other income"]}
-  financial.total_income: {statement: profit_and_loss, labels: ["total income"]}
-  financial.finance_cost: {statement: profit_and_loss, labels: ["finance costs", "finance cost"]}
-  financial.total_expenses: {statement: profit_and_loss, labels: ["total expenses"]}
-  financial.exceptional_items: {statement: profit_and_loss, labels: ["exceptional items", "exceptional item",
+  financial.revenue_from_operations: {statement: profit_and_loss,
+                                      labels: ["revenue from operations", "revenue from operations, net",
+                                               "net revenue from operations", "income from operations"],
+                                      fallback: [["total revenue from operations", "revenue from operations, gross"]]}
+  financial.other_income: {statement: profit_and_loss, labels: ["other income", "other income, net"]}
+  financial.total_income: {statement: profit_and_loss, labels: ["total income", "total revenue"]}   # Schedule III, AS
+  financial.finance_cost: {statement: profit_and_loss, labels: ["finance costs", "finance charges", "finance expenses",
+                                                                "finance expense", "financial charges", "financial costs"]}
+  financial.total_expenses: {statement: profit_and_loss, labels: ["total expenses", "total expense",
+                                                                  "total expenditure"]}
+  financial.exceptional_items: {statement: profit_and_loss, lead: true, one_part: financial.pbt,
+                                pattern: "exceptional items?(?: (?:net|income|expenses?|gains?|loss(?:es)?|charges?))*",
+                                labels: ["exceptional items", "exceptional item", "total exceptional items",
                                 "exceptional items, net", "exceptional income", "exceptional gain", "exceptional gains",
                                 "exceptional expense", "exceptional expenses", "exceptional loss",
                                 "exceptional income/(expense)", "exceptional gain/(loss)", "exceptional (gain)/loss",
                                 "exceptional (income)/expense", "exceptional items - income/(expense)",
-                                "exceptional items - (income)/expense"]}   # the check's direction follows the label
-  financial.pbt: {statement: profit_and_loss,
-                  labels: ["restated profit before tax", "restated profit / (loss) before tax", "profit before tax"]}
-  financial.total_tax_expense: {statement: profit_and_loss, labels: ["total tax expense", "total tax expenses"]}
+                                "exceptional items - (income)/expense",
+                                "exceptional items gain/(loss)"]}   # the check's direction follows the printed label
+  financial.pbt: {statement: profit_and_loss, labels: ["profit before tax", "net profit before tax", "profit before tax for the year",
+                                                       "profit for the year before tax", "net profit for the year before tax"],
+                  fallback: [["profit before tax after exceptional items", "profit after exceptional items and before tax",
+                              "profit after exceptional items but before tax", "profit after exceptional item and before tax",
+                              "profit before tax and after exceptional items"],
+                             ["profit before tax from continuing operations", "profit from continuing operations before tax",
+                              "~(?:net )?profit before tax (?:for year )?from continuing operations?.*"],
+                             ["~profit before share (?:of|in) (?:net )?(?:profit|loss)(?!.*exceptional).* tax(?:es)?"]]}
+  financial.total_tax_expense: {statement: profit_and_loss,
+                                labels: ["total tax expense", "total tax expense/(credit)", "total tax expense/(benefit)",
+                                         "tax expense", "tax expense/(credit)", "tax expense/(benefit)", "net tax expense",
+                                         "total tax (expense)/credit", "total tax (expense)/benefit",
+                                         "total tax credit/(expense)"],   # the check's direction follows the printed label
+                                right_below: {row: "(?:deferred|current|earlier years?).*tax|tax.*(?:earlier|prior|previous) (?:years?|period)",
+                                              labels: ["total", "total tax", "total taxes"]}}
   financial.pat: {statement: profit_and_loss,
-                  labels: ["restated profit for the year, net of tax", "restated profit/(loss) for the period/year, net of tax",
-                           "restated profit for the period/year",
-                           "restated profit / (loss) for the year", "restated profit for the year",
-                           "profit for the year"]}
-  financial.basic_eps: {statement: profit_and_loss, labels: ["basic earnings per share", "basic eps"]}
-  financial.diluted_eps: {statement: profit_and_loss, labels: ["diluted earnings per share", "diluted eps"]}
+                  labels: ["profit for the year", "profit for the year, net of tax", "net profit for the year"],
+                  fallback: [["profit after tax", "profit after tax for the year", "profit for the year after tax",
+                              "profit (after tax) for the year", "net profit after tax", "net profit after tax for the year"],
+                             ["profit for the year from continuing operations", "profit after tax from continuing operations",
+                              "profit from continuing operations after tax", "profit from continuing operations"]]}
+  financial.pat_attributable_to_owners: {
+    statement: profit_and_loss, labels: ["profit attributable to owners"],
+    pattern: "(?:of total comprehensive income above )?(?:net )?profit (?:for year |after tax |for year after tax )?(?:is )?attributable to ?:? ?(?:equity |ordinary )?(?:owners?|share ?holders?|holders?)(?: (?:of )?(?:company|parent|parent company|holding company))?",
+    in_section: {section: profit_to, labels: ["owners", "owners of company", "owners of parent", "owners of parent company",
+                 "owners of holding company", "owner of company", "owner of parent", "owner of parent company", "equity holders of parent", "equity holders of company",
+                 "equity holders of holding company", "equity holders of parent company", "equity holders",
+                 "equity holder", "equity holder parent", "equity holder of parent", "equity holder of company",
+                 "equity shareholders of company", "equity shareholders of parent", "equity shareholders of holding company",
+                 "equity shareholders", "shareholders of company", "shareholders of parent", "shareholders of holding company",
+                 "equity owners of parent", "parent", "holding company"]}}
+  financial.share_of_associates: {
+    statement: profit_and_loss, lead: true, labels: ["share of profit of associates"],
+    pattern: "share (?:of|in) (?:net )?(?:profit|loss|results?) (?:(?:after tax|net of tax|for year) )*(?:of|in|from) (?!other comprehensive).{0,60}?(?:associates?|joint ventures?|jointly controlled|equity method|equity accounted).*|(?:profit|loss) (?:on account of|on|from) consolidation of (?:associates?|joint ventures?)"}
+  financial.profit_discontinued_operations: {
+    statement: profit_and_loss, labels: ["profit from discontinued operations", "profit from discontinued operations after tax"],
+    pattern: "(?:net )?(?:profit|loss) (?:(?:for year|after tax) )*from discontinued operations?(?: (?:after|net of) tax| for year)*"}
+  financial.basic_eps: {statement: profit_and_loss,
+                        labels: ["basic earnings per share", "basic eps", "basic and diluted earnings per share"],
+                        pattern: "(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? basic(?: and diluted)?|basic(?: and diluted)? (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
+                        fallback: [["~(?:basic(?: and diluted)? )?(?:earnings per share|eps)(?: basic(?: and diluted)?)? (?:from|for) continuing operations?"]],
+                        under: {heading: "per share", labels: ["basic", "basic and diluted", "basic/diluted", "basic per share",
+                                                               "basic and diluted per share", "basic/diluted per share"]}}
+  financial.diluted_eps: {statement: profit_and_loss,
+                          labels: ["diluted earnings per share", "diluted eps", "basic and diluted earnings per share"],
+                          pattern: "(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? (?:basic and )?diluted|(?:basic and )?diluted (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
+                          fallback: [["~(?:(?:basic and )?diluted )?(?:earnings per share|eps)(?: (?:basic and )?diluted)? (?:from|for) continuing operations?"]],
+                          under: {heading: "per share", labels: ["diluted", "basic and diluted", "basic/diluted", "diluted per share",
+                                                                 "basic and diluted per share", "basic/diluted per share"]}}
   financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
-  financial.total_equity: {statement: balance_sheet, labels: ["total equity"]}
-  financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company"]}
+  financial.total_equity: {statement: balance_sheet, labels: ["total equity", "sub total - equity", "total shareholders' funds",
+                                                              "total shareholders funds"]}
+  financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company",
+                                                              "reserves and surplus"]}
   financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
-  financial.inventories: {statement: balance_sheet, labels: ["inventories"]}
-  financial.trade_receivables: {statement: balance_sheet, labels: ["trade receivables"]}
+  financial.equity_share_capital: {statement: balance_sheet, labels: ["equity share capital", "share capital"]}
+  financial.non_controlling_interests: {statement: balance_sheet, labels: ["non-controlling interests", "non-controlling interest",
+                                        "minority interest", "minority interests"]}
+  financial.total_non_current_liabilities: {statement: balance_sheet, sum_of: non_current_liabilities, labels: ["total non-current liabilities",
+                                            "sub total - non-current liabilities"]}
+  financial.total_current_liabilities: {statement: balance_sheet, sum_of: current_liabilities, labels: ["total current liabilities",
+                                        "sub total - current liabilities"]}
+  financial.inventories: {statement: balance_sheet, not_in: [non_current_assets], labels: ["inventories", "inventory"]}
+  financial.trade_receivables: {statement: balance_sheet, not_in: [non_current_assets],
+                                labels: ["trade receivables", "trade receivable"]}
   financial.cash_and_equivalents: {statement: [balance_sheet, other_financial_information], stock: true,
                                    labels: ["cash and cash equivalents"]}
   financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
   financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth"]}
-  financial.total_borrowings: {statement: other_financial_information, stock: true, labels: ["total borrowings"]}
-  financial.current_borrowings: {statement: other_financial_information, stock: true, labels: ["current borrowings"]}
-  financial.non_current_borrowings: {statement: other_financial_information, stock: true,
-                                     labels: ["non-current borrowings"]}
-  financial.cfo: {statement: cash_flow,
-                  labels: ["net cash from operating activities", "net cash generated from operating activities",
-                           "net cash (used in) / generated from operating activities",
-                           "net cash generated from / (used in) operating activities"]}
-  financial.cash_closing: {statement: cash_flow,
-                           labels: ["cash and cash equivalents at the end of the year/period",
-                                    "cash and cash equivalents at the end of the period/year",
-                                    "cash and cash equivalents at the end of the year"]}
+  financial.total_borrowings: {statement: other_financial_information, stock: true,
+                               labels: ["total borrowings", "debt/total borrowings", "debt/total borrowing"]}
+  financial.current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
+                                 unless: "including (?:the )?(?:current|interest|accrued)|opening",
+                                 labels: ["current borrowings"],
+                                 in_section: {section: current_liabilities, labels: ["borrowings", "short-term borrowings"]}}
+  financial.non_current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
+                                     unless: "including (?:the )?(?:current|interest|accrued)|opening",
+                                     labels: ["non-current borrowings"],
+                                     in_section: {section: non_current_liabilities,
+                                                  labels: ["borrowings", "long-term borrowings"]}}
+  # Schedule III prints two lines and no total; the sum is calculated (calculations.yaml trade_payables_derived)
+  financial.trade_payables: {statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["trade payables", "trade payable", "total trade payables"]}
+  financial.trade_payables_msme: {
+    statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of micro enterprises and small enterprises"],
+    pattern: "(?:trade payables?:? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?dues? (?:of|to) )?(?:msmes?|micro(?: enterprises?| and| small| medium)*)(?:;? and)?"}
+  financial.trade_payables_others: {
+    statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
+    pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|other than (?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
+  # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
+  # says only "used in" is refused
+  financial.cfo: {statement: cash_flow, labels: ["net cash from operating activities"],
+                  pattern: "net cash (?:(?:(?:in|out)?flow|generated|provided|used|from|in|by|for|and|or|to) )+operating activit(?:y|ies)",
+                  sum_above: {since: "\\bcash (?:generated|used|flow|inflow|outflow)\\b.*\\boperations?\\b", heading: "^(?:net )?cash (?:in|out)?flow .*\\binvesting activit"}}
+  financial.cash_opening: {statement: cash_flow, headed_total: true, above: financial.cash_acquired,
+                           labels: ["cash and cash equivalents at the beginning of the year", "cash and cash equivalents (opening)"],
+                           pattern: "(?:effects? of .{0,60}\\bcash and cash equivalent )?(?:opening (?:balance of )?cash and cash equivalent(?: balance)?(?: (?:as )?at beginning of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:opening(?: balance)?|(?:(?:as )?(?:at|on|in) )?(?:beginning|begining|start|commencement|opening)(?: of)? year))"}
+  financial.net_cash_flow: {statement: cash_flow, above: financial.cash_fx_difference,
+                            labels: ["net increase/(decrease) in cash and cash equivalents"],
+                            pattern: "(?:net )?(?:increase|decrease|increase decrease|decrease increase|change)(?: in)? cash(?: and cash(?: equivalent)?)?(?: (?:during|for) year)?|net cash (?:(?:in |out )?flow|(?:in|out)flow) (?:(?:generated|used|earned) )?(?:during|for) year"}
+  financial.cash_fx_difference: {
+    statement: cash_flow, lead: true, labels: ["effect of exchange differences on cash and cash equivalents"], unless: "\\bat beginning\\b",
+    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beginning\\b)"},
+    pattern: "(?:net )?(?:effects?|impact) of (?:changes? in )?(?:foreign )?(?:currency )?exchange\\b.*|(?:net )?(?:foreign )?(?:currency )?exchange (?:rate )?(?:differences?|fluctuations?|gain|loss)\\b.* cash and cash equivalent.*|.*translation.* cash and cash equivalent.*"}
+  financial.cash_acquired: {
+    statement: cash_flow, lead: true, labels: ["cash and cash equivalents acquired on business combination"],
+    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing,
+              wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale)\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
+  financial.cash_closing: {statement: cash_flow, headed_total: true,
+                           labels: ["cash and cash equivalents at the end of the year", "cash and cash equivalents (closing)"],
+                           pattern: "(?:closing (?:balance of )?cash and cash equivalent(?: balance)?(?: (?:as )?at end of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:closing(?: balance)?|(?:(?:as )?(?:at|on) )?(?:end|close|closing)(?:(?: of)? year)?|(?:as )?at year end))"}

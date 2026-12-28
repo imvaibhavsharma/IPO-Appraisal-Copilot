@@ -17,6 +17,8 @@ period, on unrounded Decimal inputs.
   metric (a sum of printed components, cited to them). Where both exist and differ beyond rounding
   (DERIVED_TOLERANCE, relative), the input is in conflict with both values in the note (records.py raises the
   Conflicting value exception); a Not applicable set by a rule on the printed field is never overridden.
+- A derived metric marked skip_if_missing gives no result where the document does not print what it is derived from
+  (it prints the figure itself, or the other form of it), so only what applies to the case is listed.
 - Rounding happens only for display, never here.
 
 Inputs:   Value per resolved field (one record version each), case.amount_tested, params from the policy rules
@@ -376,6 +378,8 @@ class _Run:
                         result = evaluate(spec, args, basis=basis, price_basis=price, period=period,
                                           params=params, other_period=other,
                                           calc_code_version=self.registry.calc_code_version)
+                        if spec.skip_if_missing and result.status == MS.UNSUPPORTED:
+                            continue
                         if cross and spec.period == "span":
                             why = (f"starts at {cross[0].label}: {cross[1].label} is reported only on the "
                                    f"{cross[2].value} basis")

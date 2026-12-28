@@ -235,12 +235,42 @@ def test_catalogue_derived_entries_name_registered_metrics_with_catalogued_input
     keys = {f.key for f in cat}
     derived = {f.key: f.derived for f in cat if f.derived}
     assert set(derived) == {"financial.pat_attributable_to_owners", "financial.total_borrowings",
-                            "issue.qib_portion_shares", "shareholding.promoter_post_shares"}
-    for field, (metric, inputs, when) in derived.items():
-        assert metric in reg.keys() and set(inputs) <= keys and set(inputs) <= set(reg[metric].input_keys)
+                            "financial.trade_payables", "issue.fresh_issue_amount", "issue.ofs_shares",
+                            "issue.employee_reservation_shares", "issue.qib_portion_shares", "issue.promoter_ofs_shares",
+                            "shareholding.promoter_post_shares"}
+
+    def reads(metric):                                    # the fields a metric uses, its input metrics' included
+        spec = reg[metric]
+        return {k for k in spec.input_keys if not k.startswith("metric.")}.union(*(reads(d) for d in spec.metric_deps))
+
+    for field, (metric, entries, when) in derived.items():
+        inputs = {k for e in entries for k in e.split("|")}
+        assert metric in reg.keys() and inputs <= keys and inputs <= reads(metric)
         assert any(field in g and f"metric.{metric}" in g for s in reg for g in s.input_groups)   # used as alternative
         if when:
             assert parse_rule(when).field in keys
+
+
+def test_the_form_of_the_offer_that_is_not_printed_is_no_gap():
+    """The offer document states the fresh issue in shares and reserves nothing: the amount follows from the price,
+    the other form of the offer for sale is optional, and the QIB portion can be derived."""
+    cat = {f.key: f for f in load_catalogue() if f.key.startswith("issue.")}
+    base = [rec("issue.type", "both"), rec("issue.fresh_issue_shares", D("1000")), rec("issue.ofs_shares", D("500")),
+            rec("issue.reservations", "none"), rec("issue.nib_pct", D("0.15")), rec("issue.retail_pct", D("0.35"))]
+    marks = by(plan(base, list(cat.values())))
+    for key, note in (("issue.fresh_issue_amount", "derived by fresh_issue_amount_derived from issue.fresh_issue_shares"),
+                      ("issue.ofs_amount", "(optional)"),
+                      ("issue.qib_portion_shares", "derived by qib_portion_max from issue.ofs_shares, issue.fresh_issue_shares, "
+                                                   "issue.nib_pct, issue.retail_pct")):
+        assert marks[key].availability == Availability.NOT_AVAILABLE_NON_CRITICAL and not marks[key].exception
+        assert note in marks[key].note
+    for key in ("issue.employee_reservation_shares", "issue.shareholder_reservation_amount", "issue.employee_discount"):
+        assert marks[key].availability == Availability.NOT_APPLICABLE
+    # neither form printed: the amount is missing, and so is the QIB portion
+    marks = by(plan([r for r in base if r.field_name != "issue.fresh_issue_shares"], list(cat.values())))
+    assert marks["issue.fresh_issue_amount"].availability == Availability.NOT_AVAILABLE_CRITICAL
+    assert marks["issue.fresh_issue_amount"].exception and marks["issue.qib_portion_shares"].exception
+    assert not marks["issue.fresh_issue_shares"].exception
 
 
 def test_qib_portion_is_derived_for_an_offer_for_sale_with_a_printed_employee_reservation():

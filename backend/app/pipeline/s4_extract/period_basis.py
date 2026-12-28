@@ -4,19 +4,34 @@ Which reporting basis (consolidated or standalone) each financial period is on, 
 A restated statement can mix bases across its columns: in the Tonbo RHP, June 2026, FY2026 and FY2025 are
 consolidated and FY2024 is standalone, yet the column headers print "Consolidated" and "Standalone" over one
 column each, with nothing on the page showing which columns each word covers (tables.header_gaps). The RHP says
-it in words instead, and that is what is read here:
-- "Fiscal 2024 is presented on a standalone basis";
-- "the audited consolidated financial statements of the Group as at and for the year ended March 31, 2026" (the
-  auditor's list of the financial statements the restated information is drawn from). The collective name
-  "Restated Consolidated Financial Information" is skipped: it covers every period whatever its basis.
+it in words instead, and that is what is read here, as three kinds of statement about a period, strongest first:
+- presented: "Fiscal 2025 and Fiscal 2024 is presented on a standalone basis". A blanket sentence that gives way to
+  the tables ("unless stated otherwise, all financial statistics are presented on a standalone basis") is not one.
+  The restated accounts' own definition is one where it splits the periods between the bases: "(i) the restated
+  standalone statement of assets and liabilities as at March 31, 2026 ... (ii) the restated consolidated statement of
+  assets and liabilities as at March 31, 2025 and March 31, 2024" (Annu Projects);
+- audited: the auditor's list of the financial statements the restated information is drawn from, "the audited
+  consolidated financial statements of the Group as at and for the years ended March 31, 2026 and 2025";
+- company: audited financial statements "of the Company" with no basis word, which are standalone: that is what the
+  term means beside consolidated ones (Companies Act 2013, s.129). Later pages use it loosely, so it is the weakest.
+A definition with one basis for every period is only the accounts' name. It says nothing alone, and settles a period
+for which statements of one kind disagree (Gaja's auditor lists both sets of accounts for Fiscal 2024).
+Skipped: the collective name "Restated Consolidated Financial Information", which covers every period whatever its
+basis; a definition that gives one period both bases; "were not consolidated", which is a verb; a list that also
+names a subsidiary's own statements, and "the audited standalone statements of the Holding Company and its
+subsidiary", which are inputs to a consolidation; and statements the document only points to on the company's website.
 
-column_bases gives each body column of a table its basis with its evidence: the column's own header word, the
-document's statements for that period end (cited by page), or nothing. A header that contradicts the document,
-or statements that disagree with each other, give no basis and a reason: the reader puts such a column to
-Manual review, never picks one. The LLM is not involved.
+column_bases gives each body column of a table its basis with its evidence, in this order: the column's own header
+word; what the document says for that period end (by the strongest kind, cited by page); the table's own title
+("Summary of restated consolidated statement of cash flows"), only in a document that names no other basis for any
+period; or nothing. A header that contradicts the document, statements of one kind that disagree, or a consolidated
+title over a period known only as "of the Company", give no basis and a reason: the reader puts such a column to
+Manual review, never picks one. Where the auditor's list disagrees
+with an express "presented on" sentence, the sentence decides, and basis_disagreements reports it. The LLM is not
+involved.
 
 Inputs:   page texts (page index, text); a parsed Table
-Outputs:  BasisStatement list; ColumnBasis per body column
+Outputs:  BasisStatement list; ColumnBasis per body column; disagreements to report
 Tests:    tests/test_period_basis.py: Tonbo FY2024 standalone, other periods consolidated, columns resolved
 Design:   docs/design.md §4.4, §4.5 (reporting basis)
 Status:   done (see docs/file-ownership.md)
@@ -27,21 +42,41 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
+from app.core.errors import NormalisationError
 from app.models.enums import ReportingBasis
-from app.pipeline.s2_parse.tables import Table
-from app.pipeline.s5_validate.normalise import parse_date
+from app.pipeline.s2_parse.tables import STATEMENT_TITLE, Table
+from app.pipeline.s5_validate.normalise import DATE_PATTERN, parse_date
 
-_MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
-_DATE = rf"((?:{_MONTHS})\s+\d{{1,2}},?\s+\d{{4}})"
-_PRESENTED = re.compile(
-    r"(?:fiscal|financial year|fy)\s*(\d{4})\s+(?:is|are|has been|have been|was|were)\s+(?:presented|prepared)\s+"
-    r"on\s+an?\s+(standalone|consolidated)\s+basis", re.I)
-_AUDITED = re.compile(
-    rf"(?<!restated )\b(standalone|consolidated)\b(?:(?!\bstandalone\b|\bconsolidated\b)[^.;]){{0,120}}?"
-    rf"\bas at and for the (?:year|period|(?:three|six|nine) months)(?: period)? ended {_DATE}", re.I)
-_HEADER_FY = re.compile(r"\b(?:fiscal|fy|financial year)\s*'?(\d{4}|\d{2})\b", re.I)
 _BASIS = {"consolidated": ReportingBasis.CONSOLIDATED, "standalone": ReportingBasis.STANDALONE}
+_KINDS = ("presented", "audited", "company")
 FY_END_MONTH, FY_END_DAY = 3, 31
+_DATE = re.compile(DATE_PATTERN, re.I)
+_FISCAL = r"(?:fiscals?|financial\s+years?|fys?)"
+_ENDED = (r"(?:(?:the\s+)?(?:(?:three|six|nine|twelve|\d{1,2})[\s-]*months?|quarters?|half[\s-]years?|(?:financial\s+"
+          r"|fiscal\s+)?years?|periods?|fiscals?)(?:[\s-]+periods?)?\s+ended|as\s+at)\s+(?:on\s+)?")
+_MORE = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)"
+# One period, or a list sharing its lead word: "Fiscals 2026, 2025 and 2024", "years ended March 31, 2026 and 2025".
+_ONE = (rf"(?:{_ENDED}{DATE_PATTERN}(?:{_MORE}(?:{DATE_PATTERN}|(?:19|20)\d{{2}}\b))*"
+        rf"|{_FISCAL}\s*(?:19|20)\d{{2}}(?:{_MORE}(?:19|20)\d{{2}}\b)*)")
+_PERIODS = re.compile(rf"{_ONE}(?:{_MORE}(?:for\s+)?(?:the\s+)?{_ONE})*", re.I)
+_PRESENTED = re.compile(r"\s+(?:is|are|has\s+been|have\s+been|was|were)\s+(?:presented|prepared)\s+on\s+an?\s+"
+                        r"(standalone|consolidated)\s+basis", re.I)
+_BLANKET = re.compile(r"(?:unless|except\s+(?:where|as))\b[^.;]*\b(?:stated|indicated|specified|mentioned|noted)\b", re.I)
+_SOURCE = re.compile(                                   # a remark in brackets may stand before "of the Group"
+    r"\bfinancial\s+statements\b(?:\s*\((standalone|consolidated)\))?(?:\s*\((?:[^()]|\([^()]*\)){1,500}\))?"
+    r"\s+of\s+(?:the\s+|our\s+)?"
+    r"(company|issuer|group|parent|holding\s+company|subsidiar(?:y|ies))\b([^.;]{0,90}?)\s+"
+    r"(as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)(?:the\s+)?", re.I)
+# "the restated standalone statement of assets and liabilities as at March 31, 2026 ... and (ii) the restated consolidated
+# statement of assets and liabilities as at March 31, 2025 and March 31, 2024": the restated accounts' own definition
+_DEFINED = re.compile(r"\brestated\s+(consolidated|standalone)\s+(?:ind\s?as\s+)?(?:summary\s+)?"
+                      r"(?:statements?\s+of\s+assets\s+and\s+liabilities|balance\s+sheets?)\s+"
+                      r"(?:of\s+(?:the|our)\s+(?:company|group)\s+)?as\s+(?:at|of|on)\s+", re.I)
+_AS_A_VERB = re.compile(r"\b(?:not|been|be|is|are|was|were)\s+consolidated\b", re.I)        # "... were not consolidated"
+_RESTATED_NAME = re.compile(r"\brestated(?:\s+[a-z&]+){0,4}\s*$")     # "restated consolidated Ind AS | financial statements"
+_AFTER = re.compile(rf"(?:(?:{_ENDED})?{DATE_PATTERN}(?:{_MORE}(?:{DATE_PATTERN}|(?:19|20)\d{{2}}\b))*|{_ONE})", re.I)
+_YEARS = re.compile(r"(?:19|20)\d{2}\b")
+_HEADER_FY = re.compile(r"\b(?:fiscal|fy|financial year)\s*'?(\d{4}|\d{2})\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -50,6 +85,7 @@ class BasisStatement:
     basis: ReportingBasis
     page_index: int
     quote: str
+    kind: str = "presented"              # presented | audited | company, strongest first; named: settles a tie only
 
 
 @dataclass(frozen=True)
@@ -57,47 +93,164 @@ class ColumnBasis:
     col: int
     period_end: date | None
     basis: ReportingBasis | None
-    source: str                          # header | document | header+document | conflict | unknown
+    source: str                          # header | document | header+document | title | conflict | unknown
     evidence_pages: tuple[int, ...]
     reason: str
 
 
-def _date(text: str) -> date:
-    return parse_date(re.sub(r"\s*,\s*", ", ", re.sub(r"\s+", " ", text.strip())))
-
-
-def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStatement]:
-    out = []
-    for page_index, raw in pages:
-        text = " ".join(raw.split())
-        for m in _PRESENTED.finditer(text):
-            out.append(BasisStatement(date(int(m.group(1)), FY_END_MONTH, FY_END_DAY), _BASIS[m.group(2).lower()],
-                                      page_index, m.group(0)))
-        for m in _AUDITED.finditer(text):
-            out.append(BasisStatement(_date(m.group(2)), _BASIS[m.group(1).lower()], page_index, m.group(0)))
+def period_ends(text: str) -> list[date]:
+    """Every period end a list of periods names: dates as printed; a year alone takes the day and month of the date
+    before it, or the fiscal year end after "Fiscal"."""
+    out: list[date] = []
+    last, pos = (FY_END_MONTH, FY_END_DAY), 0
+    dates = {m.start(): m for m in _DATE.finditer(text)}
+    while pos < len(text):
+        if pos in dates:
+            try:
+                d = parse_date(dates[pos].group(0))
+            except NormalisationError:
+                return []
+            out.append(d)
+            last, pos = (d.month, d.day), dates[pos].end()
+        elif re.match(_FISCAL, text[pos:], re.I) and (pos == 0 or not text[pos - 1].isalpha()):
+            last, pos = (FY_END_MONTH, FY_END_DAY), pos + 2
+        elif (m := _YEARS.match(text, pos)) and (pos == 0 or not text[pos - 1].isalnum()):
+            out.append(date(int(m.group(0)), *last))
+            pos = m.end()
+        else:
+            pos += 1
     return out
 
 
+def _presented(text: str, page_index: int) -> list[BasisStatement]:
+    out = []
+    for m in _PRESENTED.finditer(text):
+        lead = text[max(0, m.start() - 260):m.start()]
+        spans = [p for p in _PERIODS.finditer(lead) if len(lead) - p.end() <= 1]       # the periods the verb is about
+        sentence = max(lead.rfind(". "), lead.rfind("; ")) + 1
+        if not spans or _BLANKET.search(lead[sentence:]):
+            continue
+        quote = lead[spans[0].start():] + m.group(0)
+        out += [BasisStatement(end, _BASIS[m.group(1).lower()], page_index, quote) for end in period_ends(spans[0].group(0))]
+    return out
+
+
+def _audited(text: str, page_index: int) -> tuple[list[BasisStatement], bool]:
+    """(statements of the auditor's list on this page, whether the list names a subsidiary's own accounts)."""
+    out, inputs = [], False
+    for m in _SOURCE.finditer(text):
+        after = _AFTER.match(text, m.end())
+        if not after:
+            continue
+        lead = text[max(0, m.start() - 110):m.start()]
+        lead = _AS_A_VERB.sub(" ", lead[max(lead.rfind(c) for c in (";", ". ", ")", ":", ",")) + 1:].lower())
+        words = {w for w in _BASIS if re.search(rf"\b{w}\b", lead)} | ({m.group(1).lower()} if m.group(1) else set())
+        if m.group(2).lower().startswith("subsidiar"):
+            inputs = True
+            continue
+        stop = re.search(r"[.;]\s+(?=[A-Z(])", text[after.end():after.end() + 900])
+        rest = text[after.end():after.end() + (stop.start() if stop else 900)].lower()
+        if _RESTATED_NAME.search(lead) or "website" in rest or "www." in rest or len(words) > 1:
+            continue
+        with_others = re.search(r"\bits\s+(?:subsidiar|joint|associate)", m.group(3), re.I)
+        if with_others and words == {"standalone"}:       # each company's own accounts, put together: inputs again
+            inputs = True
+            continue
+        together = m.group(2).lower() == "group" or with_others
+        if "audited" not in lead and (not words or m.group(4).lower().startswith("for")):
+            continue                                      # "... for the year ended" alone may be a passing remark
+        basis = (_BASIS[words.pop()] if words else ReportingBasis.CONSOLIDATED if together else ReportingBasis.STANDALONE)
+        kind = "audited" if "consolidated" in lead or "standalone" in lead or m.group(1) or together else "company"
+        quote = " ".join(text[m.start() - len(lead):after.end()].split())
+        out += [BasisStatement(end, basis, page_index, quote, kind) for end in period_ends(after.group(0))]
+    return out, inputs
+
+
+def _defined(text: str, page_index: int) -> list[BasisStatement]:
+    """What the restated accounts are defined as. A definition that puts some periods on one basis and the rest on the
+    other says so of each; one basis for all of them is a collective name ("named")."""
+    ends: dict[str, set[date]] = {}
+    quotes: dict[str, str] = {}
+    for m in _DEFINED.finditer(text):
+        if after := _AFTER.match(text, m.end()):
+            basis = m.group(1).lower()
+            ends.setdefault(basis, set()).update(period_ends(after.group(0)))
+            quotes.setdefault(basis, text[m.start():after.end()])
+    if len(ends) == 2 and set.intersection(*ends.values()):
+        return []                                         # both sets of accounts are printed: neither is the one
+    kind = "presented" if len(ends) == 2 else "named"
+    return [BasisStatement(end, _BASIS[b], page_index, quotes[b], kind) for b, found in ends.items() for end in sorted(found)]
+
+
+def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStatement]:
+    out: list[BasisStatement] = []
+    skipped: set[int] = set()
+    for page_index, raw in pages:
+        text = " ".join(raw.split())
+        low = text.lower()
+        if " basis" in low and "presented on" in low or "prepared on" in low:
+            out += _presented(text, page_index)
+        if "financial statements" in low:
+            found, inputs = _audited(text, page_index)
+            out += found
+            if inputs:
+                skipped |= {page_index - 1, page_index, page_index + 1}
+        if "restated consolidated" in low or "restated standalone" in low:
+            out += _defined(text, page_index)
+    return [s for s in out if s.kind in ("presented", "named") or s.basis != ReportingBasis.STANDALONE
+            or s.page_index not in skipped]
+
+
 def basis_by_period(statements: Iterable[BasisStatement]) -> dict[date, tuple[ReportingBasis | None, tuple[int, ...]]]:
-    """Period end -> (basis, pages); basis None when the document's statements disagree."""
-    seen: dict[date, dict[ReportingBasis, set[int]]] = {}
+    """Period end -> (basis, pages citing it), by the strongest kind of statement made about it. Where statements of
+    that kind disagree, both sets of accounts were audited: it is the one the restated accounts are named after, else
+    None."""
+    seen: dict[date, dict[str, dict[ReportingBasis, set[int]]]] = {}
     for s in statements:
-        seen.setdefault(s.period_end, {}).setdefault(s.basis, set()).add(s.page_index)
+        seen.setdefault(s.period_end, {}).setdefault(s.kind, {}).setdefault(s.basis, set()).add(s.page_index)
     out = {}
-    for end, by_basis in seen.items():
-        pages = tuple(sorted(set().union(*by_basis.values())))
-        out[end] = (next(iter(by_basis)) if len(by_basis) == 1 else None, pages)
+    for end, kinds in seen.items():
+        by_basis = next((kinds[k] for k in _KINDS if k in kinds), None)
+        if by_basis is None:                              # only a collective name: says nothing about one period
+            continue
+        if len(by_basis) > 1 and len(named := kinds.get("named", {})) == 1:
+            by_basis = named
+        if len(by_basis) > 1:
+            out[end] = (None, tuple(sorted(set().union(*by_basis.values()))))
+            continue
+        [basis] = by_basis
+        out[end] = (basis, tuple(sorted(set().union(*(k.get(basis, set()) for k in kinds.values())))))
+    return out
+
+
+def basis_disagreements(statements: Iterable[BasisStatement]) -> list[tuple[int, str]]:
+    """(page, what to tell the reviewer) for each period the auditor's list puts on another basis than the one the
+    document says it presents."""
+    by_kind: dict[tuple[str, date], dict[ReportingBasis, set[int]]] = {}
+    for s in statements:
+        by_kind.setdefault((s.kind, s.period_end), {}).setdefault(s.basis, set()).add(s.page_index)
+    out = []
+    for (kind, end), by_basis in sorted(by_kind.items(), key=lambda kv: kv[0][1]):
+        said = by_kind.get(("presented", end), {})
+        if kind != "audited" or len(said) != 1:
+            continue
+        [(basis, pages)] = said.items()
+        for other, listed in by_basis.items():
+            if other != basis:
+                out.append((min(listed), f"reporting basis of the period ended {end:%d %b %Y}: the document presents it on "
+                                         f"a {basis.value.lower()} basis (page index {', '.join(map(str, sorted(pages)))}), "
+                                         f"the auditor's list calls it {other.value.lower()}; {basis.value.lower()} used"))
     return out
 
 
 def header_period_end(header: Iterable[str]) -> date | None:
     """The period end a column header names: the last date printed, or Fiscal/FY year (31 March)."""
     text = " ".join(header)
-    dates = re.findall(_DATE, text, re.I)
+    dates = [m.group(0) for m in _DATE.finditer(text)]
     if dates:
         try:
-            return _date(dates[-1])
-        except ValueError:
+            return parse_date(dates[-1])
+        except NormalisationError:
             return None
     m = _HEADER_FY.search(text)
     if m:
@@ -111,11 +264,30 @@ def _header_basis(header: Iterable[str]) -> ReportingBasis | None:
     return _BASIS[words.pop()] if len(words) == 1 else None
 
 
+def title_basis(table: Table) -> ReportingBasis | None:
+    """The basis word in the title printed above the table ("Restated Consolidated Statement of Cash Flows")."""
+    lines = table.heading.split("\n")
+    titles = [a if STATEMENT_TITLE.search(a) else f"{a} {b}" for a, b in zip(lines, [*lines[1:], ""], strict=True)
+              if STATEMENT_TITLE.search(a if a.endswith(".") else f"{a} {b}") and len(a) < 160]
+    found = {b for t in titles if (b := _header_basis([t]))}
+    return found.pop() if len(found) == 1 else None
+
+
 def column_bases(table: Table, statements: Iterable[BasisStatement],
                  ends: dict[int, date] | None = None) -> list[ColumnBasis]:
     """Basis of every body column that holds values, with its evidence. `ends`: period ends the caller read for
     columns whose header prints none of its own (a bare year under a "Fiscal" banner)."""
+    statements = list(statements)
     by_period = basis_by_period(statements)
+    statements = [s for s in statements if s.kind != "named"]
+    mixed = len({s.basis for s in statements}) > 1
+    titled = title_basis(table)
+    alone = titled == ReportingBasis.STANDALONE             # its own figures, beside the consolidated statements
+    loose = {s.period_end for s in statements} - {s.period_end for s in statements if s.kind != "company"}
+    if titled == ReportingBasis.CONSOLIDATED and not any(s.basis == titled for s in statements):
+        by_period = {end: ((None, pages) if end in loose else (basis, pages)) for end, (basis, pages) in by_period.items()}
+    if titled and (mixed or any(s.basis != titled for s in statements)):
+        titled = None                                   # a collective name says nothing about one period there
     used = sorted({c.col for c in table.cells()})
     out = []
     for c in used:
@@ -123,7 +295,10 @@ def column_bases(table: Table, statements: Iterable[BasisStatement],
         end = header_period_end(header) or (ends or {}).get(c)
         printed = None if c in table.header_gaps else _header_basis(header)
         doc_basis, pages = by_period.get(end, (None, ())) if end else (None, ())
-        if end and end in by_period and doc_basis is None:
+        if alone and end and doc_basis != ReportingBasis.STANDALONE and printed in (None, ReportingBasis.STANDALONE):
+            out.append(ColumnBasis(c, end, ReportingBasis.STANDALONE, "title", (table.page_index,),
+                                   "printed in the table's title"))
+        elif end and end in by_period and doc_basis is None:
             out.append(ColumnBasis(c, end, None, "conflict", pages,
                                    f"the document states both bases for the period ended {end:%d %b %Y}"))
         elif printed and doc_basis and printed != doc_basis:
@@ -135,6 +310,8 @@ def column_bases(table: Table, statements: Iterable[BasisStatement],
         elif doc_basis:
             out.append(ColumnBasis(c, end, doc_basis, "document", pages,
                                    f"the document states the period ended {end:%d %b %Y} is {doc_basis}"))
+        elif titled and end and end not in by_period:
+            out.append(ColumnBasis(c, end, titled, "title", (table.page_index,), "printed in the table's title"))
         else:
             why = "no period end in the header" if end is None else f"no basis stated for {end:%d %b %Y}"
             out.append(ColumnBasis(c, end, None, "unknown", (), why))

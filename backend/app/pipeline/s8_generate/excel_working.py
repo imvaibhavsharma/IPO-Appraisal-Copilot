@@ -10,7 +10,8 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
 - Calculations: one row per Calculated Metric Record, with a live Excel formula: the catalogue's twin formula with
   each {argument} replaced by the cell of the record it used (an input row, or an earlier metric row), wrapped in
   IFERROR to show NM. A metric without a value (Unsupported, Conflict in input) shows its status, never a formula
-  that would compute something the engine refused. The engine's value sits beside each formula; the LibreOffice
+  that would compute something the engine refused; so does a growth over periods that do not compare, which a sheet
+  cannot see. The engine's value sits beside each formula; the LibreOffice
   recalculation (excel_recalc.py) reconciles the two: `expected` receives the Python value of every formula cell
   (the engine's Decimal or NM, the Decimal sum of the anchor rows, a printed total's field value) and
   `metric_cells` the metric record behind each Calculations formula.
@@ -21,7 +22,8 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
   Peers: the listed peers as printed (each with its basis), the P/E column holding a number only where the engine
   uses it (a missing or non-positive P/E is the text NM, which MEDIAN and AVERAGE skip, as the engine excludes it),
   so peer_median_pe and pe_premium_to_peer_median ({peers.pe}) are live on that range; the rows' AVERAGE sits
-  beside the RHP's printed average (valuation.peer_pe_average), both reconciled.
+  beside the RHP's printed average (valuation.peer_pe_average), both reconciled. Where the RHP states that no listed
+  company compares, the sheet says so and cites it.
   Exceptions: every frozen exception. Sources: every document behind the version.
 - Version changes (s1_ingest/version_diff.py, when run_generate passes it): each field whose earlier document
   version (a DRHP the RHP supersedes, a declared replaced document) printed something else, as printed on both
@@ -33,7 +35,8 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
 - Key figures (after the Cover; catalogue/ipo_summary.yaml): one row per item, each a
   live link to its record's Inputs or Calculations cell, rounded for display only by the metric's catalogue
   `display` (ROUND, TRUNC or ROUNDDOWN after scaling to crore, lakh or percent); both price-band ends where the
-  metric is band dependent. Every formula's display value is in `expected`, so the recalculation reconciles it.
+  metric is band dependent. The form of the offer this issuer does not use (shares or an amount) is left out. Every
+  formula's display value is in `expected`, so the recalculation reconciles it.
 - Money displays in Indian grouping; sheets are protected (the system, not the spreadsheet, is the source of truth).
 
 Inputs:   Frozen case version, documents, Stamp
@@ -61,7 +64,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
-from app.models.enums import PriceBasis, ReportingBasis
+from app.models.enums import MetricExceptionStatus, PriceBasis, ReportingBasis
 from app.pipeline.s1_ingest.version_diff import KINDS, VersionDiff
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s6_calculate.anchor_metrics import normalise_anchor_category
@@ -260,7 +263,9 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         ws.cell(row, 2, m.reporting_basis.value)
         ws.cell(row, 3, m.price_basis.value)
         ws.cell(row, 4, m.period_label)
-        formula = live_formula(m, specs.get(m.metric), cell_of) if m.result is not None or m.is_nm else None
+        # NM because of its periods is not something the cells can show: the formula would give a number there
+        shown = m.result is not None or (m.is_nm and m.exception_status != MetricExceptionStatus.NON_COMPARABLE_PERIOD)
+        formula = live_formula(m, specs.get(m.metric), cell_of) if shown else None
         fmt = FORMATS.get(m.unit, "General")
         if formula:
             ws.cell(row, 5, formula).number_format = fmt
@@ -339,7 +344,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
             expected[("Peers", f"G{end + 1}")] = sum(usable, Decimal(0)) / len(usable)
         avg = next((f for f in frozen.fields if f.field_name == "valuation.peer_pe_average"), None)
         ws.cell(end + 2, 1, "Printed average P/E").font = BOLD
-        if avg is not None and str(avg.record_id) in cell_of:
+        if avg is not None and avg.value is not None and str(avg.record_id) in cell_of:      # not every RHP prints one
             ws.cell(end + 2, 7, f"={cell_of[str(avg.record_id)]}").number_format = "0.00"
             expected[("Peers", f"G{end + 2}")] = avg.value
         basis = {p.get("basis") for p in peer_rows}
@@ -347,7 +352,10 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
             _text(ws, end + 3, 1, "Peers are reported on different bases: " + "; ".join(
                 f"{p.get('name')} ({p.get('basis')})" for p in peer_rows if p.get("basis") != "Consolidated"))
     else:
-        ws.cell(3, 1, "Listed peers not available in this version")
+        none = next((f for f in frozen.fields if f.field_name == "valuation.no_listed_peers" and f.value == "yes"), None)
+        ws.cell(3, 1, "Listed peers not available in this version" if none is None else
+                f"None: the offer document states that no listed company is comparable with the issuer (page "
+                f"{none.page_label or (none.page_index or 0) + 1})")
     _finish(ws, stamp, {1: 46, 2: 14, 3: 18, 6: 14})
 
     # --- Exceptions ----------------------------------------------------------------------------------------
@@ -485,10 +493,14 @@ def _ipo_summary(wb: Workbook, frozen: Frozen, specs: dict[str, Any], cell_of: d
             source = s.definition_source if s is not None else None
         else:
             key = spec["field"]
-            fs = [f for f in frozen.fields if f.field_name == key and f.reporting_basis in pool
-                  and (spec.get("period") is None or f.period_label == spec["period"])]
+            fs = [f for f in frozen.fields if f.field_name == key and f.reporting_basis in pool]
+            if spec.get("latest_full_year"):
+                fs = sorted((f for f in fs if f.period_months == 12 and f.value is not None),
+                            key=lambda f: f.period_end, reverse=True)
+            if spec.get("if_read") and not any(f.value is not None for f in fs):
+                continue
             display = spec.get("display")
-            ws.cell(r, 1, label(key) + (f", {spec['period']}" if spec.get("period") else ""))
+            ws.cell(r, 1, label(key) + (f", {fs[0].period_label}" if spec.get("latest_full_year") and fs else ""))
             if fs:
                 f = fs[0]
                 value = None if f.validation_status.value == "Conflict" else f.value

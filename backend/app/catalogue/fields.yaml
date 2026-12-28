@@ -32,9 +32,15 @@ fields:
   - {key: issuer.strategies, label: "Business strategies (RHP headings)", group: issuer, type: list, critical: false, slice: false}
   - {key: issue.objects, label: "Objects of the offer (opening sentence)", group: issue, type: text, critical: false, slice: true}
   - {key: issue.type, label: "Issue type", group: issue, type: "enum[fresh,ofs,both]", critical: true, slice: true}
-  - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs"}
+  # The offer document states each part of the offer as a number of shares, an amount in rupees, or both. The form
+  # that is not printed is derived from the price at each band (calculations.yaml); `a|b` in from: either one.
+  - {key: issue.fresh_issue_amount, label: "Fresh issue amount", group: issue, type: currency, critical: true, slice: true, na_rule: "issue.type == ofs",
+     derived: {metric: fresh_issue_amount_derived, from: [issue.fresh_issue_shares]}}
+  - {key: issue.fresh_issue_shares, label: "Fresh issue shares (where the offer document states a number)", group: issue, type: count, critical: false, slice: false, optional: true, na_rule: "issue.type == ofs"}
   - {key: issue.fresh_issue_expenses, label: "Fresh issue expenses", group: issue, type: currency, critical: false, slice: false, na_rule: "issue.type == ofs"}
-  - {key: issue.ofs_shares, label: "Offer for sale shares", group: issue, type: count, critical: true, slice: true, na_rule: "issue.type == fresh"}
+  - {key: issue.ofs_shares, label: "Offer for sale shares", group: issue, type: count, critical: true, slice: true, na_rule: "issue.type == fresh",
+     derived: {metric: ofs_shares_derived, from: [issue.ofs_amount]}}
+  - {key: issue.ofs_amount, label: "Offer for sale amount (where the offer document states an amount)", group: issue, type: currency, critical: false, slice: false, optional: true, na_rule: "issue.type == fresh"}
   - {key: issue.face_value, label: "Face value", group: issue, type: per_share, critical: true, slice: true}
   - {key: issue.price_band_lower, label: "Price band (lower)", group: issue, type: per_share, critical: true, slice: true}
   - {key: issue.price_band_upper, label: "Price band (upper)", group: issue, type: per_share, critical: true, slice: true}
@@ -45,15 +51,24 @@ fields:
   - {key: issue.refund_date, label: "Initiation of refunds / unblocking (indicative)", group: issue, type: date, critical: false, slice: true}
   - {key: issue.listing_date, label: "Commencement of trading (indicative)", group: issue, type: date, critical: false, slice: true}
   - {key: issue.qib_portion_shares, label: "QIB portion shares", group: issue, type: count, critical: true, slice: false,
-     derived: {metric: qib_portion_max, from: [issue.ofs_shares, issue.employee_reservation_shares, issue.nib_pct, issue.retail_pct],
-               when: "issue.type == ofs"}}
+     derived: {metric: qib_portion_max, from: [issue.ofs_shares|issue.ofs_amount, issue.fresh_issue_amount|issue.fresh_issue_shares,
+                                               issue.employee_reservation_shares|issue.employee_reservation_amount,
+                                               issue.shareholder_reservation_shares|issue.shareholder_reservation_amount,
+                                               issue.nib_pct, issue.retail_pct]}}
   - {key: issue.qib_pct, label: "QIB portion (not more than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
   - {key: issue.nib_pct, label: "Non-institutional portion (not less than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
   - {key: issue.retail_pct, label: "Retail portion (not less than, of the Net Offer)", group: issue, type: ratio, critical: false, slice: true}
-  - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false}
+  # What the offer document sets aside before the category split ("The Offer less the Employee Reservation Portion is
+  # the Net Offer"); none where the split is of the whole offer. Each portion as a number of shares or an amount.
+  - {key: issue.reservations, label: "Reserved before the category split", group: issue, type: "enum[none,employees,shareholders,employees_and_shareholders,other]", critical: false, slice: false, optional: true}
+  - {key: issue.employee_reservation_shares, label: "Employee reservation shares", group: issue, type: count, critical: false, slice: false, na_rule: "issue.reservations in [none, shareholders]",
+     derived: {metric: employee_reservation_shares_derived, from: [issue.employee_reservation_amount]}}
+  - {key: issue.employee_reservation_amount, label: "Employee reservation amount (where the offer document states an amount)", group: issue, type: currency, critical: false, slice: false, optional: true, na_rule: "issue.reservations in [none, shareholders]"}
+  - {key: issue.shareholder_reservation_shares, label: "Shareholder reservation shares", group: issue, type: count, critical: false, slice: false, optional: true, na_rule: "issue.reservations in [none, employees]"}
+  - {key: issue.shareholder_reservation_amount, label: "Shareholder reservation amount (where the offer document states an amount)", group: issue, type: currency, critical: false, slice: false, optional: true, na_rule: "issue.reservations in [none, employees]"}
   # The employee discount per share (the RHP prints [●]; the price band ad prints it). Issue size is net of it
   # (decision 14 Dec 2026); none printed: the gross size, noted.
-  - {key: issue.employee_discount, label: "Employee discount per share", group: issue, type: per_share, critical: false, slice: false}
+  - {key: issue.employee_discount, label: "Employee discount per share", group: issue, type: per_share, critical: false, slice: false, na_rule: "issue.reservations in [none, shareholders]"}
   - {key: issue.brlms, label: "Book running lead managers", group: issue, type: list, critical: false, slice: true}
   - {key: issue.registrar, label: "Registrar", group: issue, type: text, critical: false, slice: true}
   - {key: issue.listing_exchanges, label: "Listing exchanges", group: issue, type: list, critical: false, slice: true}
@@ -61,8 +76,10 @@ fields:
   - {key: shareholding.promoter_pre_pct, label: "Promoter and promoter group holding (pre-issue)", group: shareholding, type: ratio, critical: true, slice: true}
   - {key: shareholding.promoter_pre_shares, label: "Promoter and promoter group shares (pre-issue)", group: shareholding, type: count, critical: false, slice: false}
   - {key: shareholding.promoter_post_shares, label: "Promoter and promoter group shares (post-issue)", group: shareholding, type: count, critical: true, slice: true,
-     derived: {metric: promoter_post_shares_derived, from: [shareholding.promoter_pre_shares, issue.promoter_ofs_shares]}}
-  - {key: issue.promoter_ofs_shares, label: "Shares offered by the promoters and promoter group", group: issue, type: count, critical: false, slice: false}
+     derived: {metric: promoter_post_shares_derived, from: [shareholding.promoter_pre_shares, issue.promoter_ofs_shares|issue.promoter_ofs_amount]}}
+  - {key: issue.promoter_ofs_shares, label: "Shares offered by the promoters and promoter group", group: issue, type: count, critical: false, slice: false, na_rule: "issue.type == fresh",
+     derived: {metric: promoter_ofs_shares_derived, from: [issue.promoter_ofs_amount]}}
+  - {key: issue.promoter_ofs_amount, label: "Amount offered by the promoters and promoter group (where the offer document states an amount)", group: issue, type: currency, critical: false, slice: false, optional: true, na_rule: "issue.type == fresh"}
   - {key: financial.revenue_from_operations, label: "Revenue from operations", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.other_income, label: "Other income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.total_income, label: "Total income", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
@@ -73,7 +90,8 @@ fields:
   # derived: when the field is not printed but the metric's inputs are (and `when` holds), the gap is recorded
   # as not printed (non-critical, no exception): the calculations use the derived metric, cited to its inputs.
   - {key: financial.pat_attributable_to_owners, label: "Profit after tax attributable to owners", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
-     derived: {metric: pat_attributable_derived, from: [financial.pat], when: "issuer.subsidiaries_wholly_owned == yes"}}
+     derived: {metric: pat_attributable_derived, from: [financial.pat], when: "issuer.subsidiaries_wholly_owned == yes",
+               or_adds_up: {total: financial.total_equity, parts: [financial.equity_share_capital, financial.other_equity]}}}
   - {key: financial.net_worth, label: "Net worth", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true}
   - {key: financial.total_borrowings, label: "Total borrowings", group: financial, type: currency, critical: true, slice: true, per_basis: true, per_period: true,
      derived: {metric: total_borrowings_derived, from: [financial.current_borrowings, financial.non_current_borrowings]}}
@@ -90,7 +108,11 @@ fields:
   - {key: financial.revenue_growth_issuer_reported, label: "Revenue growth (issuer-reported)", group: financial, type: ratio, critical: false, slice: true, per_period: true, reported_only: true, shows_beside: revenue_growth_yoy, note: "year-on-year revenue growth as printed by the issuer (RHP risk factors)"}
   - {key: financial.trade_receivables, label: "Trade receivables", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.inventories, label: "Inventories", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
-  - {key: financial.trade_payables, label: "Trade payables", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  # Schedule III balance sheets print two lines (dues to micro and small enterprises, dues to others) and no total
+  - {key: financial.trade_payables, label: "Trade payables", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true,
+     derived: {metric: trade_payables_derived, from: [financial.trade_payables_msme, financial.trade_payables_others]}}
+  - {key: financial.trade_payables_msme, label: "Trade payables: micro and small enterprises", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.trade_payables_others, label: "Trade payables: others", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cfo, label: "Cash flow from operations", group: financial, type: currency, critical: false, slice: false, per_basis: true, per_period: true}
   # Accounting consistency check inputs (design §7.3; added 12 Dec 2026). Not used by policy rules. Lines marked
   # optional are taken as nil by the checks when the statement does not report them.
@@ -98,21 +120,31 @@ fields:
   - {key: financial.other_equity, label: "Other equity", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_equity, label: "Total equity", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_liabilities, label: "Total liabilities", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  # The lines a balance sheet prints where it prints no total equity or no total liabilities (added 28 Dec 2026)
+  - {key: financial.equity_share_capital, label: "Equity share capital", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.non_controlling_interests, label: "Non-controlling interests", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true}
+  - {key: financial.total_non_current_liabilities, label: "Total non-current liabilities", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
+  - {key: financial.total_current_liabilities, label: "Total current liabilities", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.total_expenses, label: "Total expenses", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.exceptional_items, label: "Exceptional items", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
   - {key: financial.share_of_associates, label: "Share of profit of associates", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "sign as shown in the statement"}
+  - {key: financial.profit_discontinued_operations, label: "Profit from discontinued operations", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "after tax; sign as shown in the statement"}
   - {key: financial.total_tax_expense, label: "Total tax expense", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.basic_eps, label: "Basic EPS", type: per_share, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.weighted_average_shares_basic, label: "Weighted average shares (basic)", type: count, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cash_opening, label: "Opening cash and cash equivalents", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, opening cash and cash equivalents"}
   - {key: financial.net_cash_flow, label: "Net cash flow", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true}
   - {key: financial.cash_fx_difference, label: "Exchange difference on cash", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true}
+  - {key: financial.cash_acquired, label: "Cash acquired or given up with a business", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, note: "cash flow statement, between the net cash flow and closing cash; sign as shown"}
   - {key: financial.cash_closing, label: "Closing cash and cash equivalents", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, note: "cash flow statement, closing cash and cash equivalents"}
   - {key: financial.segment_revenue, label: "Segment revenue", type: currency, group: financial, critical: false, slice: false, per_basis: true, per_period: true, optional: true, per_segment: true, note: "stored as financial.segment_revenue.<segment>"}
-  - {key: valuation.peers, label: "Listed peers", group: valuation, type: list, critical: true, slice: false}
-  # The RHP's printed average P/E of the peer set (Basis for offer price summary sentence), shown beside the
-  # calculated median (calculations.yaml peer_median_pe); stored only when it matches the table.
-  - {key: valuation.peer_pe_average, label: "Peer average P/E (as printed)", group: valuation, type: multiple, critical: false, slice: false}
+  - {key: valuation.peers, label: "Listed peers", group: valuation, type: list, critical: true, slice: false, na_rule: "valuation.no_listed_peers == yes"}
+  # The RHP's printed average P/E of the peer set (Basis for offer price summary), shown beside the calculated median
+  # (calculations.yaml peer_median_pe); s5_validate/sanity_checks.py flags one that is not the average of the table.
+  - {key: valuation.peer_pe_average, label: "Peer average P/E (as printed)", group: valuation, type: multiple, critical: false, slice: false, na_rule: "valuation.no_listed_peers == yes"}
+  # Read from the RHP's own sentence ("There are no listed companies in India or globally whose business model is
+  # comparable ..."); recorded only when printed (added 28 Dec 2026)
+  - {key: valuation.no_listed_peers, label: "No listed peers, as the RHP states", group: valuation, type: "enum[yes]", critical: false, slice: false, optional: true}
   # The issuer's P/E as the price band ad prints it (on diluted EPS), at each end of the band: a cited reference
   # for the computed P/E (calculations.yaml pe_printed_check), never its input.
   # Grey market premium: never read from a document (no filing prints it; snapshots on the web are unofficial and

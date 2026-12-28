@@ -6,6 +6,12 @@
 # example DEFINITIONS AND ABBREVIATIONS or OFFER PROCEDURE) still ends the previous section; its pages get no
 # label (section null, method "rule") and are not sent to the LLM fallback.
 #
+# `patterns` are regular expressions matched against the whole normalised title, tried only when no exact heading
+# matches: issuers word the same SEBI section differently ("SUMMARY OF RESTATED CONSOLIDATED FINANCIAL INFORMATION",
+# "SUMMARY FINANCIAL STATEMENTS", "BASIS OF ISSUE PRICE"). They name only words that describe the issuer's own
+# section, so an acquired company's accounts ("G6 FINANCIAL STATEMENTS") match nothing. A title that matches two
+# sections gets no label.
+#
 # "Cover page" is the front matter before the first contents entry (cover, inside cover, table of contents).
 # SUMMARY FINANCIAL INFORMATION is filed under Restated financial information: it is drawn from the restated
 # statements and is where the extractors look for the summary figures. MD&A, the capitalisation statement and
@@ -35,6 +41,9 @@ sections:
       - THE ISSUE
       - SUMMARY OF CONTINGENT LIABILITIES
       - SUMMARY OF RELATED PARTY TRANSACTIONS
+    patterns:
+      - "SUMMARY OF (?:THE |THIS )?(?:OFFER|ISSUE|RED HERRING PROSPECTUS|PROSPECTUS)(?: DOCUMENT)?"
+      - "(?:OFFER|ISSUE) DOCUMENT SUMMARY"
   - label: Risk factors
     headings:
       - RISK FACTORS
@@ -45,23 +54,32 @@ sections:
     headings:
       - OBJECTS OF THE OFFER
       - OBJECTS OF THE ISSUE
+    patterns:
+      - "OBJECTS? (?:OF|FOR) (?:THE )?(?:OFFER|ISSUE|FRESH ISSUE)"
   - label: Basis for offer price
     headings:
       - BASIS FOR OFFER PRICE
       - BASIS FOR ISSUE PRICE
+    patterns:
+      - "BASIS (?:FOR|OF) (?:THE )?(?:OFFER|ISSUE) PRICE"
   - label: Industry overview
     headings:
       - INDUSTRY OVERVIEW
+    patterns:
+      - "(?:OUR |OVERVIEW OF (?:THE |OUR )?)INDUSTRY(?: OVERVIEW)?"
   - label: Our business
     headings:
       - OUR BUSINESS
   - label: Management
     headings:
       - OUR MANAGEMENT
+      - THE MANAGEMENT
   - label: Promoters and promoter group
     headings:
       - OUR PROMOTERS AND PROMOTER GROUP
       - OUR PROMOTER AND PROMOTER GROUP
+    patterns:
+      - "(?:(?:OUR|THE) )?PROMOTERS?(?:(?:,| AND| &) (?:OUR )?PROMOTERS? GROUP)?"
   - label: Restated financial information
     headings:
       - SUMMARY FINANCIAL INFORMATION
@@ -73,6 +91,8 @@ sections:
       - RESTATED FINANCIAL STATEMENTS
       - RESTATED FINANCIAL INFORMATION
       - FINANCIAL INFORMATION
+    patterns:
+      - "(?:SUMMARY (?:OF )?)?(?:(?:THE|OUR|SELECTED|SUMMARY|RESTATED|CONSOLIDATED|STANDALONE|AUDITED|IND AS|HISTORICAL) )*FINANCIAL (?:INFORMATION|STATEMENTS?|DATA)"
   - label: Other financial information
     headings:
       - OTHER FINANCIAL INFORMATION
@@ -80,10 +100,20 @@ sections:
       - CAPITALISATION STATEMENT
       - CAPITALIZATION STATEMENT
       - FINANCIAL INDEBTEDNESS
+    patterns:
+      - "MANAGEMENT(?:'?S)?'? DISCUSSIONS? (?:AND|&) ANALYSIS (?:OF|ON) (?:OUR )?FINANCIAL (?:CONDITIONS?|POSITION) (?:AND|&) RESULTS? OF OPERATIONS?"
+      - "CAPITALI[SZ]ATION STATEMENTS?"
   - label: Outstanding litigation
     headings:
       - OUTSTANDING LITIGATION AND MATERIAL DEVELOPMENTS
       - OUTSTANDING LITIGATIONS AND MATERIAL DEVELOPMENTS
+    patterns:
+      - "OUTSTANDING LITIGATIONS? (?:AND|&) (?:OTHER )?MATERIAL DEVELOPMENTS?"
+  - label: Regulatory disclosures
+    headings:
+      - OTHER REGULATORY AND STATUTORY DISCLOSURES
+    patterns:
+      - "OTHER (?:REGULATORY (?:AND|&) STATUTORY|STATUTORY (?:AND|&) REGULATORY) DISCLO\\w+"
   - label: Offer structure
     headings:
       - OFFER STRUCTURE

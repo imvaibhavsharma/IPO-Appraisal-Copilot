@@ -57,7 +57,7 @@ Ten modules, each with one job and a clear contract. Modules talk through the da
 ### 4.1 Ingestion service
 
 - Files go straight to S3 through presigned URLs, so a 30 MB RHP never passes through the API server.
-- Safety checks before processing: file size limit, type detected from content (not the extension), encrypted or corrupt PDFs rejected, macros stripped from Office files, malware scan.
+- Safety checks before processing: file size limit, type detected from content (not the extension), encrypted, corrupt or cut-off PDFs rejected (a download that stopped early opens, with its last pages missing: a PDF that needs repair and has no end-of-file mark is refused), macros stripped from Office files, malware scan.
 - Metadata captured per file: document ID (UUID), file name, document type (RHP, DRHP, addendum, anchor letter, policy, exposure summary, snapshot, template, rating rationale), version or date, source owner, confidentiality (Public, Internal, Confidential), SHA-256 checksum, ingestion timestamp, uploaded by.
 - Identity is the checksum, never the file name. The same checksum in a case is linked, not reprocessed.
 - A new version of a document is declared by the analyst (same case and document type, "replaces" link), never inferred from a matching file name. The old version stays and a version diff is produced.
@@ -77,7 +77,7 @@ Ten modules, each with one job and a clear contract. Modules talk through the da
 
 - Labels each RHP page with its section, first by rules, then by an LLM only for pages the rules cannot label. The rules read the table of contents and the bold heading that opens each section (the Tonbo RHP prints no running header); headings are mapped to sections in `catalogue/sections.yaml`. Front matter is "Cover page". Pages of sections outside the list below get no section and are not sent to the LLM.
 - Other documents are not split: every page gets one label by document type (Price band advertisement, Price band advertisement (Hindi), Anchor allocation, Exchange filing, Web page snapshot, and so on).
-- Sections: Cover page, Offer document summary, Risk factors, Capital structure, Objects of the offer, Basis for offer price, Industry overview, Our business, Management, Promoters and promoter group, Restated financial information, Other financial information, Outstanding litigation, Offer structure.
+- Sections: Cover page, Offer document summary, Risk factors, Capital structure, Objects of the offer, Basis for offer price, Industry overview, Our business, Management, Promoters and promoter group, Restated financial information, Other financial information, Outstanding litigation, Regulatory disclosures, Offer structure.
 - Extractors receive only the tables and pages they need, split into chunks that fit the model's context. A 60-page financial section is sent table by table, never whole.
 
 ### 4.4 Field extractors
@@ -706,7 +706,7 @@ These are the ways the system could crash, corrupt data or mislead a reviewer, a
 | Reliability | Cache served after extractor code changed | Old bugs reappear in new runs | Code version is part of the cache key |
 | Reliability | Metric dependency cycle | Infinite re-computation | Graph checked for cycles at start-up |
 | Security | Rules file runs code when loaded | Remote code execution | Safe YAML loader; fixed operator set |
-| Security | Malicious or oversized upload | Parser crash or compromise | Size limit, content-type check, encrypted and corrupt files rejected, macros stripped, malware scan |
+| Security | Malicious or oversized upload | Parser crash or compromise | Size limit, content-type check, encrypted, corrupt and cut-off files rejected, macros stripped, malware scan |
 | Security | Confidential policy sent to an external API | Data leak | Routing blocks Internal and Confidential files from the ChatGPT API in code |
 | Governance | System output read as a recommendation | Breaks "never makes a decision" | Eligibility wording only; recommendation empty with human sign-off; amount tested labelled as an assumption |
 | Governance | Mock exposure data taken as real | Wrong conclusions in a demo | Every output using it labelled Simulated data |

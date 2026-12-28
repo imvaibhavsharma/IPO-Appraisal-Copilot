@@ -90,6 +90,8 @@ SECTIONS = ("Strengths", "Key risks")
 MAX_RISKS = 15
 MAX_PAGE_CHARS = 2500
 _FIELDS = Path(__file__).resolve().parents[2] / "catalogue" / "fields.yaml"
+_CALCULATIONS = _FIELDS.with_name("calculations.yaml")
+_ISSUER_FIELDS = ("issue", "issuer", "shareholding", "financial", "anchor")        # never the bank's own figures
 SCHEMA = NARRATIVE_SECTION                                    # app/schemas/llm_io.py
 _RISK = re.compile(r"(?:^|\s)(\d{1,2})\.\s+([A-Z][^.]{20,400}?\.)(?=\s|$)")
 
@@ -129,8 +131,16 @@ class SectionNarrative:
 # --- verified values ----------------------------------------------------------------------------------------
 def _slice_fields() -> set[str]:
     data = yaml.safe_load(_FIELDS.read_text(encoding="utf-8"))
-    return {f["key"] for f in data["fields"] if f.get("slice") and f["key"].split(".")[0] in
-            ("issue", "issuer", "shareholding", "financial", "anchor") and not f.get("reported_only")}
+    return {f["key"] for f in data["fields"] if f.get("slice") and f["key"].split(".")[0] in _ISSUER_FIELDS
+            and not f.get("reported_only")}
+
+
+def _policy_metrics() -> set[str]:
+    """Calculations that apply the bank's policy or its limits (holding limit, stop loss, statutory cap): its own
+    figures, even where every input is a public fact of the issue."""
+    data = yaml.safe_load(_CALCULATIONS.read_text(encoding="utf-8"))
+    return {m["key"] for m in data["metrics"] if m.get("params") or m.get("bank_params")
+            or m["key"].startswith("statutory_cap")}
 
 
 def placeholders(frozen: Frozen, documents: Iterable[Any], levels: Iterable[str] = PUBLIC) -> dict[str, Placeholder]:
@@ -143,20 +153,27 @@ def placeholders(frozen: Frozen, documents: Iterable[Any], levels: Iterable[str]
     wanted = _slice_fields()
     fields = {str(f.record_id): f for f in frozen.fields}
     metrics = {str(m.record_id): m for m in frozen.metrics}
+    policy = _policy_metrics()
     memo: dict[str, bool] = {}
 
     def field_public(f: Any) -> bool:
         return f.source_document_id in public and f.availability == Availability.AVAILABLE
 
+    def input_public(f: Any) -> bool:
+        """A calculation's input: also a fact of the issue that a rule has set Not applicable (the fresh issue of a pure
+        offer for sale), which has no document to be confidential."""
+        return field_public(f) or (f.availability == Availability.NOT_APPLICABLE
+                                   and f.field_name.split(".")[0] in _ISSUER_FIELDS)
+
     def metric_public(rid: str, seen: frozenset = frozenset()) -> bool:
         if rid in memo:
             return memo[rid]
         m = metrics.get(rid)
-        ok = m is not None and rid not in seen and bool(m.inputs)
+        ok = m is not None and rid not in seen and bool(m.inputs) and m.metric not in policy
         for i in (m.inputs or []) if ok else []:
             src = str(i.get("record_id"))
             if i.get("kind") == "field":
-                ok = ok and src in fields and field_public(fields[src])
+                ok = ok and src in fields and input_public(fields[src])
             elif i.get("kind") == "metric":
                 ok = ok and metric_public(src, seen | {rid})
             else:

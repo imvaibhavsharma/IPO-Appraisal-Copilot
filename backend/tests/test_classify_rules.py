@@ -21,6 +21,7 @@ from app.pipeline.s3_classify.rules import (
     classify,
     classify_document,
     find_headings,
+    find_toc,
     load_sections,
     normalize_heading,
     parse_toc,
@@ -34,7 +35,7 @@ CAT = load_sections()
 
 def test_catalogue_has_the_design_sections_and_cover_page():
     labels = CAT.labels
-    assert labels[0] == "Cover page" and len(labels) == 14
+    assert labels[0] == "Cover page" and len(labels) == 15
     for label in ("Risk factors", "Capital structure", "Basis for offer price", "Restated financial information",
                   "Outstanding litigation", "Offer structure", "Promoters and promoter group"):
         assert label in labels
@@ -66,6 +67,41 @@ def test_parse_toc_joins_wrapped_titles_and_reads_printed_pages():
         TocEntry("CERTAIN CONVENTIONS, USE OF FINANCIAL INFORMATION AND MARKET DATA AND CURRENCY OF PRESENTATION",
                  "16"),
         TocEntry("RISK FACTORS", "21"), TocEntry("CAPITAL STRUCTURE", "106")]
+
+
+def test_contents_with_other_leaders():
+    """Monomark's RHP prints its leaders as ellipsis characters with dots after them."""
+    assert parse_toc(["TABLE OF CONTENTS", "RISK FACTORS………………………………… 31", "THE OFFER ..…….. 72",
+                      "OUR BUSINESS … 214"]) == [
+        TocEntry("RISK FACTORS", "31"), TocEntry("THE OFFER", "72"), TocEntry("OUR BUSINESS", "214")]
+
+
+def test_a_title_as_wide_as_the_page_has_no_leaders():
+    """Priority Jewels prints its management discussion's page number right after the title."""
+    lines = ["TABLE OF CONTENTS", "OTHER FINANCIAL INFORMATION ........ 279",
+             "MANAGEMENT’S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND", "RESULTS OF OPERATIONS 280",
+             "CAPITALISATION STATEMENT ........ 298"]
+    assert parse_toc(lines) == [
+        TocEntry("OTHER FINANCIAL INFORMATION", "279"),
+        TocEntry("MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS", "280"),
+        TocEntry("CAPITALISATION STATEMENT", "298")]
+    # a number that does not fit between the pages around it is part of the title
+    assert parse_toc([lines[0], lines[1], "FORM 16", "AND OTHER STATEMENTS ........ 298"])[-1] == TocEntry(
+        "FORM 16 AND OTHER STATEMENTS", "298")
+
+
+def test_contents_are_read_by_printed_line_even_when_stored_word_by_word():
+    """A justified title may be stored one word at a time; read as stored, only its last line would be an entry."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 60), "TABLE OF CONTENTS")
+    for x, word in ((72, "MANAGEMENT'S"), (190, "DISCUSSION"), (290, "AND"), (340, "ANALYSIS"), (430, "OF")):
+        page.insert_text((x, 100), word)
+    page.insert_text((72, 115), "RESULTS OF OPERATIONS ................................ 438")
+    page.insert_text((72, 130), "CAPITALISATION STATEMENT ............................. 481")
+    page.insert_text((72, 145), "RISK FACTORS ......................................... 21")
+    assert find_toc(doc) == (0, [TocEntry("MANAGEMENT'S DISCUSSION AND ANALYSIS OF RESULTS OF OPERATIONS", "438"),
+                                 TocEntry("CAPITALISATION STATEMENT", "481"), TocEntry("RISK FACTORS", "21")])
 
 
 def test_find_headings_needs_bold_upper_case_and_joins_wrapped_lines():
@@ -254,3 +290,27 @@ def test_gold_sections_are_catalogue_labels():
 def test_sections_file_is_safe_yaml():
     data = yaml.safe_load(SECTIONS_PATH.read_text(encoding="utf-8"))
     assert {s["label"] for s in data["sections"]} == set(CAT.labels)
+
+
+@pytest.mark.parametrize(("title", "label"), [
+    ("SUMMARY FINANCIAL STATEMENTS", "Restated financial information"),
+    ("SUMMARY OF RESTATED CONSOLIDATED FINANCIAL INFORMATION", "Restated financial information"),
+    ("SUMMARY OF CONSOLIDATED FINANCIAL INFORMATION", "Restated financial information"),
+    ("RESTATED IND AS CONSOLIDATED FINANCIAL STATEMENTS", "Restated financial information"),
+    ("BASIS FOR THE OFFER PRICE", "Basis for offer price"),
+    ("BASIS OF ISSUE PRICE", "Basis for offer price"),
+    ("MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATION",
+     "Other financial information"),
+    ("MANAGEMENT DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS", "Other financial information"),
+    ("OUTSTANDING LITIGATION AND OTHER MATERIAL DEVELOPMENTS", "Outstanding litigation"),
+    ("SECTION VIII: OTHER REGULATORY AND STATUTORY DISCLOSURES", "Regulatory disclosures"),
+    ("OTHER REGULATORY AND STATUTORY DISCLOUSRES", "Regulatory disclosures"),          # as one issuer spells it
+    ("GOVERNMENT AND OTHER APPROVALS", None),
+    ("G6 FINANCIAL STATEMENTS", None),                      # an acquired company's accounts, not the issuer's
+    ("OTHER FINANCIAL INFORMATION", "Other financial information"),       # an exact heading beats a pattern
+    ("TERMS OF THE OFFER", None),
+    ("OUR GROUP COMPANIES", None),
+])
+def test_section_wording_patterns(title, label):
+    """The same SEBI section under another issuer's wording is found; look-alikes are not."""
+    assert CAT.label(normalize_heading(title)) == label

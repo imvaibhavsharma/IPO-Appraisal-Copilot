@@ -180,6 +180,48 @@ def test_bank_files_never_give_narrative_placeholders_whatever_the_model_may_see
     assert narrative.placeholders(frozen, docs) == {}                         # default: Public documents only
 
 
+@pytest.mark.parametrize("fresh, offered", [
+    ("issue.fresh_issue_shares", True),                     # Not applicable by rule: a pure offer for sale
+    ("bank.group_exposure", False)])                        # the bank's own figures stay out, even an absent one
+def test_a_calculation_with_an_input_that_does_not_apply_is_still_the_issuers(fresh, offered):
+    from types import SimpleNamespace as NS
+
+    from app.models.enums import Availability, Confidentiality, DocumentType, PriceBasis, ReportingBasis
+    from app.pipeline.s8_generate import narrative
+
+    rhp = NS(id="rhp", doc_type=DocumentType.RHP, confidentiality=Confidentiality.PUBLIC)
+    base = dict(reporting_basis=ReportingBasis.NOT_APPLICABLE, period_end=None, period_label=None, version=1)
+    ofs = NS(record_id="1", field_name="issue.ofs_shares", value=Decimal(100), unit="shares", source_document_id="rhp",
+             availability=Availability.AVAILABLE, **base)
+    none = NS(record_id="2", field_name=fresh, value=None, unit=None, source_document_id=None,
+              availability=Availability.NOT_APPLICABLE, **base)
+    portion = NS(record_id="3", metric="nib_portion_shares", result=Decimal(15), unit="shares", price_basis=PriceBasis.NONE,
+                 inputs=[{"kind": "field", "record_id": "1"}, {"kind": "field", "record_id": "2"}], **base)
+    got = narrative.placeholders(NS(fields=[ofs, none], metrics=[portion]), [rhp])
+    assert any("portion" in p.label for p in got.values()) is offered
+
+
+def test_the_banks_limits_never_reach_a_model_and_days_are_whole():
+    """The holding limit is a public share count times the bank's own percentage: its input is public, the limit is not."""
+    from types import SimpleNamespace as NS
+
+    from app.models.enums import Availability, Confidentiality, DocumentType, PriceBasis, ReportingBasis
+    from app.pipeline.s8_generate import narrative
+
+    rhp = NS(id="rhp", doc_type=DocumentType.RHP, confidentiality=Confidentiality.PUBLIC)
+    base = dict(reporting_basis=ReportingBasis.NOT_APPLICABLE, period_end=None, period_label=None, version=1)
+    ofs = NS(record_id="1", field_name="issue.ofs_shares", value=Decimal(100), unit="shares", source_document_id="rhp",
+             availability=Availability.AVAILABLE, **base)
+    field, holding = {"kind": "field", "record_id": "1"}, {"kind": "metric", "record_id": "3"}
+    rows = [("2", "payable_days", "16.45332352690372644325061823", "days", field),
+            ("3", "max_holding_shares", "10", "shares", field), ("4", "max_holding_fv_amount", "20", "INR", holding),
+            ("5", "statutory_cap_issuer_fv", "30", "INR", field), ("6", "stop_loss_per_share", "5", "INR_per_share", field)]
+    metrics = [NS(record_id=n, metric=key, result=Decimal(value), unit=unit, price_basis=PriceBasis.NONE, inputs=[rests_on],
+                  **base) for n, key, value, unit, rests_on in rows]
+    got = narrative.placeholders(NS(fields=[ofs], metrics=metrics), [rhp])
+    assert [p.display for p in got.values() if p.ref["record_type"] == "metric"] == ["16 days"]
+
+
 def test_with_no_model_the_narrative_says_so_and_calls_nothing(session, confidential_rhp, monkeypatch):
     from app.config import settings
     from app.pipeline.s8_generate import narrative

@@ -19,7 +19,7 @@ from app.models.enums import (
     ValidationBasis,
     ValidationStatus,
 )
-from app.pipeline.s5_validate.confidence import apply_checks, rounding_unit
+from app.pipeline.s5_validate.confidence import apply_checks, printed_labels, rounding_unit
 from app.pipeline.s5_validate.resolver import latest_fields, split_lowered
 
 D = Decimal
@@ -46,7 +46,7 @@ def add(session, case, key, raw, *, status=ValidationStatus.AUTO_VALIDATED, labe
                         base_unit="INR", method=ExtractionMethod.PARSER, dedupe_key=uuid.uuid4().hex, created_by="test",
                         period_type=PeriodType.FULL_YEAR, period_start=date(2025, 4, 1), period_end=date(2026, 3, 31),
                         period_months=12, period_label="FY26", page_index=333,
-                        table_header_path=[label, "FY26"] if label else None)
+                        table_header_path=[*([label] if isinstance(label, str) else label), "FY26"] if label else None)
     fc.value = value
     session.add(fc)
     session.flush()
@@ -101,7 +101,7 @@ def test_a_passing_check_keeps_high(session, case):
 def test_a_failed_check_lowers_every_field_it_involves_raises_once_and_restores_when_it_passes(session, case):
     from app.models.extracted_field import ExtractedField
 
-    statement(session, case, pbt="689.60")                         # adding the exceptional line, not deducting
+    statement(session, case, pbt="689.60", exceptional_label="Exceptional expense")   # added, not deducted
     out = apply_checks(session, case.id)
     assert {r.field_name.split(".")[1] for r in out.lowered} == {"total_income", "total_expenses",
                                                                  "exceptional_items", "pbt"}
@@ -132,6 +132,15 @@ def test_a_failed_check_lowers_every_field_it_involves_raises_once_and_restores_
     assert done.resolved == 1 and not open_checks(session, case)
 
 
+def test_the_row_label_is_told_from_the_headings_around_it(session, case):
+    # Oravel prints the line under the heading "Income", which would read as a gain: the path is heading, row label,
+    # column header
+    statement(session, case, exceptional_label=["Income", "Exceptional items"])
+    [rec] = [r for r in latest_fields(session, case.id) if r.field_name == "financial.exceptional_items"]
+    assert printed_labels(session, [rec]) == {str(rec.record_id): "Exceptional items"}
+    assert not apply_checks(session, case.id).raised
+
+
 def test_the_printed_label_of_the_exceptional_line_decides_its_direction(session, case):
     statement(session, case, pbt="689.60", exceptional_label="Exceptional income")      # a gain: added
     out = apply_checks(session, case.id)
@@ -150,3 +159,57 @@ def test_the_resolver_does_not_undo_a_lowering():
     assert split_lowered("Low: accounting check failed (income_to_pbt) | two pages agree") == (True, "two pages agree")
     assert split_lowered("Conflicting values; suggested ...") == (False, "Conflicting values; suggested ...")
     assert split_lowered(None) == (False, None)
+
+
+def peers_record(session, case, pe, before=None):
+    from app.models.extracted_field import ExtractedField
+
+    f = ExtractedField(case_id=case.id, field_name="valuation.peers", reporting_basis=ReportingBasis.NOT_APPLICABLE,
+                       availability=Availability.AVAILABLE, validation_status=ValidationStatus.AUTO_VALIDATED,
+                       confidence=Confidence.MEDIUM, created_by="test", page_index=145)
+    f.value = [{"name": "Zen Technologies Limited", "pe": pe, "price": "1580.35", "eps_basic": "21.52", "eps_diluted": "21.52"}]
+    if before is not None:
+        f.record_id, f.version = before.record_id, before.version + 1
+    session.add(f)
+    session.flush()
+    return f
+
+
+def sanity(session, case):
+    from app.models.exception import ExceptionRecord
+
+    latest = {}
+    for e in session.query(ExceptionRecord).filter_by(case_id=case.id, type=ExceptionType.LOW_CONFIDENCE).all():
+        if e.record_id not in latest or e.version > latest[e.record_id].version:
+            latest[e.record_id] = e
+    return list(latest.values())
+
+
+def test_a_failed_sanity_check_is_raised_once_and_closed_when_the_value_changes(session, case):
+    first = peers_record(session, case, "93.44")
+    assert len(apply_checks(session, case.id).raised) == 1                 # also with no financial figures to check
+    assert not apply_checks(session, case.id).raised
+    (exc,) = sanity(session, case)
+    assert exc.status == ExceptionStatus.OPEN and exc.blocking and "93.44 is printed" in exc.description
+    peers_record(session, case, "73.44", first)
+    assert apply_checks(session, case.id).resolved == 1
+    (exc,) = sanity(session, case)
+    assert exc.status == ExceptionStatus.RESOLVED and "sanity check no longer fails" in exc.rationale
+
+
+def test_a_failure_a_reviewer_accepted_is_not_raised_again_until_its_figures_change(session, case):
+    from app.models.base import utcnow
+    from app.models.exception import ExceptionRecord
+
+    first = peers_record(session, case, "93.44")
+    (exc,) = apply_checks(session, case.id).raised
+    done = ExceptionRecord(case_id=case.id, type=exc.type, severity=exc.severity, blocking=exc.blocking,
+                           clear_before_final=True, linked_records=exc.linked_records, description=exc.description,
+                           status=ExceptionStatus.ACCEPTED_AS_RISK, rationale="as printed", resolved_by="reviewer",
+                           resolved_at=utcnow(), created_by="reviewer")
+    done.record_id, done.version = exc.record_id, exc.version + 1
+    session.add(done)
+    session.flush()
+    assert not apply_checks(session, case.id).raised
+    peers_record(session, case, "99.44", first)
+    assert len(apply_checks(session, case.id).raised) == 1

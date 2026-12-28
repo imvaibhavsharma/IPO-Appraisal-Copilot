@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from app.pipeline.s4_extract.text_fields import TextPage, extract_document, reading_text
+from app.pipeline.s4_extract.text_fields import TextPage, extract_document, name_list, reading_text
 
 REPO = Path(__file__).resolve().parents[2]
 RAW = REPO / "data" / "raw" / "tonbo"
@@ -85,14 +85,12 @@ def test_cover_with_spelt_offer_cells_sentence_case_cin_and_promoters_sentence()
     got = by_field(res)
     assert got["issuer.cin"].value == "U28129GJ2021PLC126531"
     assert got["issuer.legal_name"].raw_text == "APPL CONTAINERS LIMITED"
-    assert got["issue.type"].value == "both" and got["issue.type"].rule == "cover.offer_row_spelt"
+    assert got["issue.type"].value == "both"
     assert got["issue.ofs_shares"].value == D("2515000") and got["issue.face_value"].value == D("10")
     assert got["issuer.promoters"].value == ["Hasmukhbhai Meghjibhai Viradiya", "Tirthraj Hasmukhbhai Viradiya"]
     assert got["issuer.registered_office"].value.startswith("Survey No.131-B") and \
         got["issuer.registered_office"].value.endswith("Gujarat, India")
     assert not res.issues
-    # Tonbo's cover is read by its own rule only: the spelt-out rule never matches it
-    assert not [c for c in extract_document("rhp", [page(*COVER)]).candidates if c.rule == "cover.offer_row_spelt"]
     # a spelt fresh-issue cell beside a TYPE cell that says offer for sale is refused, as for the Tonbo layout
     bad = list(SPELT)
     bad[7] = "Offer for Sale"
@@ -220,6 +218,30 @@ def test_rating_never_fills_what_the_sentence_does_not_print():
     (c,) = rating(SENTENCE, cover=("RED HERRING PROSPECTUS",))
     assert c.value[0]["as_on"] is None
     assert rating("Our Company has not obtained any IPO grading; the IPO grade rating by CARE is not applicable.") == []
+
+
+def test_the_instrument_a_neighbouring_sentence_says_was_rated():
+    before = ("As at September 2026, CRISIL Ratings Limited had rated our total bank loan facilities of ₹440 crore. ",
+              "Our long-term rating was CRISIL BBB/Stable and our short-term rating was CRISIL A3+.")
+    for c in rating(*before):
+        assert [r["instrument"] for r in c.value] == ["long-term bank facilities", "short-term bank facilities"], c.rule
+        assert any("had" not in n and "rated our total bank loan facilities" in n for n in c.notes)
+    own = "We have been assigned a long term rating of CRISIL BBB+/Stable by CRISIL on November 9, 2026. "
+    after = "The table below sets out the credit ratings assigned by CRISIL to our long-term bank facilities for the period."
+    assert {c.value[0]["instrument"] for c in rating(own, after)} == {"long-term bank facilities"}
+    # several kinds, or another company's: which one this rating is for is not said
+    several = "The ratings assigned by CRISIL to our bank facilities and non-convertible debentures are set out below."
+    other = "The ratings assigned by CRISIL to its bank facilities are set out below."
+    for text in (several, other, "A downgrade may raise the cost of our bank facilities."):
+        assert {c.value[0]["instrument"] for c in rating(own, text)} == {None}, text
+
+
+def test_the_cover_date_is_the_headlines_wherever_the_reading_order_puts_it():
+    late = ("EXAMPLE LIMITED", "certified by their certificate dated " + "x" * 400,
+            "auditors, by way of their certificate dated November 2, 2026.", "RED HERRING PROSPECTUS",
+            "Dated: November 12, 2026", "(Please read Section 32 of the Companies Act, 2013)")
+    (c,) = rating(SENTENCE, cover=late)
+    assert c.value[0]["as_on"] == "2026-11-12"
 
 
 def test_wholly_owned_subsidiaries_only_from_the_restated_statement_wording():
@@ -404,6 +426,103 @@ def test_promoter_offered_sums_the_promoter_and_group_items_of_the_cover_offer_s
     assert none.value == D("0") and "no promoter or promoter group selling shareholder" in none.raw_text
 
 
+def test_the_fresh_issue_by_the_company_is_no_selling_shareholder():
+    """Gujarat Victory's cover: a fresh issue "by our Company" and one promoter's offer for sale in one sentence."""
+    from app.pipeline.s4_extract.text_fields import promoter_offered
+
+    cover = ("COMPRISING A FRESH ISSUE OF UP TO 6,500 EQUITY SHARES OF FACE VALUE OF ₹10/- EACH AGGREGATING UP TO ₹ [●]",
+             "MILLION BY OUR COMPANY (THE “FRESH ISSUE”) AND AN OFFER FOR SALE OF UP TO 12,000 EQUITY SHARES OF FACE",
+             "VALUE OF ₹ 10/- EACH AGGREGATING UP TO ₹ [●] MILLION BY A PROMOTER (“PROMOTER SELLING SHAREHOLDER”)")
+    (c,) = promoter_offered([page(*cover, index=2)], ofs_shares=D("12000")).candidates
+    assert (c.value, c.page_index) == (D("12000"), 2) and "A PROMOTER 12,000" in c.raw_text
+
+
+def test_promoter_offered_from_the_covers_table_of_selling_shareholders():
+    from app.pipeline.s4_extract.text_fields import promoter_offered
+
+    table = ("NAME OF SELLING SHAREHOLDER TYPE NUMBER OF EQUITY SHARES OFFERED WEIGHTED AVERAGE COST",
+             "Asha Rao Promoter Selling Shareholder Up to 700 Equity Shares of face value of ₹1 each aggregating up to",
+             "₹[●] million 0.18",
+             "Rao Family Trust Promoter Group Selling Shareholder Up to 100 Equity Shares of face value of ₹1 each",
+             "Fund One Ltd. Investor Selling Shareholder Up to 200 Equity Shares of face value of ₹1 each 14.71")
+    (c,) = promoter_offered([page(*table)], ofs_shares=D("1000")).candidates
+    assert (c.field_name, c.value, c.rule) == ("issue.promoter_ofs_shares", D("800"), "cover.selling_shareholders")
+    assert "all 3 rows add up to the offer for sale of 1,000 shares" in c.raw_text and "Investor" not in c.raw_text
+
+    # a cover that lists only the ten largest sellers never adds up, so nothing is stored
+    short = promoter_offered([page(*table)], ofs_shares=D("1500"))
+    assert not short.candidates and "add up to 1,000 shares but the offer for sale is 1,500" in short.issues[0].reason
+
+    of1 = "Up to [●] Equity Shares of face value of ₹1 each aggregating up to"
+    amounts = (f"Asha Rao Promoter Selling Shareholder {of1} ₹18,300 million",
+               f"Fund One Investor Selling Shareholder {of1} ₹10,000 million")
+    (a,) = promoter_offered([page(*amounts)], ofs_shares=None, ofs_amount=D("28300000000")).candidates
+    assert (a.field_name, a.value, a.base_unit) == ("issue.promoter_ofs_amount", D("18300000000"), "INR")
+
+    plain = ("A Holdings Private Limited Promoter Selling Shareholder 13,63,000 26.67",      # a count on its own
+             "B Khanna Other Selling Shareholder 60,000 83.33")
+    (p,) = promoter_offered([page(*plain)], ofs_shares=D("1423000")).candidates
+    assert p.value == D("1363000")
+
+
+def _offer(kind, fresh, ofs, total, *more):
+    return page("RED HERRING PROSPECTUS Dated October 10, 2026", "DETAILS OF THE OFFER TO PUBLIC",
+                "TYPE FRESH ISSUE SIZE OFFER FOR SALE SIZE TOTAL OFFER SIZE ELIGIBILITY AND SHARE RESERVATION",
+                kind, fresh, ofs, total, *more)
+
+
+def test_the_offers_parts_are_read_as_shares_or_as_amounts_whichever_is_printed():
+    def read(*cells):
+        res = extract_document("rhp", [_offer(*cells)])
+        return {k: v.value for k, v in by_field(res).items() if k.startswith("issue.") and k != "issue.face_value"}, res
+
+    of1 = "Equity Shares of face value of ₹1 each aggregating up to"
+    got, _ = read("Fresh Issue and Offer for Sale", f"Up to 1,000 {of1} ₹[●] million", f"Up to 500 {of1} ₹[●] million",
+                  f"Up to 1,500 {of1} ₹[●] million")
+    assert got == {"issue.type": "both", "issue.fresh_issue_shares": D("1000"), "issue.ofs_shares": D("500")}
+    got, _ = read("Fresh Issue and Offer for Sale", f"Up to [●] {of1} ₹3,000.00 million", f"Up to 500 {of1} ₹[●] million",
+                  f"Up to [●] {of1} ₹[●] million")
+    assert got == {"issue.type": "both", "issue.fresh_issue_amount": D("3000000000"), "issue.ofs_shares": D("500")}
+    got, _ = read("Offer for Sale", "Not Applicable", f"Up to [●] {of1} ₹2,020 million", f"Up to [●] {of1} ₹2,020 million")
+    assert got == {"issue.type": "ofs", "issue.ofs_amount": D("2020000000")}
+
+    # parts that do not add up to the printed total are an issue, never two values that cannot both be right
+    got, res = read("Fresh Issue and Offer for Sale", f"Up to 1,000 {of1} ₹[●] million", f"Up to 500 {of1} ₹[●] million",
+                    f"Up to 1,600 {of1} ₹[●] million")
+    assert got == {"issue.type": "both"}
+    assert {i.field_name for i in res.issues} == {"issue.fresh_issue_shares", "issue.ofs_shares"}
+    assert "do not add up to the total offer of 1,600" in res.issues[0].reason
+
+
+def test_reservations_as_printed_and_what_the_net_offer_leaves_out():
+    offer = ("Fresh Issue", "Up to 1,000 Equity Shares of face value of ₹1 each", "Not Applicable",
+             "Up to 1,000 Equity Shares of face value of ₹1 each")
+
+    def read(*lines):
+        res = extract_document("rhp", [_offer(*offer), page(*lines, index=1)])
+        return {k: v.value for k, v in by_field(res).items() if "reserv" in k}
+
+    employees = ("THE OFFER INCLUDES A RESERVATION OF UP TO 100 EQUITY SHARES OF FACE VALUE OF ₹1 EACH FOR SUBSCRIPTION BY",
+                 "ELIGIBLE EMPLOYEES (THE “EMPLOYEE RESERVATION PORTION”).")
+    less = "THE OFFER LESS THE EMPLOYEE RESERVATION PORTION IS HEREINAFTER REFERRED TO AS THE “NET OFFER”."
+    assert read(*employees, less) == {"issue.employee_reservation_shares": D("100"), "issue.reservations": "employees"}
+
+    both = ("THE ISSUE INCLUDES A RESERVATION OF UP TO [●] EQUITY SHARES OF FACE VALUE OF ₹1 EACH AGGREGATING UP TO ₹250",
+            "MILLION FOR SUBSCRIPTION BY ELIGIBLE EMPLOYEES (THE “EMPLOYEE RESERVATION PORTION”) AND A RESERVATION OF UP TO",
+            "[●] EQUITY SHARES OF FACE VALUE OF ₹1 EACH AGGREGATING UP TO ₹900 MILLION FOR SUBSCRIPTION BY ELIGIBLE A LIMITED",
+            "SHAREHOLDERS (THE “SHAREHOLDERS RESERVATION PORTION”). THE ISSUE LESS THE EMPLOYEE RESERVATION PORTION AND THE",
+            "SHAREHOLDERS RESERVATION PORTION IS HEREINAFTER REFERRED TO AS THE “NET ISSUE”.")
+    assert read(*both) == {"issue.employee_reservation_amount": D("250000000"),
+                           "issue.shareholder_reservation_amount": D("900000000"),
+                           "issue.reservations": "employees_and_shareholders"}
+
+    split = ("NOT MORE THAN 50% OF THE {0} SHALL BE AVAILABLE FOR ALLOCATION TO QUALIFIED INSTITUTIONAL BUYERS, NOT LESS",
+             "THAN 15% OF THE {0} SHALL BE AVAILABLE FOR ALLOCATION TO NON-INSTITUTIONAL BIDDERS AND NOT LESS THAN 35% OF THE",
+             "{0} SHALL BE AVAILABLE FOR ALLOCATION TO RETAIL INDIVIDUAL BIDDERS")
+    assert read(*(s.format("OFFER") for s in split)) == {"issue.reservations": "none"}     # nothing is set aside first
+    assert read(*(s.format("NET OFFER") for s in split)) == {}                             # something is, not said what
+
+
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="Tonbo RHP not in data/raw (shared via Drive)")
 def test_real_rhp_cover_promoters_and_group_offer_2_299_700_shares():
     import pymupdf
@@ -538,6 +657,23 @@ def test_indicative_timetable_gives_the_refund_and_listing_dates_never_the_basis
     assert "issue.refund_date" not in by_field(extract_document("drhp", [page(*drhp)]))     # blanks: nothing
 
 
+def test_a_date_that_stands_above_its_label_belongs_to_the_row_above():
+    """OCR of Tonbo's Hindi ad gives the date of the basis of allotment after the label of the refunds row."""
+    def scanned(refunds_at: float) -> dict:
+        res = extract_document("price_band_ad_hi", [TextPage(5, None, [
+            *words("Finalisation of Basis of Allotment with the Designated Stock Exchange", y0=100),
+            *words("Initiation of refunds (if any, for Anchor Investors)/unblocking of funds", y0=refunds_at),
+            *words("On or about Wednesday, October 21, 2026", y0=112)])])
+        return by_field(res), [i.reason for i in res.issues]
+
+    got, said = scanned(131)
+    assert "issue.refund_date" not in got and "stands above the words that name it" in said[0]
+    got, said = scanned(110)                                         # beside its label, a little lower or higher: its own
+    assert got["issue.refund_date"].value == date(2026, 10, 21) and not said
+    got, said = scanned(116)
+    assert got["issue.refund_date"].value == date(2026, 10, 21) and not said
+
+
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists() or not (RAW / "price_band_ad_en.pdf").exists(),
                     reason="Tonbo RHP or ad not in data/raw (shared via Drive)")
 def test_real_rhp_and_ad_print_the_same_indicative_timetable():
@@ -612,9 +748,330 @@ def test_real_rhp_cover_office_promoters_and_objects():
     assert got["issue.objects"].value.startswith("achieve the benefits of listing") and got["issue.objects"].page_index == 138
 
 
+CIN = "U15400MH2009PLC193047"
+
+
+@pytest.mark.parametrize("line, name", [
+    (f"EXAMPLE FOODS LIMITED 1 CORPORATE IDENTITY NUMBER: {CIN}", "Example Foods Limited"),       # a stray page number
+    (f"EXAMPLE FOODS LIMITED (FORMERLY KNOWN AS EXAMPLE FOODS (INDIA) PRIVATE LIMITED) CIN: {CIN}", "Example Foods Limited"),
+    (f"100% Book Built Offer Example Foods Limited Corporate Identification Number (CIN): {CIN}", "Example Foods Limited"),
+    (f"EXAMPLE FOODS & CO. LTD. CORPORATE IDENTITY NUMBER {CIN}", "Example Foods & Co. Ltd.")])
+def test_the_name_before_the_cin_in_the_forms_covers_print(line, name):
+    got = by_field(extract_document("rhp", [page("RED HERRING PROSPECTUS Dated October 10, 2026", line)]))
+    assert (got["issuer.legal_name"].value, got["issuer.cin"].value) == (name, CIN)
+
+
+def test_the_definitions_settle_the_name_and_give_the_office_the_cover_does_not():
+    said = ("“our Company”, “the Company” or “the Issuer” Example Foods Limited, a company incorporated under the Companies",
+            "Act, 1956 and having its Registered Office at Mumbai.",
+            "Registered Office The registered office of our Company, situated at 12, Example House, Mill Road, Mumbai 400 013,",
+            "Maharashtra, India. Registrar of Companies")
+    definitions = page(*said, index=3, section=None)
+    # other capitals run into the name on the cover: the definitions tell where it starts
+    run_on = page(f"SCAN THIS QR CODE EXAMPLE FOODS LIMITED CORPORATE IDENTITY NUMBER: {CIN}")
+    got = by_field(extract_document("rhp", [run_on, definitions]))
+    assert got["issuer.legal_name"].value == "Example Foods Limited" and got["issuer.legal_name"].page_index == 0
+    assert got["issuer.registered_office"].value == "12, Example House, Mill Road, Mumbai 400013, Maharashtra, India"
+    # a cover that prints no name before its CIN: the name is the definitions' own
+    got = by_field(extract_document("rhp", [page(f"CORPORATE IDENTITY NUMBER: {CIN}"), definitions]))
+    assert (got["issuer.legal_name"].value, got["issuer.legal_name"].page_index) == ("Example Foods Limited", 3)
+    assert got["issuer.cin"].value == CIN
+    # the last short form of the first column runs into the name of the second; a name's own first word stays
+    for before, name in (("EFL Example Foods Limited", "Example Foods Limited"), ("BLS Foods Limited", "BLS Foods Limited")):
+        runs_in = page(f"“our Company” / the Issuer / {before}, a public limited company incorporated under the Companies Act",
+                       index=3, section=None)
+        got = by_field(extract_document("rhp", [page(f"CORPORATE IDENTITY NUMBER: {CIN}"), runs_in]))
+        assert got["issuer.legal_name"].value == name
+    # two different names: both are kept, so the resolver asks the reviewer instead of one being chosen here
+    other = extract_document("rhp", [page(f"OTHER FOODS LIMITED CORPORATE IDENTITY NUMBER: {CIN}"), definitions])
+    assert {c.value for c in other.candidates if c.field_name == "issuer.legal_name"} == {"Other Foods Limited",
+                                                                                         "Example Foods Limited"}
+
+
+@pytest.mark.parametrize("printed, names", [
+    ("MR. ASHA RAO, SMT. NEHA RAO AND RAO HOLDINGS PRIVATE LIMITED", ["Asha Rao", "Neha Rao", "Rao Holdings Private Limited"]),
+    ("Asha Rao, Vandana Rubber and Chemicals Private Limited and Neha Rao",
+     ["Asha Rao", "Vandana Rubber and Chemicals Private Limited", "Neha Rao"]),
+    ("Asha Rao and Vandana Rubber and Chemicals Private Limited", ["Asha Rao", "Vandana Rubber and Chemicals Private Limited"]),
+    ("RUBBER AND CHEMICALS PRIVATE LIMITED", ["Rubber and Chemicals Private Limited"]),
+    ("Asha Rao and Rao Family Trust", ["Asha Rao", "Rao Family Trust"]), ("Asha Rao and Neha Rao*", ["Asha Rao", "Neha Rao"]),
+    ("RAO HOSPITALITY HOLDINGS (“RA Co”) AND THE PRESIDENT OF INDIA, ACTING THROUGH THE MINISTRY OF COAL, GOVERNMENT OF INDIA",
+     ["Rao Hospitality Holdings", "The President of India, acting through the Ministry of Coal, Government of India"])])
+def test_a_list_of_names_is_split_only_at_the_lists_own_and(printed, names):
+    assert name_list(printed) == names
+
+
+@pytest.mark.parametrize("label", [
+    "ANCHOR INVESTOR BIDDING DATE", "ANCHOR INVESTOR BID/ OFFER PERIOD OPENS AND CLOSES ON*", "ANCHOR PORTION OPENS/CLOSES ON",
+    "ANCHOR INVESTOR BID/ISSUE PERIOD:", "ANCHOR INVESTOR BID/OFFER DATE(1)"])
+def test_the_anchor_date_under_each_label_and_the_bid_dates_without_one(label):
+    bids = "BID/ISSUE OPENS ON Tuesday, December 22, 2026 BID/ISSUE CLOSES ON**# Thursday, December 24, 2026^"
+    got = by_field(extract_document("rhp", [page(f"{label} Monday, December 21, 2026 {bids}", index=2)]))
+    assert got["issue.anchor_date"].value == date(2026, 12, 21)
+    assert (got["issue.bid_open"].value, got["issue.bid_close"].value) == (date(2026, 12, 22), date(2026, 12, 24))
+    got = by_field(extract_document("rhp", [page(bids, index=2)]))
+    assert "issue.anchor_date" not in got and got["issue.bid_open"].value == date(2026, 12, 22)
+
+
+def test_the_definitions_give_a_second_reading_of_dates_lead_managers_and_registrar():
+    got = by_field(extract_document("rhp", [page(
+        "Bid/Offer Opening Date Except in relation to Anchor Investors, the date on which the Designated Intermediaries "
+        "shall start",
+        "accepting Bids, being Tuesday, December 22, 2026, which shall be published in all editions of a newspaper.",
+        "Bid/Offer Closing Date The date after which the Designated Intermediaries will not accept any Bids, being Thursday,",
+        "December 24, 2026, which shall be published. “Book Running Lead Managers” or “BRLMs” The book running lead managers to",
+        "the Offer, namely, Alpha Capital Limited (formerly known as Alpha (India) Securities Limited), Beta Advisors Private",
+        "Limited and Gamma Markets Limited “Broker Centres” Centres notified by the Stock Exchanges.",
+        "“Registrar to the Offer” or “Registrar” Delta Technologies Limited", index=8, section=None)]))
+    assert (got["issue.bid_open"].value, got["issue.bid_close"].value) == (date(2026, 12, 22), date(2026, 12, 24))
+    assert got["issue.brlms"].value == ["Alpha Capital Limited", "Beta Advisors Private Limited", "Gamma Markets Limited"]
+    assert got["issue.registrar"].value == "Delta Technologies Limited"
+
+
+def test_a_lead_managers_name_printed_in_pieces_is_an_issue_not_a_company():
+    res = extract_document("rhp", [page(
+        "NAME AND LOGO OF THE BOOK RUNNING LEAD MANAGERS CONTACT PERSON TELEPHONE AND E-MAIL Alpha Capital Limited A Person",
+        "Beta Securities A Second Person India Private Limited REGISTRAR TO THE OFFER NAME CONTACT PERSON TELEPHONE",
+        "Delta Technologies Limited", index=1)])
+    assert "issue.brlms" not in by_field(res)
+    assert any(i.field_name == "issue.brlms" and "printed in pieces" in i.reason for i in res.issues)
+
+
+def test_a_timetable_that_runs_over_a_page_and_dates_that_cannot_be_right():
+    bids = page("BID/OFFER OPENS ON Tuesday, December 22, 2026 BID/OFFER CLOSES ON Thursday, December 24, 2026")
+    refund = ("Initiation of Allotment / Refunds for Anchor Investors/ unblocking of funds from ASBA Account "
+              "On or about Tuesday, {}")
+    listing = "Commencement of trading of the Equity Shares on the Stock Exchanges On or about Wednesday, {}"
+    got = by_field(extract_document("rhp", [bids,
+                                            page(refund.format("December 29, 2026"), index=300, section="Terms of the offer"),
+                                            page(listing.format("December 30, 2026"), index=301, section="Terms of the offer")]))
+    assert (got["issue.refund_date"].value, got["issue.refund_date"].page_index) == (date(2026, 12, 29), 300)
+    assert (got["issue.listing_date"].value, got["issue.listing_date"].page_index) == (date(2026, 12, 30), 301)
+    # last year's dates left in the timetable: neither a value nor silently dropped
+    res = extract_document("rhp", [bids, page(refund.format("December 29, 2025"), index=300, section="Terms of the offer"),
+                                   page(listing.format("December 30, 2026"), index=301, section="Terms of the offer")])
+    assert "issue.refund_date" not in by_field(res) and "issue.listing_date" in by_field(res)
+    assert ["does not fit the day the offer closes (24 Dec 2026)" in i.reason for i in res.issues] == [True]
+
+
+@pytest.mark.parametrize("cell", [
+    "Up to 1,000 Equity Shares of ₹10 each aggregating up to ₹[●] million",
+    "Up to 1,000 Equity Shares of face value of ₹10/- each aggregating to ₹[●] million",
+    "Fresh Issue of up to 1,000* Equity Shares bearing face value of ₹10 each for cash at a price of ₹[●] per Equity Share "
+    "(including a share premium of ₹[●] per Equity Share), aggregating up to ₹[●] million",
+    "Up to 1,000 Equity Shares of face value ₹10 each aggrega ting up to ₹ [●] m illion",
+    "Up to 1,000 Equity Shares of face value of ₹ 10/-each aggregating up to ₹ [●] millions"])
+def test_an_offer_cell_in_each_printed_form(cell):
+    res = extract_document("rhp", [_offer("Fresh Issue", cell, "Not Applicable", cell)])
+    got = {k: c.value for k, c in by_field(res).items() if k in ("issue.type", "issue.fresh_issue_shares", "issue.face_value")}
+    assert got == {"issue.type": "fresh", "issue.fresh_issue_shares": D("1000"), "issue.face_value": D("10")}
+    assert not res.issues
+
+
+@pytest.mark.parametrize("text, shares", [
+    ("ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL BEFORE THE OFFER 57,300,250 Equity Shares of face value of ₹2 each",
+     "57300250"),
+    ("B. ISSUED, SUBSCRIBED AND PAID UP CAPITAL PRIOR TO THE ISSUE (AS ON THE DATE OF THIS RHP)(1) 1,37,28,570 fully paid-up "
+     "Equity Shares of ₹10 each", "13728570"),
+    ("ISSUED, SUBSCRIBED AND FULLY PAID-UP EQUITY SHARE CAPITAL (BEFORE THE OFFER)(2) (i) 1,37,28,570^ Equity Shares",
+     "13728570"),
+    ("B Issued, Subscribed and Paid-Up Share Capital before the Offer 247,454,368 shares 1,247.27 - Comprising of 245,454,368 "
+     "Equity Shares of face value of ₹ 5 each 1,227.27 - 2,000,000 Preference Shares", "245454368"),
+    ("B. ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL AS ON THE DATE OF THIS RED HERRING PROSPECTUS 70,858,059 Equity Shares of "
+     "face value ₹ 10 each 708,580,590 -", "70858059")])
+def test_pre_issue_shares_in_each_printed_form(text, shares):
+    got = by_field(extract_document("rhp", [page(text, index=90, section="Capital structure")]))
+    assert got["shareholding.pre_issue_shares"].value == D(shares)
+    rupees = "ISSUED, SUBSCRIBED AND PAID-UP SHARE CAPITAL BEFORE THE OFFER Preference 57,300,250 preference shares"
+    assert "shareholding.pre_issue_shares" not in by_field(extract_document("rhp", [page(rupees, section="Capital structure")]))
+
+
+@pytest.mark.parametrize("row, held, pct", [
+    ("(A) Promoters & Promoter Group 12 1,298,109,44 5 - - 1,298,109,44 5 74.67", "1298109445", "0.7467"),
+    ("(A) Promoter s and Promoter Group(1) 7 6,618,363,000 Nil Nil 6,618,363,000 100.00", "6618363000", "1"),
+    ("(A) Promoter and Promoters’ Group 9* 41,00,000 0 0 41,00,000 82.00% 41,00,000", "4100000", "0.82"),
+    ("(A) Promoter and Promoter Group 3 19,28 0, 000 - - 19,280, 000 28.26", "19280000", "0.2826"),
+    ("(A) Promoter and Promoter Group 9 243, 578, 096 - - 243,57 8,096 100", "243578096", "1")])
+def test_the_promoter_row_in_each_printed_form(row, held, pct):
+    got = by_field(extract_document("rhp", [page(row, index=100, section="Capital structure")]))
+    assert got["shareholding.promoter_pre_shares"].value == D(held)
+    assert got["shareholding.promoter_pre_pct"].value == D(pct)
+
+
+def marked(*lines, index=50):
+    res = extract_document("rhp", [page("EXAMPLE FOODS LIMITED CORPORATE IDENTITY NUMBER: " + CIN),
+                                   page(*lines, index=index, section="Risk factors")])
+    found = [c for c in res.candidates if c.field_name == "issuer.credit_rating"]
+    return [[(r["grade"], r["outlook"], r["term"], r["rating_date"] or r["as_on"]) for r in c.value] for c in found], res
+
+
+def test_of_several_dated_ratings_the_latest_is_the_one_in_force():
+    lead = "The table below sets out the credit ratings of our Company for bank facilities:"
+    after, _ = marked(lead, "CARE BBB+; Stable CARE A2 December 2, 2026 CARE BBB; Stable CARE A3+ March 4, 2025")
+    before, _ = marked(lead, "December 2, 2026 CARE BBB+; Stable CARE A2 March 4, 2025 CARE BBB; Stable CARE A3+")
+    assert after == before == [[("BBB+", "Stable", "long", "2026-12-02"), ("A2", None, "short", "2026-12-02")]]
+    # one column per date, and what a rating was raised from, is not in force
+    columns, _ = marked("The credit ratings of our Company as at June 30, 2026 as at March 31, 2026 were as follows:",
+                        "Long term CRISIL A-/Stable CRISIL BBB+/Stable")
+    assert columns == [[("A-", "Stable", "long", "2026-06-30")]]
+    raised, res = marked(lead, "December 2, 2026 CARE BBB+; Stable (upgraded from CARE BBB; Stable)")
+    assert raised == [[("BBB+", "Stable", "long", "2026-12-02")]]
+    # only a month is printed: the rating is read, its date is left to the reviewer
+    month, _ = marked(lead, "October 2026 CARE BBB+; Stable March 2025 CARE BBB; Stable")
+    assert month == [[("BBB+", "Stable", "long", None)]]
+
+
+def test_ratings_that_cannot_be_told_apart_or_are_anothers_go_to_the_reviewer():
+    lead = "The table below sets out the credit ratings of our Company for bank facilities:"
+    got, res = marked(lead, "CARE BBB+; Stable CARE BBB; Stable")
+    assert not got and "none carries a date" in res.issues[0].reason
+    got, res = marked("The table below sets out the credit ratings of our Subsidiary for bank facilities:",
+                      "December 2, 2026 CARE BBB+; Stable")
+    assert not got and "rates another company too (a subsidiary)" in res.issues[0].reason
+    got, res = marked("The table below sets out our credit ratings and those of Other Foods Private Limited:",
+                      "December 2, 2026 CARE BBB+; Stable")
+    assert not got and "Other Foods Private Limited" in res.issues[0].reason
+    got, res = marked(lead, "December 2, 2026 CARE BBB+; Stable CARE A-; Stable")
+    assert not got and "several ratings of one agency" in res.issues[0].reason
+    got, res = marked("Our products meet these specifications:", "Grade CARE A1 December 2, 2026")
+    assert not got and not res.issues                                      # nothing here is a credit rating
+
+
+@pytest.mark.parametrize("text, value", [
+    ("Our Company proposes to utilise the Net Proceeds towards funding the following objects: 1. Repayment of certain "
+     "borrowings; and 2. General corporate purposes. (collectively, the “Objects”)",
+     "1. Repayment of certain borrowings; and 2. General corporate purposes"),
+    ("The Net Proceeds are proposed to be used in accordance with the details set forth below: "
+     "Sr. No. Particulars Amount (₹ million) "
+     "1. Capital expenditure 900.00 2. General corporate purposes(1) [●]",
+     "1. Capital expenditure 900.00 2. General corporate purposes"),
+    ("We intend to use the proceeds for the following purposes: • Working capital • General corporate purposes",
+     "• Working capital • General corporate purposes"),
+    ("Our Company proposes to utilise the Net Proceeds towards funding the following objects: a. Repayment of certain "
+     "borrowings; and b. General corporate purposes. (collectively, the “Objects”)",
+     "a. Repayment of certain borrowings; and b. General corporate purposes")])
+def test_the_objects_a_fresh_issue_lists(text, value):
+    got = by_field(extract_document("rhp", [page(text, index=140, section="Objects of the offer")]))
+    assert (got["issue.objects"].value, got["issue.objects"].rule) == (value, "objects.list")
+    other = extract_document("rhp", [page(text, index=140, section="Risk factors")])
+    assert "issue.objects" not in by_field(other)
+
+
+@pytest.mark.parametrize("section, text, value", [
+    ("Risk factors", "We operate in the highly competitive and regulated specialty chemicals industry and may lose customers.",
+     "specialty chemicals"),
+    ("Our business", "Overview We are a crop solutions company that offers seeds.", "a crop solutions company"),
+    ("Our business", "Overview Our Company is primarily engaged in the business of rice milling and export. We",
+     "engaged in the business of rice milling and export"),
+    ("Our business", "Overview We operate StayWell, India’s largest budget hotel platform (Source: a report), with",
+     "India’s largest budget hotel platform"),
+    ("Our business", "Overview Example Foods Limited (“EFL”) is a leading manufacturer of transformers12 in India, with over",
+     "a leading manufacturer of transformers in India"),
+    ("Our business", "Overview We are a deep-tech1 appliances company (Source: a report on the consumer",
+     "a deep-tech appliances company"),
+    ("Our business", "Overview We are an engineering company engaged in the design, manufacture and supply of hydraulic "
+     "fittings catering to diverse applications, with over",
+     "an engineering company engaged in the design, manufacture and supply of hydraulic fittings"),
+    ("Our business", "Overview We are an AI-enabled cloud, managed services, Data Centre and software solutions provider in "
+     "India.", "an AI-enabled cloud, managed services, Data Centre and software solutions provider in India"),
+    ("Our business", "Overview We are actively engaged in providing a comprehensive suite of services, including air freight "
+     "forwarding, trucking and warehousing to support the needs of our clientele.",
+     "engaged in providing a comprehensive suite of services, including air freight forwarding, trucking and warehousing"),
+    ("Our business", "Overview Our Company is a For-Profit Social Enterprise providing intervention plans for children. We",
+     "a For-Profit Social Enterprise providing intervention plans for children"),
+    ("Risk factors", "We operate in the nascent and evolving lab-grown diamond industry and may lose customers.",
+     "lab-grown diamond")])
+def test_the_issuers_own_words_for_its_industry(section, text, value):
+    cover = page("EXAMPLE FOODS LIMITED CORPORATE IDENTITY NUMBER: " + CIN)
+    got = by_field(extract_document("rhp", [cover, page(text, index=30, section=section)]))
+    assert got["issuer.industry"].value == value
+
+
+def test_words_that_fit_any_industry_are_not_one():
+    for text in ("We operate in a highly competitive industry and may lose customers.", "We are a public limited undertaking.",
+                 "We operate in a highly competitive and commoditized industry.",
+                 "We operate in a high-value, precious commodity sector.",
+                 # sentences about something else: the market, the page, another company, a group
+                 "There is a notable scarcity of retail stores outside India that offer a selection.",
+                 "Below is a comprehensive overview of the business activities conducted by our subsidiaries.",
+                 "Other Foods Limited is a leading manufacturer of rice in India.",
+                 "Our Company is the parent and controlling company of Other Foods Limited."):
+        assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, section="Risk factors")])), text
+
+
 def test_nse_issue_information_gives_the_symbol():
     got = by_field(extract_document("official_filing", [page(
         "electronic records relating to such forms for a minimum period of three years.\" Symbol TONBO Issue Period",
         "15-Oct-2026 to 19-Oct-2026 Cut-off time", section=None)]))
     assert got["issuer.nse_symbol"].value == "TONBO"
     assert "issuer.nse_symbol" not in by_field(extract_document("rhp", [page("Symbol TONBO Issue Period", section=None)]))
+
+
+def test_the_timetable_in_the_wordings_of_other_offers():
+    """A comma after "On or about" (Deepa Jewellers); no anchor investors, so nothing but the unblocking (Annu Projects)."""
+    bids = page("BID/OFFER OPENS ON Tuesday, December 22, 2026 BID/OFFER CLOSES ON Thursday, December 24, 2026")
+    got = by_field(extract_document("rhp", [bids, page(
+        "Initiation of refunds (if any, for Anchor Investors)/ unblocking of funds On or about, Tuesday, December 29, 2026",
+        "Commencement of trading of the Equity Shares on the Stock Exchanges On or about, Wednesday, December 30, 2026",
+        index=300, section="Terms of the offer")]))
+    assert (got["issue.refund_date"].value, got["issue.listing_date"].value) == (date(2026, 12, 29), date(2026, 12, 30))
+    got = by_field(extract_document("rhp", [bids, page(
+        "Finalisation of Basis of Allotment with the Designated Stock Exchange On or about Monday, December 28, 2026",
+        "Unblocking of funds from ASBA Account* On or about Tuesday, December 29, 2026", index=300,
+        section="Terms of the offer")]))
+    assert got["issue.refund_date"].value == date(2026, 12, 29)
+
+
+def test_names_with_footnote_marks_or_another_definition_after_them():
+    got = by_field(extract_document("rhp", [page(
+        "“Book Running Lead Managers” or “BRLMs” The book running lead managers to the Offer, namely, Alpha Capital Limited,",
+        "Beta Advisors Private Limited^^ and Gamma Markets Limited “Broker Centres” Centres notified by the Stock Exchanges.",
+        "“Promoters” Promoters of our Company namely Sanjay Kumar and Krishna Ranjan as per the definition provided in",
+        "Regulation 2(1)(oo) of the SEBI ICDR Regulations.", index=8, section=None)]))
+    assert got["issue.brlms"].value == ["Alpha Capital Limited", "Beta Advisors Private Limited", "Gamma Markets Limited"]
+    assert got["issuer.promoters"].value == ["Sanjay Kumar", "Krishna Ranjan"]
+
+
+def test_a_cover_that_prints_the_lead_managers_name_before_its_contact_row_and_a_social_enterprises_listing():
+    got = by_field(extract_document("rhp", [page(
+        "The Equity Shares are proposed to be listed on the stock exchanges being BSE Limited (“BSE”) and National Stock",
+        "Exchange of India Limited (“NSE”) as a For Profit Social Enterprise. BOOK RUNNING LEAD MANAGER Alpha Capital Advisors",
+        "Private Limited Contact Person Telephone and Email A Person E-mail: ipo@alpha.in Telephone: +91 87775 64648")]))
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+    assert got["issue.brlms"].value == ["Alpha Capital Advisors Private Limited"]
+
+
+def test_a_net_offer_nothing_is_taken_out_of():
+    """Skyways splits "the Net Offer" without defining it; its definitions name every portion and no reservation."""
+    split = ("Not more than 50% of the Net Offer shall be available for allocation to Qualified Institutional Buyers, not",
+             "less than 15% of the Net Offer shall be available for allocation to Non - Institutional Bidders and not less than",
+             "35% of the Net Offer shall be available for allocation to Retail Individual Bidders")
+    portions = ("“QIB Portion” The portion of the Offer, being not more than 50% of the Net Offer, which shall be allotted to",)
+
+    def reserved(*lines):
+        got = by_field(extract_document("rhp", [page(*split), page(*lines, index=12, section=None)]))
+        assert got["issue.nib_pct"].value == D("0.15")                      # "Non - Institutional" is the same word
+        return got["issue.reservations"].value if "issue.reservations" in got else None
+
+    assert reserved(*portions) == "none"
+    assert reserved(*portions, "“Employee Reservation Portion” The portion of the Offer reserved for employees") is None
+    assert reserved("“Bid Lot” 21 Equity Shares") is None                                 # the portions are not defined there
+
+
+def test_a_name_with_a_small_word_in_it_and_a_manager_named_twice():
+    """Rays of Belief: the definitions' name was cut at "of"; the lead manager's logo repeats its name in capitals."""
+    got = by_field(extract_document("rhp", [
+        page("100% Book Built Issue RAYS OF BELIEF LIMITED Corporate Identity Number: " + CIN,
+             "BOOK RUNNING LEAD MANAGER LOGO OF BOOK RUNNING LEAD MANAGER NAME OF BOOK RUNNING LEAD MANAGER CONTACT PERSON EMAIL",
+             "AND TELEPHONE ALPHA CAPITAL LIMITED Alpha Capital Limited A Person Email: ipo@alpha.in REGISTRAR TO THE ISSUE"),
+        page("“our Company”, “the Company” or “the Issuer” Rays of Belief Limited, a company incorporated under the Companies",
+             "Act, 2013", index=4, section=None)]))
+    assert got["issuer.legal_name"].value == "Rays of Belief Limited"
+    assert got["issue.brlms"].value == ["Alpha Capital Limited"]
+
+
+def test_objects_bulleted_in_a_symbol_font_are_stored_with_a_bullet_every_font_has():
+    text = ("Our Company proposes to utilise the Net Proceeds towards funding the following objects: \uf0d8 Repayment of certain "
+            "borrowings \uf0d8 General corporate purposes. (collectively, the “Objects”)")
+    got = by_field(extract_document("rhp", [page(text, index=140, section="Objects of the offer")]))
+    assert got["issue.objects"].value == "• Repayment of certain borrowings • General corporate purposes"

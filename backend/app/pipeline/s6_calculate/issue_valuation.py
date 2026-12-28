@@ -3,7 +3,8 @@ Issue and valuation metrics at both price-band ends: shares, market cap, P/E, EV
 
 Pure Decimal functions; the engine runs the price-dependent ones once per band. For an offer for sale only (Tonbo)
 the fresh issue amount is Not applicable, counted as zero by the catalogue's na_as_zero rule, so share counts are
-not price-dependent.
+not price-dependent. An offer document states each part of the offer as a number of shares or as an amount in
+rupees: the other form follows from the price, at each band, and is never used where the document prints it.
 
 Inputs:   resolved fields, price band
 Outputs:  Calculated Metric Records per price basis (through engine.compute)
@@ -21,29 +22,68 @@ from app.models.enums import MetricExceptionStatus
 from app.pipeline.s6_calculate.registry import NotMeaningful, div, metric
 
 
-@metric("fresh_issue_shares")
-def fresh_issue_shares(fresh_amount: Decimal, price: Decimal | None = None) -> Decimal:
-    if fresh_amount == 0:
-        return Decimal(0)
+def _price(price: Decimal | None) -> Decimal:
     if price is None:
         raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "price needed for a fresh issue")
-    return div(fresh_amount, price)
+    return price
+
+
+def _only_if_not_printed(printed: Decimal | None, what: str) -> None:
+    if printed is not None:
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, f"not derived: the offer document prints {what}")
+
+
+@metric("fresh_issue_shares")
+def fresh_issue_shares(fresh_amount: Decimal | None = None, price: Decimal | None = None,
+                       printed: Decimal | None = None) -> Decimal:
+    """The fresh issue's number of shares as printed, else its amount / price."""
+    if printed is not None:
+        return printed
+    if fresh_amount is None:
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED,
+                            "missing input issue.fresh_issue_amount or issue.fresh_issue_shares")
+    return Decimal(0) if fresh_amount == 0 else div(fresh_amount, _price(price))
+
+
+@metric("fresh_issue_amount_derived")
+def fresh_issue_amount_derived(fresh_shares: Decimal, price: Decimal | None = None,
+                               printed: Decimal | None = None) -> Decimal:
+    """Fresh issue shares x price, for an offer document that states the fresh issue only as a number of shares."""
+    _only_if_not_printed(printed, "the fresh issue amount")
+    return fresh_shares * _price(price)
+
+
+@metric("ofs_shares_derived", "promoter_ofs_shares_derived", "shareholder_reservation_shares_derived")
+def shares_of_amount(amount: Decimal, price: Decimal, printed: Decimal | None = None) -> Decimal:
+    """Amount / price, for a part of the offer stated only as an amount ("aggregating up to ₹12,000 million")."""
+    _only_if_not_printed(printed, "the number of shares")
+    return div(amount, price)
+
+
+@metric("employee_reservation_shares_derived")
+def employee_reservation_shares_derived(amount: Decimal, price: Decimal, discount: Decimal | None = None,
+                                        printed: Decimal | None = None) -> Decimal:
+    """Amount / the price employees pay (net of the employee discount, where one is printed)."""
+    _only_if_not_printed(printed, "the number of shares")
+    return div(amount, price - (discount or Decimal(0)))
 
 
 @metric("qib_portion_max")
-def qib_portion_max(offer: Decimal, employee: Decimal, kind: str, retail_pct: Decimal,
+def qib_portion_max(ofs: Decimal, fresh: Decimal, employee: Decimal, shareholder: Decimal, retail_pct: Decimal,
                     nib_pct: Decimal) -> Decimal:
-    """The most the QIB portion can be: the Net Offer (offer less the employee reservation) less the retail and
-    non-institutional minimums, each rounded up (the bank's working). Offer for sale only: a fresh issue's share
-    count depends on the price."""
-    net = _net_offer(offer, employee, kind)
+    """The QIB portion: the Net Offer (the whole offer less the shares reserved for employees and shareholders) less
+    the retail and non-institutional portions, each rounded up (the bank's working)."""
+    net = _net_offer(ofs, fresh, employee, shareholder)
     return net - _at_least(net, retail_pct) - _at_least(net, nib_pct)
 
 
-def _net_offer(offer: Decimal, employee: Decimal, kind: str) -> Decimal:
-    if str(kind).strip().casefold() != "ofs":
-        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "category split derived only for an offer for sale")
-    return offer - employee
+def _net_offer(ofs: Decimal, fresh: Decimal, employee: Decimal, shareholder: Decimal) -> Decimal:
+    """The offer less the shares reserved. Reservations as large as the offer are a misread input, never a portion."""
+    net = ofs + fresh - employee - shareholder
+    if net <= 0:
+        raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED, "the shares reserved are not less than the whole offer: "
+                                                               "check the offer and the reservations")
+    return net
 
 
 def _at_least(net: Decimal, pct: Decimal) -> Decimal:
@@ -52,8 +92,9 @@ def _at_least(net: Decimal, pct: Decimal) -> Decimal:
 
 
 @metric("retail_portion_shares", "nib_portion_shares")
-def minimum_portion_shares(offer: Decimal, employee: Decimal, kind: str, pct: Decimal) -> Decimal:
-    return _at_least(_net_offer(offer, employee, kind), pct)
+def minimum_portion_shares(ofs: Decimal, fresh: Decimal, employee: Decimal, shareholder: Decimal,
+                           pct: Decimal) -> Decimal:
+    return _at_least(_net_offer(ofs, fresh, employee, shareholder), pct)
 
 
 @metric("nib1_shares")
@@ -88,11 +129,11 @@ def post_issue_shares(pre_issue_shares: Decimal, fresh_shares: Decimal) -> Decim
 
 @metric("issue_size")
 def issue_size(fresh_amount: Decimal, ofs_shares: Decimal, price: Decimal, employee_shares: Decimal | None = None,
-               discount: Decimal | None = None) -> tuple[Decimal, str]:
-    """Fresh issue + OFS shares x price, net of the employee discount on the employee reservation (decision 14 Dec
-    2026: as the price band ad and the bank's working). With no discount or reservation printed, the gross size,
-    and the note says so (never a guessed discount)."""
-    gross = fresh_amount + ofs_shares * price
+               discount: Decimal | None = None, ofs_amount: Decimal | None = None) -> tuple[Decimal, str]:
+    """Fresh issue + OFS shares x price (the OFS amount itself where the document states one), net of the employee
+    discount on the employee reservation (decision 14 Dec 2026: as the price band ad and the bank's working). With
+    no discount or reservation printed, the gross size, and the note says so (never a guessed discount)."""
+    gross = fresh_amount + (ofs_amount if ofs_amount is not None else ofs_shares * price)
     if employee_shares is None or discount is None:
         return gross, "no employee discount printed: gross offer size"
     return gross - employee_shares * discount, "net of the employee discount on the employee reservation"
@@ -109,8 +150,12 @@ def market_cap_post_issue(post_issue_shares: Decimal, price: Decimal) -> Decimal
 
 
 @metric("post_issue_net_worth")
-def post_issue_net_worth(net_worth: Decimal, fresh_amount: Decimal, fresh_expenses: Decimal) -> Decimal:
-    return net_worth + fresh_amount - fresh_expenses
+def post_issue_net_worth(net_worth: Decimal, fresh_amount: Decimal,
+                         fresh_expenses: Decimal | None = None) -> tuple[Decimal, str | None]:
+    """Net worth + fresh issue - its expenses. An RHP prints the expenses as [●]: without them the note says so."""
+    if fresh_expenses is None:
+        return net_worth + fresh_amount, "before the fresh issue expenses, which are not printed"
+    return net_worth + fresh_amount - fresh_expenses, None
 
 
 @metric("eps_annualised")
@@ -216,8 +261,9 @@ def promoter_pre_pct(held: Decimal, total: Decimal) -> Decimal:
 @metric("promoter_post_shares_derived")
 def promoter_post_shares_derived(pre: Decimal, offered: Decimal) -> tuple[Decimal, str]:
     """Promoter and promoter group shares after the offer: the RHP's pre-offer holding less the shares they offer
-    for sale (a fresh issue adds no promoter shares). Assumes the offer for sale is fully subscribed, as the ad's
-    post-offer rows do; the printed rows, where read, win and are checked against it."""
+    for sale (a fresh issue adds no promoter shares, so without an offer for sale the holding stays). Assumes the
+    offer for sale is fully subscribed, as the ad's post-offer rows do; the printed rows, where read, win and are
+    checked against it."""
     if offered > pre:
         raise NotMeaningful(MetricExceptionStatus.UNSUPPORTED,
                             "promoters offer more shares than they hold before the offer")
@@ -240,12 +286,12 @@ def share_capital_post_issue(shares: Decimal, face_value: Decimal) -> Decimal:
 
 
 @metric("full_book_size")
-def full_book_size(issue_size: Decimal, employee_shares: Decimal, price: Decimal, qib_share: str,
-                   anchor_share_of_qib: str, discount: Decimal | None = None) -> tuple[Decimal, str]:
-    """The bank working's full book: the net offer (issue size less the employee portion at its price) less the
-    anchor portion, taken as its maximum (anchor share x QIB share of the net offer)."""
-    net = issue_size - employee_shares * (price - (discount or Decimal(0)))
-    return net * (1 - D(qib_share) * D(anchor_share_of_qib)), "anchor portion at its maximum (60% of the QIB portion)"
+def full_book_size(issue_size: Decimal, employee_shares: Decimal, shareholder_shares: Decimal, price: Decimal,
+                   qib_pct: Decimal, anchor_share_of_qib: str, discount: Decimal | None = None) -> tuple[Decimal, str]:
+    """The bank working's full book: the net offer (issue size less the employee and shareholder portions at their
+    price) less the anchor portion, taken as its maximum (anchor share x QIB share of the net offer)."""
+    net = issue_size - employee_shares * (price - (discount or Decimal(0))) - shareholder_shares * price
+    return net * (1 - qib_pct * D(anchor_share_of_qib)), "anchor portion at its maximum (60% of the QIB portion)"
 
 
 @metric("days_money_blocked")

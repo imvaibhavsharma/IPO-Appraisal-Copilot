@@ -18,6 +18,8 @@
 #                | span (first to last full year; the function receives years)
 #   price_basis  none (inherited from metric inputs) | both | fresh_issue (both only when there is a fresh issue)
 #   na_as_zero   arguments whose Not applicable value counts as zero (set by a rule: fresh issue in an OFS)
+#   skip_if_missing  true for a derived metric that is left out of the results where the document does not print what
+#                it is derived from (it prints the figure itself, or the other form of it)
 #   params       values supplied from the policy rules YAML, never hard-coded here
 #   constants    fixed arguments for one function registered under several keys
 #   display      {unit: crore|lakh|pct|x|inr|shares|days, dp, rounding: half_up|truncate|down}: display only
@@ -36,37 +38,110 @@ metrics:
     period: each
     inputs: {current: financial.current_borrowings, non_current: financial.non_current_borrowings}
     note: "derived: sum of printed components"
+  - key: trade_payables_derived
+    definition_source: "Schedule III balance sheet (two lines printed, no total)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Dues to micro and small enterprises + Dues to other creditors"
+    excel: '={msme}+{others}'
+    unit: INR
+    period: each
+    inputs: {msme: financial.trade_payables_msme, others: financial.trade_payables_others}
+    skip_if_missing: true
+    note: "derived: sum of printed components"
   - key: pat_attributable_derived
     definition_source: "design §14.1 (printed or derived, 13 Dec 2026)"
     display: {unit: crore, dp: 2, rounding: half_up}
-    formula: "PAT, when non-controlling interests are nil (all subsidiaries wholly owned)"
-    excel: '=IF({wholly_owned}="yes",{pat},"NM")'
+    formula: "PAT, when non-controlling interests are nil (all subsidiaries wholly owned, or Total equity = Share capital + Other equity)"
+    excel: '=IF(OR({wholly_owned}="yes",AND(COUNT({total_equity},{share_capital},{other_equity})=3,ROUND(N({share_capital})+N({other_equity})-N({total_equity}),2)=0)),{pat},"NM")'
     unit: INR
     period: each
-    inputs: {pat: financial.pat, wholly_owned: issuer.subsidiaries_wholly_owned}
-    note: "equals PAT when NCI is nil: the RHP states the subsidiaries are wholly owned"
+    inputs: {pat: financial.pat, wholly_owned: issuer.subsidiaries_wholly_owned, total_equity: financial.total_equity, share_capital: financial.equity_share_capital, other_equity: financial.other_equity}
+    note: "equals PAT when NCI is nil: the RHP states the subsidiaries are wholly owned, or the balance sheet shows none"
+  # An offer document states each part of the offer as a number of shares or as an amount in rupees ("aggregating up
+  # to Rs 12,000 million"); the other form follows from the price, at each band (28 Dec 2026).
+  - key: fresh_issue_amount_derived
+    definition_source: "RHP cover offer table (fresh issue stated as a number of shares)"
+    display: {unit: crore, dp: 2, rounding: half_up}
+    formula: "Fresh issue shares x Price, where the amount is not printed"
+    excel: '=IF(N({printed})>0,"NM",{fresh_shares}*{price})'
+    unit: INR
+    price_basis: fresh_issue
+    period: none
+    inputs: {fresh_shares: issue.fresh_issue_shares, price: case.price, printed: issue.fresh_issue_amount}
+    skip_if_missing: true
+  - key: ofs_shares_derived
+    definition_source: "RHP cover offer table (offer for sale stated as an amount)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Offer for sale amount / Price, where the number of shares is not printed"
+    excel: '=IF(N({printed})>0,"NM",{amount}/{price})'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: issue.ofs_amount, price: case.price, printed: issue.ofs_shares}
+    skip_if_missing: true
+  - key: promoter_ofs_shares_derived
+    definition_source: "RHP cover table of selling shareholders (each one's offer stated as an amount)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Amount the promoters and promoter group offer for sale / Price, where the number of shares is not printed"
+    excel: '=IF(N({printed})>0,"NM",{amount}/{price})'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: issue.promoter_ofs_amount, price: case.price, printed: issue.promoter_ofs_shares}
+    skip_if_missing: true
+  - key: employee_reservation_shares_derived
+    definition_source: "RHP cover offer paragraph (employee reservation stated as an amount)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Employee reservation amount / (Price - Employee discount), where the number of shares is not printed"
+    excel: '=IF(OR(N({printed})>0,{price}<=N({discount})),"NM",{amount}/({price}-N({discount})))'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: issue.employee_reservation_amount, price: case.price, discount: issue.employee_discount,
+             printed: issue.employee_reservation_shares}
+    skip_if_missing: true
+  - key: shareholder_reservation_shares_derived
+    definition_source: "RHP cover offer paragraph (shareholder reservation stated as an amount)"
+    display: {unit: shares, dp: 0, rounding: down}
+    formula: "Shareholder reservation amount / Price, where the number of shares is not printed"
+    excel: '=IF(N({printed})>0,"NM",{amount}/{price})'
+    unit: shares
+    price_basis: both
+    period: none
+    inputs: {amount: issue.shareholder_reservation_amount, price: case.price,
+             printed: issue.shareholder_reservation_shares}
+    skip_if_missing: true
   # Approved 13 Dec 2026: no document on or before the as-of prints the QIB share count; the RHP and the ad print
-  # "not more than 50% of the Net Offer" (SEBI ICDR Reg 6(1)) and the Net Offer is the Offer less the employee
-  # reservation. A maximum, rounded down; offer for sale only (a fresh issue's share count depends on the price).
-  # Category split of the Net Offer (decision 14 Dec 2026, the bank's IPO working B30-B35): the minimum portions
-  # (retail, non-institutional) rounded up, the QIB portion ("not more than") the remainder; the non-institutional
-  # portion one-third (Rs 2-10 lakh, rounded down) and two-thirds (above Rs 10 lakh, the remainder).
+  # "not more than 50% of the Net Offer" (SEBI ICDR Reg 6(1)) or "not less than 75%" (Reg 6(2)), and the Net Offer
+  # is the Offer (offer for sale + fresh issue) less the shares reserved for employees and, where the parent is
+  # listed, its shareholders. Runs at both price-band ends where a part of the offer is stated as an amount.
+  # Category split of the Net Offer (decision 14 Dec 2026, the bank's IPO working B30-B35): the retail and
+  # non-institutional portions rounded up, the QIB portion the remainder; the non-institutional portion one-third
+  # (Rs 2-10 lakh, rounded down) and two-thirds (above Rs 10 lakh, the remainder).
   - key: retail_portion_shares
     definition_source: "SEBI ICDR Reg 6(1) as printed in the ad and the RHP; bank working IPO Summary B35"
     display: {unit: shares, dp: 0, rounding: down}
-    formula: "Not less than the retail share of the Net Offer: (Offer shares - Employee reservation shares) x Retail %, rounded up"
-    excel: '=IF({kind}="ofs",ROUNDUP(({offer}-{employee})*{pct},0),"NM")'
+    formula: "Retail share of the Net Offer: (OFS shares + Fresh issue shares - Employee and shareholder reservations) x Retail %, rounded up"
+    excel: '=ROUNDUP((N({ofs})+{fresh}-N({employee})-N({shareholder}))*{pct},0)'
     unit: shares
     period: none
-    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type, pct: issue.retail_pct}
+    inputs: {ofs: issue.ofs_shares|metric.ofs_shares_derived, fresh: metric.fresh_issue_shares,
+             employee: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             shareholder: issue.shareholder_reservation_shares|metric.shareholder_reservation_shares_derived,
+             pct: issue.retail_pct}
+    na_as_zero: [ofs, employee, shareholder]
   - key: nib_portion_shares
     definition_source: "SEBI ICDR Reg 6(1) as printed in the ad and the RHP; bank working IPO Summary B32"
     display: {unit: shares, dp: 0, rounding: down}
-    formula: "Not less than the non-institutional share of the Net Offer: (Offer shares - Employee reservation shares) x NIB %, rounded up"
-    excel: '=IF({kind}="ofs",ROUNDUP(({offer}-{employee})*{pct},0),"NM")'
+    formula: "Non-institutional share of the Net Offer: (OFS shares + Fresh issue shares - Employee and shareholder reservations) x NIB %, rounded up"
+    excel: '=ROUNDUP((N({ofs})+{fresh}-N({employee})-N({shareholder}))*{pct},0)'
     unit: shares
     period: none
-    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type, pct: issue.nib_pct}
+    inputs: {ofs: issue.ofs_shares|metric.ofs_shares_derived, fresh: metric.fresh_issue_shares,
+             employee: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             shareholder: issue.shareholder_reservation_shares|metric.shareholder_reservation_shares_derived,
+             pct: issue.nib_pct}
+    na_as_zero: [ofs, employee, shareholder]
   - key: nib1_shares
     definition_source: "SEBI ICDR Reg 6(2) as printed in the RHP; bank working IPO Summary B34"
     display: {unit: shares, dp: 0, rounding: down}
@@ -86,13 +161,16 @@ metrics:
   - key: qib_portion_max
     definition_source: "SEBI ICDR Reg 6(1) as printed in the RHP and the ad; bank working IPO Summary K31 (design §14.1)"
     display: {unit: shares, dp: 0, rounding: down}
-    formula: "Not more than 50% of the Net Offer: the Net Offer less the retail and non-institutional minimums (each rounded up)"
-    excel: '=IF({kind}="ofs",({offer}-{employee})-ROUNDUP(({offer}-{employee})*{retail_pct},0)-ROUNDUP(({offer}-{employee})*{nib_pct},0),"NM")'
+    formula: "The Net Offer less the retail and non-institutional portions (each rounded up)"
+    excel: '=(N({ofs})+{fresh}-N({employee})-N({shareholder}))-ROUNDUP((N({ofs})+{fresh}-N({employee})-N({shareholder}))*{retail_pct},0)-ROUNDUP((N({ofs})+{fresh}-N({employee})-N({shareholder}))*{nib_pct},0)'
     unit: shares
     period: none
-    inputs: {offer: issue.ofs_shares, employee: issue.employee_reservation_shares, kind: issue.type,
+    inputs: {ofs: issue.ofs_shares|metric.ofs_shares_derived, fresh: metric.fresh_issue_shares,
+             employee: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             shareholder: issue.shareholder_reservation_shares|metric.shareholder_reservation_shares_derived,
              retail_pct: issue.retail_pct, nib_pct: issue.nib_pct}
-    note: "derived: the most the QIB portion can be (the Net Offer less the minimum portions); the printed count wins"
+    na_as_zero: [ofs, employee, shareholder]
+    note: "derived: the Net Offer less the retail and non-institutional portions; the printed count wins"
   # Decision 14 Dec 2026 (reverses 13 Dec): the computed promoter_pre_pct (share counts, as the bank's working) is
   # the value; this checks it against the printed % (the shareholding pattern's total of rounded row percentages).
   # Tolerance (confirmed 13 Dec 2026): the printed total sums up to 4 row percentages, each printed to 2 decimals,
@@ -105,10 +183,11 @@ metrics:
     definition_source: "RHP cover offer sentence and capital structure (design §14.1, 15 Dec 2026)"
     display: {unit: shares, dp: 0, rounding: down}
     formula: "Promoter and promoter group pre-offer shares - Shares they offer for sale (full subscription)"
-    excel: '=IF({offered}>{pre},"NM",{pre}-{offered})'
+    excel: '=IF(N({offered})>{pre},"NM",{pre}-N({offered}))'
     unit: shares
     period: none
-    inputs: {pre: shareholding.promoter_pre_shares, offered: issue.promoter_ofs_shares}
+    inputs: {pre: shareholding.promoter_pre_shares, offered: issue.promoter_ofs_shares|metric.promoter_ofs_shares_derived}
+    na_as_zero: [offered]
     note: "derived: RHP pre-offer holding less the shares offered for sale (full subscription)"
   - key: promoter_pre_pct_computed
     definition_source: "cross-check of the RHP's shareholding pattern total (design §14.1)"
@@ -237,7 +316,8 @@ metrics:
     excel: '=IF({revenue}<=0,"NM",{payables}/{revenue}*{days})'
     unit: days
     period: each
-    inputs: {revenue: financial.revenue_from_operations, payables: financial.trade_payables}
+    inputs: {revenue: financial.revenue_from_operations,
+             payables: financial.trade_payables|metric.trade_payables_derived}
     note: "On revenue until the bank's sample says COGS"
   - key: cash_conversion
     definition_source: "design §7 (provisional)"
@@ -260,12 +340,12 @@ metrics:
   - key: fresh_issue_shares
     definition_source: "design §7 (provisional)"
     display: {unit: shares, dp: 0, rounding: down}
-    formula: "Fresh issue amount / Price"
-    excel: '=IF({fresh_amount}=0,0,{fresh_amount}/{price})'
+    formula: "Fresh issue shares as printed, else Fresh issue amount / Price"
+    excel: '=IF(N({printed})>0,{printed},IF(N({fresh_amount})=0,0,{fresh_amount}/{price}))'
     unit: shares
     price_basis: fresh_issue
     period: none
-    inputs: {fresh_amount: issue.fresh_issue_amount, price: case.price}
+    inputs: {fresh_amount: issue.fresh_issue_amount, price: case.price, printed: issue.fresh_issue_shares}
     na_as_zero: [fresh_amount]
   - key: post_issue_shares
     definition_source: "design §7 (provisional)"
@@ -279,12 +359,14 @@ metrics:
     definition_source: "bank working IPO Summary B5 (net of employee discount); price band ad offer size"
     display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Fresh issue amount + OFS shares x Price - Employee reservation shares x Employee discount"
-    excel: '={fresh_amount}+{ofs_shares}*{price}-N({employee_shares})*N({discount})'
+    excel: '=N({fresh_amount})+IF(N({ofs_amount})>0,{ofs_amount},N({ofs_shares})*{price})-N({employee_shares})*N({discount})'
     unit: INR
     price_basis: both
     period: none
-    inputs: {fresh_amount: issue.fresh_issue_amount, ofs_shares: issue.ofs_shares, price: case.price,
-             employee_shares: issue.employee_reservation_shares, discount: issue.employee_discount}
+    inputs: {fresh_amount: issue.fresh_issue_amount|metric.fresh_issue_amount_derived,
+             ofs_shares: issue.ofs_shares|metric.ofs_shares_derived, price: case.price, ofs_amount: issue.ofs_amount,
+             employee_shares: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             discount: issue.employee_discount}
     na_as_zero: [fresh_amount, ofs_shares]
   - key: employee_discount_amount
     definition_source: "bank working IPO Summary J20"
@@ -293,19 +375,22 @@ metrics:
     excel: '={employee_shares}*{discount}'
     unit: INR
     period: none
-    inputs: {employee_shares: issue.employee_reservation_shares, discount: issue.employee_discount}
+    inputs: {employee_shares: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             discount: issue.employee_discount}
   - key: full_book_size
     definition_source: "bank working IPO Summary G33 (total issue less the anchor portion)"
     display: {unit: crore, dp: 2, rounding: truncate}
-    formula: "(Issue size - Employee reservation shares x (Price - Employee discount)) x (1 - 50% QIB x 60% anchor)"
-    excel: '=({issue_size}-{employee_shares}*({price}-N({discount})))*(1-{qib_share}*{anchor_share_of_qib})'
+    formula: "(Issue size - Employee reservation shares x (Price - Employee discount) - Shareholder reservation shares x Price) x (1 - QIB % x 60% anchor)"
+    excel: '=({issue_size}-N({employee_shares})*({price}-N({discount}))-N({shareholder_shares})*{price})*(1-{qib_pct}*{anchor_share_of_qib})'
     unit: INR
     price_basis: both
     period: none
-    inputs: {issue_size: metric.issue_size, employee_shares: issue.employee_reservation_shares, price: case.price,
+    inputs: {issue_size: metric.issue_size, price: case.price, qib_pct: issue.qib_pct,
+             employee_shares: issue.employee_reservation_shares|metric.employee_reservation_shares_derived,
+             shareholder_shares: issue.shareholder_reservation_shares|metric.shareholder_reservation_shares_derived,
              discount: issue.employee_discount}
-    na_as_zero: [employee_shares]
-    constants: {qib_share: "0.5", anchor_share_of_qib: "0.6"}
+    na_as_zero: [employee_shares, shareholder_shares]
+    constants: {anchor_share_of_qib: "0.6"}
   - key: days_money_blocked
     definition_source: "bank working IPO Summary B14 (refund date - bid/offer closing date)"
     display: {unit: days, dp: 0, rounding: half_up}
@@ -327,10 +412,10 @@ metrics:
     definition_source: "design §7 (provisional)"
     display: {unit: crore, dp: 2, rounding: half_up}
     formula: "Pre-issue net worth + Fresh issue amount - Fresh issue expenses"
-    excel: '={net_worth}+{fresh_amount}-{fresh_expenses}'
+    excel: '={net_worth}+N({fresh_amount})-N({fresh_expenses})'
     unit: INR
     period: latest_fy
-    inputs: {net_worth: financial.net_worth, fresh_amount: issue.fresh_issue_amount,
+    inputs: {net_worth: financial.net_worth, fresh_amount: issue.fresh_issue_amount|metric.fresh_issue_amount_derived,
              fresh_expenses: issue.fresh_issue_expenses}
     na_as_zero: [fresh_amount, fresh_expenses]
   - key: eps_annualised
@@ -367,13 +452,13 @@ metrics:
     definition_source: "Data Document §4.3 (EV with components); design §7"
     display: {unit: x, dp: 2, rounding: half_up}
     formula: "(Market cap + Total borrowings - Cash and equivalents - Fresh issue amount) / EBITDA"
-    excel: '=IF({ebitda}<=0,"NM",({market_cap}+{borrowings}-{cash}-{fresh_amount})/{ebitda})'
+    excel: '=IF({ebitda}<=0,"NM",({market_cap}+{borrowings}-{cash}-N({fresh_amount}))/{ebitda})'
     unit: x
     period: latest_fy
     inputs: {ebitda: financial.ebitda, market_cap: metric.market_cap_post_issue,
              borrowings: financial.total_borrowings|metric.total_borrowings_derived,
              cash: financial.cash_and_equivalents,
-             fresh_amount: issue.fresh_issue_amount}
+             fresh_amount: issue.fresh_issue_amount|metric.fresh_issue_amount_derived}
     na_as_zero: [fresh_amount]
   - key: pb
     definition_source: "Data Document §4.3 (price / book value per share); the bank working's P/B is not followed"
@@ -415,10 +500,10 @@ metrics:
     definition_source: "investment policy extract (free float excludes promoter and lock-in shares); bank working M67"
     display: {unit: pct, dp: 2, rounding: half_up}
     formula: "(OFS shares + Fresh issue shares) / Post-issue shares (excluding promoter holding and lock-in shares)"
-    excel: '=IF({post_issue_shares}<=0,"NM",({ofs_shares}+{fresh_shares})/{post_issue_shares})'
+    excel: '=IF({post_issue_shares}<=0,"NM",(N({ofs_shares})+{fresh_shares})/{post_issue_shares})'
     unit: ratio
     period: none
-    inputs: {ofs_shares: issue.ofs_shares, fresh_shares: metric.fresh_issue_shares,
+    inputs: {ofs_shares: issue.ofs_shares|metric.ofs_shares_derived, fresh_shares: metric.fresh_issue_shares,
              post_issue_shares: metric.post_issue_shares}
     na_as_zero: [ofs_shares]
   - key: public_holding_post_issue

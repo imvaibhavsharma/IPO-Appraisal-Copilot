@@ -2,9 +2,10 @@
 Content-type sniffing, size limit, encrypted/corrupt PDF rejection. Runs before anything parses a file.
 
 The type comes from the bytes, never the extension. Accepted: PDF, PNG, JPEG, Office Open XML (xlsx, docx) and
-UTF-8 text (CSV, Markdown, plain). Rejected: executables, encrypted or corrupt PDFs, PDFs with no pages,
-macro-enabled Office files (the prototype rejects rather than strips macros), other zips, binary junk, empty and
-oversize files. No malware scanner is wired in the prototype: the result says "not configured" so the gap is
+UTF-8 text (CSV, Markdown, plain). Rejected: executables, encrypted or corrupt PDFs, PDFs cut off in the download
+(the end mark is missing and the file had to be repaired: pages at the end would be missing without a word), PDFs
+with no pages, macro-enabled Office files (the prototype rejects rather than strips macros), other zips, binary
+junk, empty and oversize files. No malware scanner is wired in the prototype: the result says "not configured" so the gap is
 visible, and the AWS plan adds one (design §10.2).
 
 Inputs:   file bytes, declared file name (kept only for messages), size limit
@@ -43,6 +44,9 @@ def has_usable_text(text: str, min_chars: int = 20) -> bool:
     return sum(1 for c in text if c.isalnum()) >= min_chars
 
 
+_TAIL = 2048                                            # a whole PDF ends with its %%EOF mark
+
+
 def _reject(reason: str, mime: str | None = None) -> SafetyResult:
     return SafetyResult(False, mime, reason)
 
@@ -58,6 +62,8 @@ def _check_pdf(data: bytes) -> SafetyResult:
             return _reject("encrypted PDF: ask the source for an unprotected copy", PDF)
         if doc.page_count == 0:
             return _reject("corrupt PDF: no pages", PDF)
+        if doc.is_repaired and b"%%EOF" not in data[-_TAIL:]:      # it opens, with every page, some of them blank
+            return _reject("incomplete PDF: the end of the file is missing, so it was cut off; download it again", PDF)
         try:
             with_text = sum(1 for page in doc if has_usable_text(page.get_text("text")))
         except Exception as e:

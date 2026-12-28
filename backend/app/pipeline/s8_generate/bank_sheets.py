@@ -10,6 +10,9 @@ source of facts; design §4.9).
 - Never a guess: a cell whose record is missing says "Not available" and every cell built on it does too; no formula
   is written on a missing input. The desk's conventions (subscription times, FD and current account shares, the
   annualisation, the full-book shares) come from catalogue/bank_working.yaml as the desk's sheet has them.
+- The split of the non-institutional portion: the desk types 10% and 5% of the offer, which is two thirds and one third
+  of a 15% portion. For an offer with another portion (10% under Regulation 6(2)) the cells take two thirds and one
+  third of the portion printed.
 - Funding rates: the TREPS borrowing rate and the bank's 7-day FD rate are in no document. "IPO working" B4 and B5 are
   left open for the reviewer (yellow, unlocked; the assumptions funding.treps_rate and funding.fd_rate_7d fill them
   when given); until both are there, every cell that needs them shows "Pending" through its own formula.
@@ -38,7 +41,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill, Protection
 from openpyxl.worksheet.worksheet import Worksheet
 
-from app.models.enums import PeriodType, PriceBasis, ReportingBasis
+from app.models.enums import Availability, PeriodType, PriceBasis, ReportingBasis
 from app.pipeline.s5_validate.availability import primary_basis
 from app.pipeline.s8_generate.freeze import Frozen
 from app.pipeline.s8_generate.stamping import SIMULATED, Stamp
@@ -55,6 +58,7 @@ NOTE = Font(italic=True, color="7F6000")
 INPUT_FILL = PatternFill("solid", fgColor="FFF2CC")
 WRAP = Alignment(wrap_text=True, vertical="top")
 F_CR, F_INR, F_SH, F_PCT, F_X, F_DAYS, F_DATE = "#,##0.00", "#,##0.00", "#,##0", "0.00%", "0.00", "0", "dd-mmm-yyyy"
+SHEET_PRECISION = Decimal(2) ** -48                       # two numbers closer than this (relative) are "=" in a sheet
 RATING_SCALE = ("AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-", "B", "B-", "CCC")
 GROUPS = ("Existing equity", "Main Board IPO", "SME IPO")
 GROUP_TOTALS = {"Main Board IPO": "bank.cme_mainboard_ipo", "SME IPO": "bank.cme_sme_ipo"}
@@ -133,6 +137,10 @@ class Grid:
         self.v[ref] = value
         return ref
 
+    def nil(self, ref: str, cell: str, fmt: str = "General") -> None:
+        """Zero, live on the record that says Not applicable."""
+        self._formula(ref, f"=N({cell})", Decimal(0), fmt)
+
     def link(self, ref: str, cell: str | None, value: Any, fmt: str = "General", *, scale: Decimal | None = None,
              missing: str = NA) -> None:
         if cell is None or value is None:
@@ -170,6 +178,12 @@ class Grid:
         self.v[ref] = value
 
 
+def same_in_a_sheet(a: Decimal, b: Decimal) -> bool:
+    """Whether a spreadsheet's "=" finds two figures equal: it compares about 15 significant digits, so the sum of the
+    parts of an offer stated in rupees (a fraction of a share each) equals the whole, as it does on paper."""
+    return abs(a - b) <= max(abs(a), abs(b)) * SHEET_PRECISION
+
+
 @dataclass
 class Records:
     """The frozen records on the case's primary basis (and records with no basis), with their cells."""
@@ -194,6 +208,11 @@ class Records:
         if band is not None and any(m.price_basis == band for m in ms):
             ms = [m for m in ms if m.price_basis == band]
         return max(ms, key=lambda m: m.period_end or date.min, default=None)
+
+    def not_applicable(self, key: str) -> Any:
+        """The record of a field a rule sets Not applicable (no offer for sale, nothing reserved): a nil figure."""
+        return next((f for f in self.frozen.fields if f.field_name == key and f.reporting_basis in self.pool
+                     and f.availability == Availability.NOT_APPLICABLE), None)
 
     def cell(self, rec: Any) -> str | None:
         return None if rec is None else self.cell_of.get(str(rec.record_id))
@@ -268,6 +287,17 @@ def _summary(g: Grid, r: Records, assumptions: dict[str, Decimal]) -> None:  # n
         rec = r.metric(key, band)
         g.link(ref, r.cell(rec), r.value(rec), fmt)
 
+    def part(ref: str, key: str, derived: str | None = None, fmt: str = F_SH) -> None:
+        """A part of the offer: as printed; nil where a rule makes it Not applicable; else derived from the amount
+        the offer document states, at the upper band."""
+        nil = r.not_applicable(key)
+        if r.field(key) is None and nil is not None and r.cell(nil) is not None:
+            g.nil(ref, r.cell(nil), fmt)
+        elif r.field(key) is None and derived is not None:
+            met(ref, derived, fmt, U)
+        else:
+            fld(ref, key, fmt)
+
     # company, issue size and its parts (A2:F8)
     g.text("A2", "Company")
     fld("B2", "issuer.legal_name")
@@ -283,19 +313,23 @@ def _summary(g: Grid, r: Records, assumptions: dict[str, Decimal]) -> None:  # n
     g.text("A19", "Upper Band")
     fld("B19", "issue.price_band_upper", F_INR)
     met("C6", "fresh_issue_shares", F_SH, U)
-    fld("C7", "issue.ofs_shares", F_SH)
+    part("C7", "issue.ofs_shares", "ofs_shares_derived")
     g.calc("B6", "=(C6*B$19/10000000)", ["C6", "B19"], lambda s, p: s * p / CRORE, F_CR)
     g.calc("B7", "=(C7*B$19/10000000)", ["C7", "B19"], lambda s, p: s * p / CRORE, F_CR)
     g.calc("C5", "=C6+C7", ["C6", "C7"], lambda a, b: a + b, F_SH)
     g.text("D19", "Employee Discount")
-    fld("E19", "issue.employee_discount", F_INR)
+    part("E19", "issue.employee_discount", fmt=F_INR)
     g.text("A36", "Employee Reservation")
-    fld("B36", "issue.employee_reservation_shares", F_SH)
+    part("B36", "issue.employee_reservation_shares", "employee_reservation_shares_derived")
     g.text("I20", "Emp Discount (in Crs)")
     g.calc("J20", "=(E19*B36)/10000000", ["E19", "B36"], lambda d, s: d * s / CRORE, F_CR)
     g.calc("B8", "=J20", ["J20"], lambda x: x, F_CR)
     g.calc("C8", "=B36", ["B36"], lambda x: x, F_SH)
-    g.calc("B5", "=(B6+B7)-B8", ["B6", "B7", "B8"], lambda a, b, c: a + b - c, F_CR)
+    if g.v.get("B8") is not None:
+        g.calc("B5", "=(B6+B7)-B8", ["B6", "B7", "B8"], lambda a, b, c: a + b - c, F_CR)
+    else:                                                   # as the issue_size metric: never a guessed discount
+        g.calc("B5", "=B6+B7", ["B6", "B7"], lambda a, b: a + b, F_CR)
+        g.text("D8", "No employee discount printed: the gross offer size", font=NOTE)
     g.text("E5", "Size (Lower Price) in crs")
     g.calc("F5", "=(C5*B18)/10000000", ["C5", "B18"], lambda s, p: s * p / CRORE, F_CR)
 
@@ -308,15 +342,19 @@ def _summary(g: Grid, r: Records, assumptions: dict[str, Decimal]) -> None:  # n
     g.text("J5", "Total")
     g.calc("I5", "=SUM(I2:I4)", ["I2", "I3", "I4"], lambda a, b, c: a + b + c, F_SH)
     nib2, nib1 = _d(cv["nib2_share_of_issue"]), _d(cv["nib1_share_of_issue"])
-    g.calc("K3", f"=C5*{pct_text(nib2)}", ["C5"], lambda s: s * nib2, F_SH)
-    g.calc("K4", f"=C5*{pct_text(nib1)}", ["C5"], lambda s: s * nib1, F_SH)
+    if g.v.get("H3") in (None, nib1 + nib2):
+        g.calc("K3", f"=C5*{pct_text(nib2)}", ["C5"], lambda s: s * nib2, F_SH)
+        g.calc("K4", f"=C5*{pct_text(nib1)}", ["C5"], lambda s: s * nib1, F_SH)
+    else:                                                   # another NIB share: two thirds and one third of it (ICDR)
+        g.calc("K3", "=I3*2/3", ["I3"], lambda s: s * 2 / 3, F_SH)
+        g.calc("K4", "=I3/3", ["I3"], lambda s: s / 3, F_SH)
     g.calc("L3", "=K3/C5", ["K3", "C5"], lambda a, b: a / b, F_PCT)
     g.calc("L4", "=K4/C5", ["K4", "C5"], lambda a, b: a / b, F_PCT)
     g.text("M3", "HNI Big")
     g.text("M4", "HNI Small")
     g.calc("K5", "=SUM(K3:K4)", ["K3", "K4"], lambda a, b: a + b, F_SH)
     g.calc("L5", "=SUM(L3:L4)", ["L3", "L4"], lambda a, b: a + b, F_PCT)
-    g.calc("M5", "=K5=I3", ["K5", "I3"], lambda a, b: a == b)
+    g.calc("M5", "=K5=I3", ["K5", "I3"], same_in_a_sheet)
 
     # dates (A10:B15)
     for row, text, key in ((10, "Issue Opening Day", "issue.bid_open"), (11, "Issue Closing Day", "issue.bid_close"),
@@ -371,8 +409,11 @@ def _summary(g: Grid, r: Records, assumptions: dict[str, Decimal]) -> None:  # n
     g.text("F21", "Networth ")
     fld("G21", "financial.total_equity", F_CR, scale=CRORE, period_end=pat.period_end if pat is not None else None)
     g.text("F22", "fresh issue")
-    g.calc("G22", "=B5", ["B5"], lambda x: x, F_CR)
-    g.text("H22", "As the desk's working: the issue size (B5)", font=NOTE)
+    if g.v.get("B6"):                                       # only a fresh issue adds to the company's net worth
+        g.calc("G22", "=B6", ["B6"], lambda x: x, F_CR)
+    else:
+        g.calc("G22", "=B5", ["B5"], lambda x: x, F_CR)
+        g.text("H22", "As the desk's working: the issue size (B5)", font=NOTE)
     g.text("F23", f"Expected Profit for FY {(fy + 1) % 100:02d}" if fy else "Expected Profit")
     g.calc("G23", "=G15", ["G15"], lambda x: x, F_CR)
     g.calc("G24", "=SUM(G21:G23)", ["G21", "G22", "G23"], lambda a, b, c: a + b + c, F_CR)
@@ -391,32 +432,41 @@ def _summary(g: Grid, r: Records, assumptions: dict[str, Decimal]) -> None:  # n
                       ("A37", "Shareholder Reservation"), ("J29", "QIB"), ("J30", "Anchor"), ("J31", "QIB (TOTAL)"),
                       ("G37", "(Rs In Crs)")):
         g.text(ref, text)
-    met("K31", "qib_portion_max", F_SH)
+    met("K31", "qib_portion_max", F_SH, U)
     fld("B31", "anchor.total_shares", F_SH)
     g.calc("K30", "=B31", ["B31"], lambda x: x, F_SH)
     g.calc("K29", "=K31-K30", ["K31", "K30"], lambda a, b: a - b, F_SH)
-    g.calc("B30", "=K31-B31", ["K31", "B31"], lambda q, a: q - a, F_SH)
-    met("B33", "nib2_shares", F_SH)
-    met("B34", "nib1_shares", F_SH)
+    anchor = g.v.get("B31") is not None                     # before the anchor day the QIB portion is still whole
+    if anchor:
+        g.calc("B30", "=K31-B31", ["K31", "B31"], lambda q, a: q - a, F_SH)
+    else:
+        g.calc("B30", "=K31", ["K31"], lambda q: q, F_SH)
+        g.text("E30", "Anchor included: no anchor allocation filed yet", font=NOTE)
+    parts = [row for row in (30, 31, 32, 35, 36, 37) if anchor or row != 31]
+
+    def total(col: str, rows: list[int], fmt: str) -> None:
+        refs = [f"{col}{row}" for row in rows]
+        g.calc(f"{col}29", "=" + "+".join(refs), refs, lambda *xs: sum(xs, Decimal(0)), fmt)
+
+    met("B33", "nib2_shares", F_SH, U)
+    met("B34", "nib1_shares", F_SH, U)
     g.calc("B32", "=B33+B34", ["B33", "B34"], lambda a, b: a + b, F_SH)
-    met("B35", "retail_portion_shares", F_SH)
-    g.calc("B37", "=C5-(B30+B31+B32+B35+B36)", ["C5", "B30", "B31", "B32", "B35", "B36"],
-           lambda t, *xs: t - sum(xs, Decimal(0)), F_SH)
+    met("B35", "retail_portion_shares", F_SH, U)
+    others = [f"B{row}" for row in parts if row != 37]
+    g.calc("B37", f"=C5-({'+'.join(others)})", ["C5", *others], lambda t, *xs: t - sum(xs, Decimal(0)), F_SH)
     g.text("C38", "Shareholder reservation: the issue less every other category", font=NOTE)
-    g.calc("B29", "=B30+B31+B32+B35+B36+B37", ["B30", "B31", "B32", "B35", "B36", "B37"],
-           lambda *xs: sum(xs, Decimal(0)), F_SH)
+    total("B", parts, F_SH)
     for row in (30, 31, 32, 33, 34, 35, 36, 37):
         g.calc(f"C{row}", f"=B{row}/B$29", [f"B{row}", "B29"], lambda a, b: a / b, F_PCT)
-        if row == 36:
+        if row == 36 and g.v.get("E19") is not None:
             g.calc("D36", "=B36*(B$19-E19)/10000000", ["B36", "B19", "E19"],
                    lambda s, p, d: s * (p - d) / CRORE, F_CR)
         else:
             g.calc(f"D{row}", f"=B{row}*B$19/10000000", [f"B{row}", "B19"], lambda s, p: s * p / CRORE, F_CR)
-    g.calc("C29", "=C30+C31+C32+C35+C36+C37", [f"C{x}" for x in (30, 31, 32, 35, 36, 37)],
-           lambda *xs: sum(xs, Decimal(0)), F_PCT)
-    g.calc("D29", "=D30+D31+D32+D35+D36+D37", [f"D{x}" for x in (30, 31, 32, 35, 36, 37)],
-           lambda *xs: sum(xs, Decimal(0)), F_CR)
-    qs, an = _d(cv["qib_share_of_net_issue"]), _d(cv["anchor_share_of_qib"])
+    total("C", parts, F_PCT)
+    total("D", parts, F_CR)
+    qib = r.field("issue.qib_pct")                          # 50% under Reg 6(1), 75% under Reg 6(2), as printed
+    qs, an = _d(qib.value if qib is not None else cv["qib_share_of_net_issue"]), _d(cv["anchor_share_of_qib"])
     g.text("F30", f"QIB (Issue less reservations)*{pct_text(qs)}")
     g.calc("G30", f"=(D29-D36-D37)*{pct_text(qs)}", ["D29", "D36", "D37"], lambda t, e, s: (t - e - s) * qs, F_CR)
     g.text("F31", f"Anchor ({pct_text(an)} Of QIB)")
@@ -512,8 +562,9 @@ def _shareholding_block(g: Grid, r: Records) -> None:
     else:                                                   # pre-issue holding less the shares promoters sell
         sold = r.field("issue.promoter_ofs_shares")
         ref = g.ext(r.cell(sold), r.value(sold))
-        if ref is None:
-            g.na("B64")
+        if ref is None:                                     # no offer for sale, or one stated as an amount
+            left = r.metric("promoter_post_shares_derived", PriceBasis.UPPER)
+            g.link("B64", r.cell(left), r.value(left), F_SH)
         else:
             g.calc("B64", f"=B63-{ref}", ["B63", ref], lambda a, b: a - _d(b), F_SH)
             g.text("D64", "Pre-issue holding less the promoters' offer for sale shares", font=NOTE)
@@ -526,7 +577,8 @@ def _shareholding_block(g: Grid, r: Records) -> None:
     g.calc("F64", "=C63+C67", ["C63", "C67"], lambda a, b: a + b, F_PCT)
     g.calc("G64", "=B63+B67", ["B63", "B67"], lambda a, b: a + b, F_SH)
     g.calc("H64", "=G64=B39", ["G64", "B39"], lambda a, b: a == b)
-    g.text("F65", "Promoter Selling")
+    kind = r.field("issue.type")                            # a fresh issue dilutes the promoters: they sell nothing
+    g.text("F65", "Promoter dilution" if kind is not None and kind.value == "fresh" else "Promoter Selling")
     g.calc("G65", "=C63-C64", ["C63", "C64"], lambda a, b: a - b, F_PCT)
     g.calc("F67", "=C64+C68", ["C64", "C68"], lambda a, b: a + b, F_PCT)
     g.calc("G67", "=B64+B68", ["B64", "B68"], lambda a, b: a + b, F_SH)
@@ -546,7 +598,7 @@ def _shareholding_block(g: Grid, r: Records) -> None:
     g.calc("M61", "=SUM(M59:M60)", ["M59", "M60"], lambda a, b: a + b, F_SH)
     g.calc("N61", "=SUM(N59:N60)", ["N59", "N60"], lambda a, b: a + b, F_SH)
     g.text("J67", "Free Float (sell by promoter & Public)")
-    g.calc("M67", "=C5/I61", ["C5", "I61"], lambda a, b: a / b, F_PCT)
+    g.calc("M67", "=C5/B40", ["C5", "B40"], lambda a, b: a / b, F_PCT)      # of the shares after the issue
 
 
 def holding_texts(v: dict[str, Any], scenario_times: int, *, shares_from: str = "C47"

@@ -38,7 +38,7 @@ CONTEXT_ARGS = {"days": {"each", "latest_fy"}, "years": {"span"}}   # argument -
 SUFFIXES = {"prior": "pair", "first": "span"}
 _SPEC_KEYS = frozenset({"key", "formula", "excel", "unit", "period", "price_basis", "inputs", "na_as_zero", "params",
                         "bank_params",
-                        "constants", "note", "display", "definition_source"})
+                        "constants", "note", "display", "definition_source", "skip_if_missing"})
 DISPLAY_UNITS = frozenset({"crore", "lakh", "pct", "x", "inr", "shares", "days"})
 DISPLAY_ROUNDING = frozenset({"half_up", "truncate", "down"})
 _FIELD_KEY = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
@@ -106,6 +106,7 @@ class MetricSpec:
     note: str | None = None
     display: Mapping[str, Any] | None = None      # {unit, dp, rounding}: display only; results stay unrounded
     definition_source: str | None = None          # where the definition comes from (bank working, RHP, design)
+    skip_if_missing: bool = False                 # derived from figures the document may not print: then no result
 
     @property
     def input_groups(self) -> list[tuple[str, ...]]:
@@ -224,7 +225,8 @@ def _validate(raw: Mapping[str, Any], fn: Callable[..., Any], metric_keys: set[s
     return MetricSpec(key=key, formula=raw["formula"], excel=excel, unit=raw["unit"], period=period,
                       price_basis=price, inputs=inputs, func=fn, na_as_zero=na_as_zero, params=params,
                       constants=constants, note=raw.get("note"), display=display, optional_params=frozenset(bank_params),
-                      definition_source=raw.get("definition_source"))
+                      definition_source=raw.get("definition_source"),
+                      skip_if_missing=bool(raw.get("skip_if_missing")))
 
 
 def build_registry(raw: Mapping[str, Any], functions: Mapping[str, Callable[..., Any]] | None = None,

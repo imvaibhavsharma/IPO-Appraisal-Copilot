@@ -68,7 +68,7 @@ def test_not_available_is_never_zero(raw):
 
 @pytest.mark.parametrize(
     "raw, value, note",
-    [("13.63#", "13.63", "#"), ("(3.20)*", "-3.20", "*"), ("4,690.80(1)", "4690.80", "(1)"),
+    [("13.63#", "13.63", "#"), ("(3.20)*", "-3.20", "*"), ("*4.45", "4.45", "*"), ("4,690.80(1)", "4690.80", "(1)"),
      ("62.61¹", "62.61", "¹"), ("8.88 #", "8.88", "#")],
 )
 def test_footnote_markers_are_kept_as_notes_never_digits(raw, value, note):

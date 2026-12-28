@@ -20,11 +20,14 @@ Marks missing fields critical/non-critical, applies rule-based Not applicable, a
   lines (catalogue `optional`) are recorded as not reported, with no exception. A period missing on the
   non-primary basis as a whole (standalone statements not in the RHP) gives one Low exception for the period, not
   one per field.
-- Derived (catalogue `derived: {metric, from, when}`): a field the documents do not print (per basis and period for
-  a financial field, once for an issue field such as the QIB portion), whose derived metric's inputs (`from`) are
-  all available for that basis and period and whose `when` rule (same
-  fixed operators) holds, is Not available non-critical with no exception: the calculations use the derived
-  metric (s6_calculate, printed|metric.<derived>), cited to its inputs. The field itself is never filled in.
+- Derived (catalogue `derived: {metric, from, when, or_adds_up}`): a field the documents do not print (per basis and
+  period for a financial field, once for an issue field such as the QIB portion), whose derived metric's inputs
+  (`from`) are all available for that basis and period and whose `when` rule (same fixed operators) holds, is Not
+  available non-critical with no exception: the calculations use the derived metric (s6_calculate,
+  printed|metric.<derived>), cited to its inputs. The field itself is never filled in. A `from` entry may list
+  alternatives (`shares|amount`), and one its own rule sets Not applicable needs no value. `or_adds_up` is the
+  other ground for the condition: a printed total equal to its printed parts alone (total equity that is share
+  capital and other equity shows no non-controlling interest, so the owners' profit is the profit).
 - Pending: a field the documents print as a placeholder (₹[●], filled in at the prospectus or allotment), given by
   the extractors, is Pending with the citation of the placeholder.
 - Exceptions (§9.2): Missing field, Critical and blocking for a critical field, else Low. When a value later
@@ -92,6 +95,7 @@ class FieldDef:
     expected: bool = True              # reported-only and per-segment fields are not expected
     stock: bool = False                # a balance sheet line: its periods are "as at" dates
     derived: tuple[str, tuple[str, ...], str | None] | None = None   # (metric, inputs, when rule) if not printed
+    adds_up: tuple[str, tuple[str, ...]] | None = None   # (total, parts): also derived where the total is its parts
 
 
 def load_catalogue(path: Path | None = None, row_labels: Path | None = None) -> list[FieldDef]:
@@ -104,16 +108,20 @@ def load_catalogue(path: Path | None = None, row_labels: Path | None = None) -> 
     for f in data["fields"]:
         if f.get("na_rule"):
             parse_rule(f["na_rule"])                   # a bad rule fails at load, not mid-case
-        derived = None
+        derived = adds_up = None
         if d := f.get("derived"):
-            if not (isinstance(d.get("metric"), str) and d.get("from") and set(d) <= {"metric", "from", "when"}):
-                raise ValueError(f"{f['key']}: derived needs metric and from (and optionally when)")
+            if not (isinstance(d.get("metric"), str) and d.get("from")
+                    and set(d) <= {"metric", "from", "when", "or_adds_up"}):
+                raise ValueError(f"{f['key']}: derived needs metric and from (and optionally when and or_adds_up)")
             if d.get("when"):
                 parse_rule(d["when"])
             derived = (d["metric"], tuple(d["from"]), d.get("when"))
+            if a := d.get("or_adds_up"):
+                adds_up = (a["total"], tuple(a["parts"]))
         out.append(FieldDef(f["key"], bool(f.get("critical", True)), bool(f.get("per_basis")),
                             bool(f.get("per_period")), f.get("na_rule"), bool(f.get("optional")),
-                            not (f.get("reported_only") or f.get("per_segment")), f["key"] in stock, derived))
+                            not (f.get("reported_only") or f.get("per_segment")), f["key"] in stock, derived,
+                            adds_up))
     return out
 
 
@@ -204,14 +212,30 @@ def primary_basis(records: Iterable[Any]) -> ReportingBasis:
     return C if C in bases or not bases else S
 
 
+def _derived_from(f: FieldDef, by_key: Mapping[str, FieldDef], available: Mapping[str, Any],
+                  printed: set[tuple]) -> list[str]:
+    """The printed fields a single-valued field is derived from, or [] when one is missing. An entry may list
+    alternatives (`shares|amount`), and one its own rule sets Not applicable needs no value."""
+    used = []
+    for entry in f.derived[1]:
+        keys = entry.split("|")
+        if found := next((k for k in keys if (k, NA, None) in printed), None):
+            used.append(found)
+        elif not any(k in by_key and by_key[k].na_rule and evaluate_rule(parse_rule(by_key[k].na_rule), available)[0]
+                     for k in keys):
+            return []
+    return used
+
+
 def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Iterable[BasisStatement] = (),
          placeholders: Iterable[Placeholder] = (), basis_document_id: Any = None) -> Plan:
     """What availability records the case needs, from the latest records. Pure: no database."""
     out = Plan()
     have = {(r.field_name, r.reporting_basis, r.period_end) for r in records}
-    printed = {(r.field_name, r.reporting_basis, r.period_end) for r in records
-               if r.availability == Availability.AVAILABLE and r.validation_status != ValidationStatus.CONFLICT
-               and r.value is not None}
+    values = {(r.field_name, r.reporting_basis, r.period_end): r.value for r in records
+              if r.availability == Availability.AVAILABLE and r.validation_status != ValidationStatus.CONFLICT
+              and r.value is not None}
+    printed = set(values)
     available = {r.field_name: r.value for r in records
                  if r.availability == Availability.AVAILABLE and r.reporting_basis == NA
                  and r.validation_status != ValidationStatus.CONFLICT and r.value is not None}
@@ -244,6 +268,7 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
                                       {"document_id": p.document_id, "page_index": p.page_index,
                                        "page_label": p.page_label, "section": p.section, "bbox": p.bbox}))
                 continue
+            why = "not found in the documents of the case"
             if f.na_rule:
                 decided, reason = evaluate_rule(parse_rule(f.na_rule), available)
                 if decided:
@@ -251,17 +276,20 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
                                           exception=False))
                     continue
                 if decided is None:
-                    out.marks.append(_missing(f, NA, None, f.critical, f"not found; {reason}"))
-                    continue
-            if f.derived and all((k, NA, None) in printed for k in f.derived[1]):
-                metric, inputs, when = f.derived
+                    why = f"not found; {reason}"
+            if f.derived and (inputs := _derived_from(f, by_key, available, printed)):
+                metric, _, when = f.derived
                 if not when or evaluate_rule(parse_rule(when), available)[0]:
                     cond = f" ({when})" if when else ""
                     out.marks.append(Mark(f.key, NA, None, Availability.NOT_AVAILABLE_NON_CRITICAL,
                                           f"{DERIVED_NOTE}; derived by {metric} from {', '.join(inputs)}{cond}",
                                           False, exception=False))
                     continue
-            out.marks.append(_missing(f, NA, None, f.critical, "not found in the documents of the case"))
+            if f.optional:
+                out.marks.append(Mark(f.key, NA, None, Availability.NOT_AVAILABLE_NON_CRITICAL,
+                                      f"{why} (optional)", False, exception=False))
+                continue
+            out.marks.append(_missing(f, NA, None, f.critical, why))
             continue
         for basis in (C, S):
             if not ends.get(basis) and basis != primary:
@@ -294,9 +322,13 @@ def plan(records: list[Any], catalogue: list[FieldDef], *, basis_statements: Ite
                     continue
                 if f.derived and all((k, basis, end) in printed for k in f.derived[1]):
                     metric, inputs, when = f.derived
-                    holds = evaluate_rule(parse_rule(when), available)[0] if when else True
-                    if holds:
-                        cond = f" ({when})" if when else ""
+                    cond = f" ({when})" if when and evaluate_rule(parse_rule(when), available)[0] else ""
+                    if when and not cond and f.adds_up:
+                        total, parts = f.adds_up
+                        got = [values.get((k, basis, end)) for k in (total, *parts)]
+                        if None not in got and got[0] == sum(got[1:], Decimal(0)):
+                            cond = f" ({total} is {' + '.join(parts)}: no other holders)"
+                    if cond or not when:
                         out.marks.append(Mark(f.key, basis, period, Availability.NOT_AVAILABLE_NON_CRITICAL,
                                               f"{DERIVED_NOTE} for {period.label}; derived by {metric} from "
                                               f"{', '.join(inputs)}{cond}", False, exception=False))

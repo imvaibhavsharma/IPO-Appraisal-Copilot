@@ -15,6 +15,15 @@ from app.pipeline.s5_validate.sanity_checks import (
 from app.pipeline.s6_calculate.engine import Value
 
 
+PEERS = [{"name": name, "pe": pe, "price": price, "eps_diluted": diluted, "eps_basic": basic}      # RHP page 141
+         for name, pe, price, diluted, basic in (
+             ("Paras Defence and Space Technologies Limited", "117.74", "1286.95", "10.93", "10.93"),
+             ("Data Patterns (India) Limited", "87.29", "4231.00", "48.47", "48.47"),
+             ("Astra Microwave Products Limited", "83.92", "1701.15", "20.27", "20.32"),
+             ("Zen Technologies Limited", "73.44", "1580.35", "21.52", "21.52"),
+             ("Bharat Electronics Limited", "45.70", "378.85", "8.29", "8.29"))]
+
+
 def tonbo(**overrides: Value) -> list[Value]:
     fields = {
         "issue.type": Value("issue.type", "ofs", ref=("f-type", 1)),
@@ -23,6 +32,8 @@ def tonbo(**overrides: Value) -> list[Value]:
         "issue.price_band_lower": Value("issue.price_band_lower", Decimal("665"), ref=("f-lower", 1)),
         "issue.price_band_upper": Value("issue.price_band_upper", Decimal("700"), ref=("f-upper", 1)),
         "issue.lot_size": Value("issue.lot_size", Decimal("21"), ref=("f-lot", 2)),
+        "valuation.peers": Value("valuation.peers", PEERS, ref=("f-peers", 1)),
+        "valuation.peer_pe_average": Value("valuation.peer_pe_average", Decimal("81.62"), ref=("f-avg", 1)),
     }
     fields.update(overrides)
     return list(fields.values())
@@ -43,6 +54,8 @@ def test_tonbo_passes_every_check():
         "price_band_cap": CheckStatus.PASS,
         "min_application": CheckStatus.PASS,
         "issue_size": CheckStatus.PASS,
+        "peer_pe": CheckStatus.PASS,
+        "peer_average": CheckStatus.PASS,
     }
     assert results["min_application"].observed["application_value"] == "14700"
     assert results["issue_size"].observed["computed_issue_size"] == "8521832200"
@@ -138,6 +151,22 @@ def test_fresh_plus_ofs_issue_size_adds_the_fresh_amount():
     assert results["issue_size"].observed["computed_issue_size"] == "10521832200"
 
 
+@pytest.mark.parametrize("offer, stated, computed", [
+    # the fresh issue as a number of shares, the sale as an amount: each part once, never both forms of it
+    ({"issue.fresh_issue_shares": "2000000", "issue.fresh_issue_amount": None, "issue.ofs_amount": "1500000000",
+      "issue.ofs_shares": None}, "2900000000", "2900000000"),
+    ({"issue.fresh_issue_shares": "2000000", "issue.fresh_issue_amount": "1400000000", "issue.ofs_amount": "1500000000",
+      "issue.ofs_shares": "2142857"}, "2900000000", "2900000000"),
+])
+def test_an_offer_stated_in_shares_or_in_rupees_is_added_up_in_either_form(offer, stated, computed):
+    fields = tonbo(**{"issue.type": Value("issue.type", "both", ref=("f-type", 1)),
+                      **{k: Value(k, None if v is None else Decimal(v), ref=(f"f-{k}", 1)) for k, v in offer.items()}})
+    results = by_id(run_sanity_checks(fields, ipo_type=IpoType.MAINBOARD, issue_size_precision=CRORE_2DP,
+                                      stated_issue_size=Value("issue.stated_issue_size", Decimal(stated), ref=("f-size", 1))))
+    assert results["issue_size"].status == CheckStatus.PASS
+    assert Decimal(results["issue_size"].observed["computed_issue_size"]) == Decimal(computed)
+
+
 def test_fresh_issue_without_amount_is_not_checked():
     fields = tonbo(**{
         "issue.type": Value("issue.type", "fresh", ref=("f-type", 1)),
@@ -160,5 +189,29 @@ def test_no_stated_issue_size_is_not_checked_and_raises_nothing():
 def test_conflicting_or_missing_input_is_not_checked(bad):
     results = by_id(run_sanity_checks(tonbo(**{"issue.price_band_upper": bad}), ipo_type=IpoType.MAINBOARD,
                                       stated_issue_size=STATED, issue_size_precision=CRORE_2DP))
-    assert {r.status for r in results.values()} == {CheckStatus.NOT_CHECKED}
+    assert {results[k].status for k in ("price_band_cap", "min_application", "issue_size")} == {CheckStatus.NOT_CHECKED}
     assert sanity_exceptions(results.values()) == []       # the Conflict or Missing field exception covers it
+
+
+def peers(rows, **kw):
+    return {"valuation.peers": Value("valuation.peers", rows, ref=("f-peers", 1), **kw)}
+
+
+def test_a_peer_whose_pe_is_not_its_price_over_its_eps_is_flagged_and_never_corrected():
+    rows = [dict(p, pe="93.44") if p["name"].startswith("Zen") else p for p in PEERS]
+    results = by_id(run_sanity_checks(tonbo(**peers(rows)), ipo_type=IpoType.MAINBOARD))
+    pe, average = results["peer_pe"], results["peer_average"]
+    assert pe.status == CheckStatus.FAIL
+    assert pe.reason == "Zen Technologies Limited: 93.44 is printed, 1580.35 / 21.52 is 73.44"
+    assert average.status == CheckStatus.FAIL and average.observed["computed"] == "85.62"
+    exc = sanity_exceptions([pe])[0]
+    assert (exc["type"], exc["severity"], exc["blocking"]) == (ExceptionType.LOW_CONFIDENCE, Severity.MEDIUM, True)
+    assert exc["linked_records"] == [{"record_type": "field", "record_id": "f-peers", "version": 1}]
+    assert rows[3]["pe"] == "93.44"
+
+
+def test_peers_without_a_price_are_checked_on_their_average_only_and_a_conflict_on_nothing():
+    results = by_id(run_sanity_checks(tonbo(**peers([dict(p, price=None) for p in PEERS])), ipo_type=IpoType.MAINBOARD))
+    assert results["peer_pe"].status == CheckStatus.NOT_CHECKED and results["peer_average"].status == CheckStatus.PASS
+    results = by_id(run_sanity_checks(tonbo(**peers(None, conflict=True)), ipo_type=IpoType.MAINBOARD))
+    assert {results[k].status for k in ("peer_pe", "peer_average")} == {CheckStatus.NOT_CHECKED}

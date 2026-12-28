@@ -12,9 +12,11 @@ from app.pipeline.s2_parse.tables import Row, Table, extract_tables
 from app.pipeline.s4_extract.period_basis import (
     BasisStatement,
     basis_by_period,
+    basis_disagreements,
     column_bases,
     find_basis_statements,
     header_period_end,
+    title_basis,
 )
 
 RAW = Path(__file__).resolve().parents[2] / "data" / "raw" / "tonbo"
@@ -34,6 +36,106 @@ def test_statements_read_from_both_wordings_and_collective_name_skipped():
     assert {(s.period_end, s.basis, s.page_index) for s in found} == {
         (date(2026, 6, 30), C, 329), (date(2026, 3, 31), C, 329), (date(2025, 3, 31), C, 329),
         (date(2024, 3, 31), S, 329), (date(2024, 3, 31), S, 342)}      # "Restated Consolidated ... 2024" ignored
+
+
+MARCH_24, MARCH_25, MARCH_26, JUNE_26 = date(2024, 3, 31), date(2025, 3, 31), date(2026, 3, 31), date(2026, 6, 30)
+
+
+@pytest.mark.parametrize("clause, said", [
+    ("audited consolidated financial statements of the Group as at and for the years ended March 31, 2026, March 31, 2025 "
+     "and March 31, 2024 prepared under Ind AS", {(MARCH_26, C), (MARCH_25, C), (MARCH_24, C)}),
+    ("audited special purpose interim standalone Ind AS financial statements of the Company as at and for the three month "
+     "period ended June 30, 2026", {(JUNE_26, S)}),
+    ("audited Ind AS financial statements (Standalone) of the Company as at March 31, 2024", {(MARCH_24, S)}),
+    # a remark in brackets, itself with brackets, before "of the Group"
+    ("audited special purpose consolidated converged Ind AS financial statements (based on the audited consolidated financial "
+     "statements prepared under the Companies (Accounting Standards) Rules, 2006, as adjusted on transition) of the Group as "
+     "at and for the financial year ended March 31, 2024", {(MARCH_24, C)}),
+    # no basis word: a company's own statements are standalone, a group's are consolidated
+    ("audited financial statements of the Company as at and for the year ended March 31, 2025", {(MARCH_25, S)}),
+    ("audited financial statements of the Company and its subsidiaries as at March 31, 2025", {(MARCH_25, C)}),
+    # not statements about the issuer's restated figures
+    ("restated consolidated financial statements of the Company as at March 31, 2024", set()),
+    ("audited standalone financial statements of the Company as at March 31, 2024 are available on our website at "
+     "www.example.com", set()),
+    ("financial statements of the Company for the year ended March 31, 2024", set()),
+])
+def test_each_clause_of_the_auditors_list(clause, said):
+    found = find_basis_statements([(300, f"The restated information has been compiled from the {clause}.")])
+    assert {(s.period_end, s.basis) for s in found} == said
+
+
+def test_a_list_with_a_subsidiarys_own_accounts_is_an_input_not_the_issuers_basis():
+    text = ("the audited standalone financial statements of the subsidiary as at March 31, 2025; and the audited standalone "
+            "financial statements of the Company as at March 31, 2025.")
+    assert not find_basis_statements([(300, text)])
+
+
+def test_each_companys_own_accounts_put_together_are_inputs_too():
+    """Swara Baby's combined statements were prepared from the standalone accounts of "the Holding Company and its
+    subsidiary": both years are the Group's, not in dispute."""
+    text = ("The Special Purpose Combined Financial Statements have been prepared based on the audited standalone statutory "
+            "financial statements of the Holding Company and its subsidiary for the years ended 31 March 2025 and 31 March "
+            "2024. Audited Special Purpose Combined Financial Statements of the Group as at and for the years ended "
+            "31 March 2025 and 31 March 2024.")
+    found = find_basis_statements([(365, text)])
+    assert {(s.period_end, s.basis) for s in found} == {(MARCH_25, C), (MARCH_24, C)}
+    alone = "The audited standalone financial statements of the Company as at and for the year ended March 31, 2024."
+    assert [s.basis for s in find_basis_statements([(300, alone)])] == [S]
+
+
+@pytest.mark.parametrize("sentence, said", [
+    ("The financial information for the year ended March 31, 2024 is presented on a standalone basis.", {(MARCH_24, S)}),
+    ("Our financial information for the financial years ended March 31, 2025 and March 31, 2024 has been prepared on a "
+     "standalone basis.", {(MARCH_25, S), (MARCH_24, S)}),
+    ("Figures as at and for the three months ended June 30, 2026 and Fiscal 2026 are presented on a consolidated basis.",
+     {(JUNE_26, C), (MARCH_26, C)}),
+    ("Fiscals 2026, 2025 and 2024 are presented on a consolidated basis.", {(MARCH_26, C), (MARCH_25, C), (MARCH_24, C)}),
+    ("Except as stated otherwise, Fiscal 2024 is presented on a consolidated basis.", set()),          # a blanket sentence
+    ("Segment information for Fiscal 2024 is presented on page 40.", set())])
+def test_the_express_sentence_in_each_wording(sentence, said):
+    assert {(s.period_end, s.basis) for s in find_basis_statements([(31, sentence)])} == said
+
+
+def test_the_express_sentence_beats_the_auditors_list_and_the_difference_is_reported():
+    found = find_basis_statements([
+        (31, "Fiscal 2025 and Fiscal 2024 are presented on a standalone basis."),
+        (32, "Unless stated otherwise, financial information for Fiscal 2026 is presented on a standalone basis."),
+        (331, "the audited consolidated financial statements of the Group as at and for the year ended March 31, 2025.")])
+    assert basis_by_period(found) == {MARCH_25: (S, (31,)), MARCH_24: (S, (31,))}          # a blanket sentence says nothing
+    [(page, reason)] = basis_disagreements(found)
+    assert page == 331 and "31 Mar 2025" in reason and "standalone used" in reason
+
+
+def test_the_restated_accounts_own_definition_when_it_splits_the_periods():
+    """Annu Projects, whose auditor examined both sets of accounts for some of the years."""
+    split = ("Our restated financial information comprises (i) the restated standalone statement of assets and liabilities as "
+             "at March 31, 2026, the restated standalone statement of profit and loss; and (ii) the restated consolidated "
+             "statement of assets and liabilities as at March 31, 2025 and March 31, 2024, the restated consolidated statement "
+             "of profit and loss")
+    found = find_basis_statements([(4, split)])
+    assert {(s.period_end, s.basis) for s in found} == {(MARCH_26, S), (MARCH_25, C), (MARCH_24, C)}
+    assert {s.kind for s in found} == {"presented"}
+    both = split.replace("March 31, 2025 and March 31, 2024", "March 31, 2026 and March 31, 2025")
+    assert find_basis_statements([(4, both)]) == []                       # one year on both: neither is the one
+
+
+def test_a_collective_name_settles_only_what_the_other_statements_leave_open():
+    """Gaja's auditor lists standalone and consolidated accounts for a year; the restated ones are all consolidated."""
+    name = ("comprising the Restated Consolidated Statement of Assets and Liabilities as at March 31, 2026, March 31, 2025 and "
+            "March 31, 2024")
+    assert basis_by_period(find_basis_statements([(289, name)])) == {}                      # alone it says nothing
+    listed = [BasisStatement(MARCH_24, S, 290, "", "audited"), BasisStatement(MARCH_24, C, 290, "", "audited"),
+              BasisStatement(MARCH_25, S, 290, "", "audited")]
+    by = basis_by_period([*find_basis_statements([(289, name)]), *listed])
+    assert by[MARCH_24][0] == C and by[MARCH_25][0] == S                                     # no tie, nothing to settle
+    assert basis_by_period(listed)[MARCH_24][0] is None
+
+
+def test_accounts_that_were_not_consolidated_are_no_consolidated_accounts():
+    text = ("The financial statements of the subsidiary were not consolidated in the audited financial statements of the "
+            "Company as at and for the year ended March 31, 2024.")
+    assert C not in {s.basis for s in find_basis_statements([(31, text)])}
 
 
 def test_statements_that_disagree_give_no_basis():
@@ -80,10 +182,38 @@ def test_without_document_statements_unlabelled_columns_stay_unknown():
     assert out[2].basis == C and out[2].source == "header"
 
 
+def test_the_basis_word_in_the_tables_title():
+    """Two sets of accounts in one document (APPL Containers): the standalone statement's figures are its own, whatever the
+    document says of the consolidated one. A collective name tells nothing where the document mixes the two."""
+    plain = [("Particulars",), ("As at", "March 31, 2026"), ("As at", "March 31, 2025")]
+    t = table(plain, [])
+    t.text_above = "Annexure I\nRestated Standalone Statement of Assets and Liabilities"
+    group = [BasisStatement(MARCH_26, C, 300, ""), BasisStatement(MARCH_25, C, 300, "")]
+    assert [(b.basis, b.source) for b in column_bases(t, group)] == [(S, "title")] * 2
+    t.text_above = "Restated Consolidated Statement of Assets and Liabilities"
+    assert [(b.basis, b.source) for b in column_bases(t, [])] == [(C, "title")] * 2
+    mixed = [BasisStatement(MARCH_26, C, 300, ""), BasisStatement(MARCH_24, S, 300, "")]
+    assert [(b.basis, b.source) for b in column_bases(t, mixed)] == [(C, "document"), (None, "unknown")]
+    t.text_above = "The standalone figures below are of assets."                 # prose, not a title
+    assert [b.basis for b in column_bases(t, [])] == [None, None]
+
+
 def test_header_contradicting_the_document_is_a_conflict():
     statements = [BasisStatement(date(2024, 3, 31), C, 100, "")]
     out = {b.col: b for b in column_bases(table(TONBO_COLUMNS, [1, 3]), statements)}
     assert out[4].basis is None and out[4].source == "conflict" and "Standalone" in out[4].reason
+
+
+@pytest.mark.parametrize("heading, basis", [
+    ("Restated Consolidated Statement of\nAssets and Liabilities", C),                        # a title over two lines
+    ("Annexure II\nRestated Standalone Statement of Profit and Loss", S),
+    ("as derived from our consolidated accounts.\nStatement of cash flows", None),              # the end of a sentence above it
+    ("Restated Statement of Profit and Loss", None),
+])
+def test_a_titles_basis_is_its_own_and_not_the_sentences_above_it(heading, basis):
+    t = table([("March 31, 2026",)], [])
+    t.text_above = heading
+    assert title_basis(t) == basis
 
 
 @pytest.mark.skipif(not (RAW / "rhp.pdf").exists(), reason="RHP not in data/raw (shared via Drive)")

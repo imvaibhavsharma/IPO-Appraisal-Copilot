@@ -10,7 +10,9 @@ number; failing that, on the page with that printed label; failing that, on the 
 heading avoids sub-headings such as "The Offer" inside Terms of the Offer, and the contents order avoids
 cross-references.
 
-Titles map to labels through catalogue/sections.yaml. Front matter before the first entry is "Cover page". A
+Titles map to labels through catalogue/sections.yaml: an exact heading, else a wording pattern matched against the
+whole title ("Summary of [restated] [consolidated] financial information"), so an issuer's own wording is found while
+another company's accounts ("G6 FINANCIAL STATEMENTS") are not. Front matter before the first entry is "Cover page". A
 section outside the catalogue (Definitions, Offer procedure, ...) still ends the previous one: its pages are
 labelled by rule with no section, so the LLM fallback only sees pages the rules could not place at all. With
 no contents page, only catalogue headings count and the front matter is left unlabelled.
@@ -28,6 +30,7 @@ Status:   done (see docs/file-ownership.md)
 
 import re
 from collections import Counter
+from collections.abc import Container
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -52,7 +55,8 @@ TOC_SEARCH_PAGES = 20
 HEADING_BAND = 0.35            # share of the page height, from the top, searched for headings
 MAX_HEADING_LINES = 3          # a wrapped heading spans at most this many lines
 
-_TOC_LINE = re.compile(r"^(.*?\S)\s*\.{3,}\s*(\d{1,4})\s*$")
+_TOC_LINE = re.compile(r"^(.*?\S)\s*(?:\.{3,}|\.*…[.…]*)\s*(\d{1,4})\s*$")      # leaders printed as dots or as "…"
+_TOC_FULL = re.compile(r"^(.*[A-Z)])\s+(\d{1,4})$")        # a title as wide as the page leaves no room for leaders
 _SECTION_PREFIX = re.compile(r"^SECTION\s+[IVXLC]+\s*[-:.]?\s*")
 
 
@@ -74,6 +78,17 @@ class SectionCatalogue:
     labels: list[str]
     by_heading: dict[str, str]
     by_doc_type: dict[str, str]
+    patterns: tuple[tuple[re.Pattern, str], ...] = ()
+
+    def label(self, title: str | None) -> str | None:
+        """The section a normalised title starts: its exact heading, else the one section whose pattern it matches."""
+        if title is None or title in self.by_heading:
+            return self.by_heading.get(title)
+        hits = {label for pattern, label in self.patterns if pattern.fullmatch(title)}
+        return hits.pop() if len(hits) == 1 else None
+
+    def __contains__(self, title: str) -> bool:
+        return self.label(title) is not None
 
 
 def normalize_heading(text: str) -> str:
@@ -88,11 +103,13 @@ def load_sections(path: Path = SECTIONS_PATH) -> SectionCatalogue:
     labels = [s["label"] for s in data["sections"]]
     by_heading = {normalize_heading(h): s["label"] for s in data["sections"] for h in s.get("headings") or []}
     by_doc_type = {DocumentType(k).value: v for k, v in (data.get("document_sections") or {}).items()}
-    return SectionCatalogue(labels, by_heading, by_doc_type)
+    patterns = tuple((re.compile(p), s["label"]) for s in data["sections"] for p in s.get("patterns") or [])
+    return SectionCatalogue(labels, by_heading, by_doc_type, patterns)
 
 
 def parse_toc(lines: list[str]) -> list[TocEntry]:
-    """Contents entries (title ..... page); an upper-case line without a page number continues into the next."""
+    """Contents entries (title ..... page); an upper-case line without a page number continues into the next. A line
+    without leaders ("... RESULTS OF OPERATIONS 280") is an entry if its number fits between its neighbours' pages."""
     entries: list[TocEntry] = []
     pending: list[str] = []
     for raw in lines:
@@ -100,6 +117,12 @@ def parse_toc(lines: list[str]) -> list[TocEntry]:
         if not line:
             continue
         if (m := _TOC_LINE.match(line)) is not None:
+            for k in range(len(pending) - 1, -1, -1):
+                full = _TOC_FULL.match(pending[k])
+                if full and int(entries[-1].page if entries else 0) <= int(full.group(2)) <= int(m.group(2)):
+                    entries.append(TocEntry(normalize_heading(" ".join([*pending[:k], full.group(1)])), full.group(2)))
+                    pending = pending[k + 1:]
+                    break
             entries.append(TocEntry(normalize_heading(" ".join([*pending, m.group(1)])), m.group(2)))
             pending = []
         elif line == line.upper() and any(c.isalpha() for c in line) and normalize_heading(line) not in (
@@ -110,17 +133,29 @@ def parse_toc(lines: list[str]) -> list[TocEntry]:
     return entries
 
 
+def printed_rows(page: pymupdf.Page) -> list[str]:
+    """The page's lines as printed, left to right: a justified line may be stored word by word."""
+    rows: list[tuple[float, list[tuple]]] = []
+    for w in sorted(page.get_text("words"), key=lambda w: ((w[1] + w[3]) / 2, w[0])):
+        y = (w[1] + w[3]) / 2
+        if rows and y - rows[-1][0] <= 3:
+            rows[-1][1].append(w)
+        else:
+            rows.append((y, [w]))
+    return [" ".join(w[4] for w in sorted(r, key=lambda w: w[0])) for _, r in rows]
+
+
 def find_toc(doc: pymupdf.Document) -> tuple[int | None, list[TocEntry]]:
     """The contents page (0-based) among the first pages and its entries, continued onto following pages."""
     for i in range(min(TOC_SEARCH_PAGES, doc.page_count)):
-        lines = doc.load_page(i).get_text().splitlines()
+        lines = printed_rows(doc.load_page(i))
         if not any(normalize_heading(line) in ("TABLE OF CONTENTS", "CONTENTS") for line in lines):
             continue
         entries = parse_toc(lines)
         if len(entries) < 3:
             continue
         j = i + 1
-        while j < doc.page_count and len(more := parse_toc(doc.load_page(j).get_text().splitlines())) >= 3:
+        while j < doc.page_count and len(more := parse_toc(printed_rows(doc.load_page(j)))) >= 3:
             entries += more
             j += 1
         return i, entries
@@ -141,7 +176,7 @@ def heading_lines(page: pymupdf.Page) -> list[tuple[str, bool]]:
     return out
 
 
-def find_headings(lines: list[tuple[str, bool]], titles: set[str]) -> list[str]:
+def find_headings(lines: list[tuple[str, bool]], titles: Container[str]) -> list[str]:
     """Titles printed as bold upper-case lines (a wrapped title may span up to three lines), in page order."""
     def heading_like(text: str, bold: bool) -> bool:
         return bold and text == text.upper() and any(c.isalpha() for c in text)
@@ -177,7 +212,7 @@ def classify(page_labels: list[str | None], headings: list[list[str]], toc: list
                 prev = pick[0]
     else:
         for i, found in enumerate(headings):
-            known = [h for h in found if h in catalogue.by_heading]
+            known = [h for h in found if h in catalogue]
             if known:
                 starts[i] = known[-1]
 
@@ -190,7 +225,7 @@ def classify(page_labels: list[str | None], headings: list[list[str]], toc: list
     current: str | None = None
     for i in range(first, n):
         current = starts.get(i, current)
-        out[i] = Assignment(catalogue.by_heading.get(current), current, ClassificationMethod.RULE)
+        out[i] = Assignment(catalogue.label(current), current, ClassificationMethod.RULE)
     return out
 
 
@@ -214,7 +249,7 @@ def classify_document(session: Session, storage: Storage, document: Document) ->
     if offer:
         with pymupdf.open(stream=storage.get(document.storage_path), filetype="pdf") as doc:
             toc_page, toc = find_toc(doc)
-            titles = {e.title for e in toc} or set(catalogue.by_heading)
+            titles = {e.title for e in toc} or catalogue
             headings = [find_headings(heading_lines(doc.load_page(i)), titles) for i in range(doc.page_count)]
         assignments = classify([p.printed_label for p in pages], headings, toc, catalogue, toc_page=toc_page)
     else:

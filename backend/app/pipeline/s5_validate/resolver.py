@@ -18,7 +18,8 @@ Resolves each field from its candidates by the source hierarchy; raises a Confli
   document type is covered by none of the order, the families and never_a_fact_source. Rank 1 is the top source.
 - Agreement: every remaining candidate must agree with the top-ranked one. Numbers agree within half the coarser
   printed precision (4,690.80 in ₹ million is ±₹5,000); text after case and spacing; lists as sets of items;
-  dates exactly; ratings on agency, grade, outlook and term. Agreement resolves to the top-ranked candidate (ties:
+  dates exactly; ratings on agency, grade, term and, where both print one, outlook. Agreement resolves to the
+  top-ranked candidate (ties:
   newer document, then lower page), logged as a system audit event.
 - A scan and its text-layer copy (approved 14 Dec 2026): two candidates of a list of table rows, one read by OCR
   and one from a text layer, from two documents of the same type and the same printed date, whose rows carry the
@@ -227,11 +228,36 @@ def _text(s: Any) -> str:
     return re.sub(r"\bltd\b\.?", "limited", s)
 
 
-def _rating_key(entries: Any) -> Any:
-    if not isinstance(entries, list):
-        return _text(entries)
-    return sorted(json.dumps([_text(e.get("agency", "")), str(e.get("grade", "")).upper(), _text(e.get("outlook") or ""),
-                              e.get("term")]) if isinstance(e, dict) else _text(e) for e in entries)
+_AGENCIES = {"crisil": "crisil", "care": "care", "icra": "icra", "india ratings": "ind", "ind": "ind", "acuit": "acuite",
+             "brickwork": "bwr", "bwr": "bwr", "infomerics": "ivr", "ivr": "ivr"}
+
+
+def _agency(name: Any) -> str:
+    """A rating agency however it is named: "CRISIL" and "CRISIL Ratings Limited" are one."""
+    s = _text(name or "").lstrip("[")
+    return next((key for start, key in _AGENCIES.items() if s.startswith(start)), s)
+
+
+def _rating_key(e: Any) -> str:
+    return json.dumps([_agency(e.get("agency")), str(e.get("grade", "")).upper(), e.get("term")]) \
+        if isinstance(e, dict) else _text(e)
+
+
+def _outlook(e: Any) -> str:
+    return _text(e.get("outlook") or "") if isinstance(e, dict) else ""
+
+
+def _same_ratings(x: list, y: list) -> bool:
+    """The same ratings in both readings. An outlook only one of them prints ("CARE BBB" beside "CARE BBB; Stable") is
+    no disagreement; two outlooks that differ are."""
+    x, y = (sorted(v, key=lambda e: (_rating_key(e), _outlook(e))) for v in (x, y))
+    return len(x) == len(y) and all(_rating_key(a) == _rating_key(b) and (_outlook(a) == _outlook(b) or not _outlook(a)
+                                                                          or not _outlook(b)) for a, b in zip(x, y, strict=True))
+
+
+def _outlooks_missing(c: Cand) -> int:
+    return sum(isinstance(e, dict) and "agency" in e and not e.get("outlook") for e in c.value) \
+        if isinstance(c.value, list) else 0
 
 
 _POSITION = frozenset({"page_index", "bbox"})       # where a row is printed, not what it says
@@ -297,7 +323,7 @@ def agree(a: Cand, b: Cand) -> bool:
         return abs(x - y) <= max(_precision(a), _precision(b)) / 2
     if isinstance(x, list) and isinstance(y, list):
         if any(isinstance(e, dict) and "agency" in e for e in x + y):
-            return _rating_key(x) == _rating_key(y)
+            return _same_ratings(x, y)
         if any(isinstance(e, dict) for e in x + y):
             return sorted(map(_row_key, x)) == sorted(map(_row_key, y))
         return {_text(e) for e in x} == {_text(e) for e in y}
@@ -367,7 +393,7 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
         else:
             live.append(c)
     ranks = {c.id: hierarchy.rank(c.field_name, c.doc_type) for c in cands}
-    live.sort(key=lambda c: (ranks[c.id], -(c.document_date or date.min).toordinal(), c.page_index or 0,
+    live.sort(key=lambda c: (ranks[c.id], -(c.document_date or date.min).toordinal(), _outlooks_missing(c), c.page_index or 0,
                              METHOD_ORDER.get(c.method, 9), str(c.id)))
     res = Resolution(first.field_name, first.basis, first.period, False, None, live, ranks, left_out)
     if not live:
@@ -388,7 +414,8 @@ def resolve_group(cands: list[Cand], hierarchy: Hierarchy, *, replaced: frozense
     res.confidence, res.status = BASIS_BANDS[res.basis_of_validation]
     notes = []
     if len(live) > 1:
-        notes.append(f"{len(live)} readings agree ({res.basis_of_validation.value.replace('_', ' ')}); "
+        how = res.basis_of_validation.value.replace("_", " ") if res.basis_of_validation else "on one page, one method"
+        notes.append(f"{len(live)} readings agree ({how}); "
                      f"top-ranked source used (rank {ranks[top.id]})")
     if res.info:
         notes = [res.info]
