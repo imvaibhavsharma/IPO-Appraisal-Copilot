@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from app.pipeline.s4_extract import text_fields
 from app.pipeline.s4_extract.text_fields import TextPage, extract_document, name_list, reading_text
 
 REPO = Path(__file__).resolve().parents[2]
@@ -1084,14 +1085,29 @@ def test_one_joined_letter_is_read_as_its_letters():
 
 
 def test_promoters_listed_by_their_defined_short_names_are_the_covers():
-    """Nephrocare's definitions say "BVP Trust, ... HPL"; the cover prints the names in full. ORIX Corporation Europe N.V. is "OCE"."""
-    cover = ("OUR PROMOTERS: VIKRAM RAO, BESSEMER VENTURE PARTNERS TRUST, ORIX CORPORATION EUROPE N.V. AND HEALTHCARE PARENT LIMITED",
-             "DETAILS OF THE OFFER TO PUBLIC")
+    """Nephrocare's definitions say "BVP Trust, ... HPL"; the cover prints the names in full. ORIX
+    Corporation Europe N.V. is "OCE"."""
+    cover = (
+        "OUR PROMOTERS: VIKRAM RAO, BESSEMER VENTURE PARTNERS TRUST, ORIX CORPORATION EUROPE N.V. AND HEALTHCARE PARENT LIMITED",
+        "DETAILS OF THE OFFER TO PUBLIC",
+    )
 
     def promoters(short):
-        return [c.value for c in extract_document("rhp", [page(*cover), page(
-            f"“Promoters” The promoters of our Company, being {short}. For details, see “Our Promoters”", index=5, section=None)]).candidates
-            if c.field_name == "issuer.promoters"]
+        return [
+            c.value
+            for c in extract_document(
+                "rhp",
+                [
+                    page(*cover),
+                    page(
+                        f"“Promoters” The promoters of our Company, being {short}. For details, see “Our Promoters”",
+                        index=5,
+                        section=None,
+                    ),
+                ],
+            ).candidates
+            if c.field_name == "issuer.promoters"
+        ]
     first, second = promoters("Vikram Rao, BVP Trust, OCE and HPL")
     assert first == second and len(first) == 4
     first, second = promoters("Vikram Rao, BVP Trust, OCE and XYZ")                      # one of them is somebody else
@@ -1109,6 +1125,169 @@ def test_a_date_after_a_weekday_and_a_listing_row_cut_short():
 
 def test_definitions_are_not_looked_for_in_the_articles_at_the_end():
     """Bharat Coking's articles, on page 480, define "the Company" once more and "CIL"."""
-    late = page("“our Company”, “the Company” or “the Issuer” Example Coal India Limited, a company incorporated under the Companies Act",
-                index=480, section=None)
+    late = page(
+        "“our Company”, “the Company” or “the Issuer” Example Coal India Limited, a company incorporated under the Companies Act",
+        index=480,
+        section=None,
+    )
     assert "issuer.legal_name" not in by_field(extract_document("rhp", [late]))
+
+
+# --- layouts of other issuers' covers, second batch ----------------------------------------------------------
+def cover(*lines: str):
+    return extract_document("rhp", [page(*lines)])
+
+
+def test_the_face_value_from_the_covers_own_sentence():
+    """BMW Ventures: the table of the offer does not print it."""
+    r = cover("The face value of the Equity Shares is ₹10. The Floor Price and Cap Price, determined by our Company")
+    assert [(c.value, c.unit_as_printed) for c in r.candidates if c.field_name == "issue.face_value"] == [(D("10"), "₹")]
+
+
+def test_the_registered_office_without_india_from_the_covers_line():
+    r = cover("Registered Office: 12, Meera Enclave Near Keshopur, Bus Depot, Outer Ring Road, New Delhi 110 018, Delhi "
+              "Corporate Office: Park Tower, Plot no. 521, Udyog Vihar Phase 3, Gurugram 122 022, Haryana Contact Person: A")
+    assert [c.value for c in r.candidates if c.field_name == "issuer.registered_office"] \
+        == ["12, Meera Enclave Near Keshopur, Bus Depot, Outer Ring Road, New Delhi 110018"]
+
+
+BESIDE = (
+    "BOOK RUNNING LEAD MANAGERS REGISTRAR TO THE OFFER Alpha Wealth Management Limited Contact Person: A B Tel.: +91 22 4009 "
+    "E-mail: a@alpha.com Beta Capital Markets Limited Contact Person: C D Tel.: +91 22 4006 E-mail: b@beta.com {last} Contact "
+    "Person: E F Tel.: +91 810 811 E-mail: c@reg.com BID/OFFER PROGRAMME ANCHOR INVESTOR BIDDING DATE"
+)
+
+
+def test_lead_managers_printed_beside_the_registrar():
+    r = cover(BESIDE.format(last="MUFG Intime India Private Limited"))
+    assert [c.value for c in r.candidates if c.field_name == "issue.brlms"] \
+        == [["Alpha Wealth Management Limited", "Beta Capital Markets Limited"]]
+
+
+def test_a_list_that_does_not_end_with_a_registrar_is_not_split():
+    r = cover(BESIDE.format(last="Gamma Advisors Private Limited"))
+    assert not [c for c in r.candidates if c.field_name == "issue.brlms"]
+    assert [i.field_name for i in r.issues if i.field_name == "issue.brlms"] == ["issue.brlms"]
+
+
+@pytest.mark.parametrize("day", ["On or around Monday, September 29, 2025", "On or about Monday. September 29, 2025",
+                                 "Monday, September 29, 2025"])
+def test_listing_dates_other_issuers_print(day):
+    r = extract_document(
+        "rhp",
+        [
+            page(
+                "Commencement of trading of the Equity Shares on the Stock Exchanges " + day, index=460, section="Offer structure"
+            )
+        ],
+    )
+    assert [c.value for c in r.candidates if c.field_name == "issue.listing_date"] == [date(2025, 9, 29)]
+
+
+def test_an_offer_cell_without_the_rupee_sign_and_a_face_value_of_up_to():
+    """Unimech: "aggregating up to 2,500.00 million"; Acme Solar: "of face value of up to ₹ 2 each"."""
+    got = by_field(extract_document("rhp", [_offer(
+        "Fresh Issue and Offer for Sale", "Up to [●] Equity Shares of face value of ₹ 5 each aggregating up to 2,500.00 million",
+        "[●] Equity Shares of face value of up to ₹ 5 each aggregating up to ₹ 1,500.00 million",
+        "Up to [●] Equity Shares of face value of ₹ 5 each aggregating up to ₹ 4,000.00 million")]))
+    assert (
+        got["issue.type"].value,
+        got["issue.fresh_issue_amount"].value,
+        got["issue.ofs_amount"].value,
+        got["issue.face_value"].value,
+    ) == ("both", D("2500000000"), D("1500000000"), D("5"))
+
+
+def test_exchanges_named_in_the_approval_when_the_listing_names_only_the_stock_exchanges():
+    got = by_field(
+        extract_document(
+            "rhp",
+            [
+                page(
+                    "LISTING The Equity Shares to be offered are proposed to be listed on the Stock Exchanges.",
+                    "Our Company received an in-principle approval from each of the BSE and the NSE for the listing of the",
+                    "Equity Shares pursuant to letters dated October 24, 2024.",
+                )
+            ],
+        )
+    )
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+
+
+def test_a_page_number_run_into_a_month_costs_nothing():
+    """Sanstar's page 59 opens with "February 2023 to March 2024", which reads "59 February 2023": no such day."""
+    got = extract_document(
+        "rhp",
+        [
+            page("SANSTAR EXAMPLE LIMITED Corporate Identity Number: " + CIN),
+            page(
+                "Our long term bank facilities were rated CRISIL A-/Stable 59 February 2023 to March 2024. Pursuant to the",
+                "recent report",
+                "dated June 18, 2024, we have received an upgrade to CRISIL A/Stable for our long term bank facilities.",
+                index=58,
+                section="Risk factors",
+            ),
+        ],
+    )
+    assert not any("stopped" in i.reason for i in got.issues)
+
+
+def test_a_reader_that_breaks_costs_only_its_own_field(monkeypatch):
+    def broken(*_):
+        raise IndexError("tuple index out of range")
+
+    monkeypatch.setattr(text_fields, "offer_objects", broken)
+    got = extract_document("rhp", [_offer("Offer for Sale", "Not Applicable", "Up to 500 Equity Shares of face value of ₹1 each",
+                                          "Up to 500 Equity Shares of face value of ₹1 each")])
+    assert by_field(got)["issue.ofs_shares"].value == D("500")
+    assert [(i.field_name, i.reason) for i in got.issues if "stopped" in i.reason] == [
+        ("issue.objects", "the reader of this field stopped (IndexError): read it by hand")]
+
+
+def test_the_anchor_date_from_the_note_when_the_timetable_misprints_it():
+    """Standard Glass: "FRIDAY, JANAURY 3, 2025" in the timetable, spelt right in the note below it."""
+    got = by_field(
+        extract_document(
+            "rhp",
+            [
+                page(
+                    "BID/ OFFER PERIOD ANCHOR INVESTOR BID/OFFER PERIOD* FRIDAY, JANAURY 3, 2025",
+                    "BID/OFFER OPENS ON* MONDAY, JANUARY 6, 2025",
+                    "BID/OFFER CLOSES ON# WEDNESDAY, JANUARY 8, 2025 *Our Company may consider participation",
+                    "by Anchor Investors. The Anchor Investor",
+                    "Bid/Offer Period shall be one Working Day prior to the Bid/Offer Opening Date i.e. Friday, January 3, 2025.",
+                )
+            ],
+        )
+    )
+    assert (got["issue.anchor_date"].value, got["issue.bid_open"].value) == (date(2025, 1, 3), date(2025, 1, 6))
+
+
+@pytest.mark.parametrize("raw, names", [
+    ("RAMNEEK SEHGAL, RAMNEEK SEHGAL AND SONS HUF AND RS FAMILY TRUST",
+     ["Ramneek Sehgal", "Ramneek Sehgal and Sons HUF", "RS Family Trust"]),
+    ("Asha Rao and Vikram Mehta", ["Asha Rao", "Vikram Mehta"])])
+def test_a_family_undivided_with_its_sons_is_one_promoter(raw, names):
+    assert [n.lower() for n in name_list(raw)] == [n.lower() for n in names]
+
+
+def test_ratings_on_both_sides_of_the_last_date_are_left_to_the_reviewer():
+    """Sanstar's table centres its dates between the rows: the last date stood right after the ratings of the row above."""
+    got = extract_document("rhp", [page(
+        "Our Company has received the following credit ratings: CARE BBB; Stable / CARE A3+ Care Ratings Limited March 2024",
+        "Capital Limits CARE BB+; Stable / CARE A4+ Care Ratings Limited June 18, 2024 facilities CARE BBB; Stable CARE A3+",
+        index=61, section="Risk factors")])
+    assert "issuer.credit_rating" not in by_field(got)
+    assert any("both sides of the last date" in i.reason for i in got.issues)
+
+
+@pytest.mark.parametrize("said, industry", [
+    ("Overview We are a value fashion retailer with a market share of 3.03% and 2.22%, respectively in West Bengal.",
+     "a value fashion retailer"),
+    ("Overview We are a company incorporated under the laws of India. We are the largest renewable energy enterprise in "
+     "the business of solar power.", "the largest renewable energy enterprise in the business of solar power"),
+    ("Overview We are India’s largest multi-channel retailing platform for babies’ products, in terms of value.",
+     "India’s largest multi-channel retailing platform for babies’ products")])
+def test_what_the_issuer_says_it_is(said, industry):
+    got = by_field(extract_document("rhp", [page(said, index=200, section="Our business")]))
+    assert got["issuer.industry"].value == industry

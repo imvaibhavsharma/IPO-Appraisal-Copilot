@@ -39,6 +39,7 @@ from app.pipeline.s5_validate.normalise import (
         ("७००", "700"),                       # Devanagari digits in the Hindi advertisement
         ("  9.19 ", "9.19"),
         ("0.00", "0.00"),
+        ("1,234.50$", "1234.50"), ("(3.20)@", "-3.20"),      # a foot-note mark after the figure
     ],
 )
 def test_parse_number_values(raw, expected):

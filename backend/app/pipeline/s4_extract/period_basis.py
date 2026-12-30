@@ -27,11 +27,11 @@ subsidiary", which are inputs to a consolidation; and statements the document on
 column_bases gives each body column of a table its basis with its evidence, in this order: the column's own header
 word; what the document says for that period end (by the strongest kind, cited by page); the table's own title
 ("Summary of restated consolidated statement of cash flows"), only in a document that names no other basis for any
-period; the basis of the same table's other periods, under the same condition; or nothing. A header that contradicts the document, statements of one kind that disagree, or a consolidated
-title over a period known only as "of the Company", give no basis and a reason: the reader puts such a column to
-Manual review, never picks one. Where the auditor's list disagrees
-with an express "presented on" sentence, the sentence decides, and basis_disagreements reports it. The LLM is not
-involved.
+period; the basis of the same table's other periods, under the same condition; or nothing. A header
+that contradicts the document, statements of one kind that disagree, or a consolidated title over a period known only
+as "of the Company", give no basis and a reason: the reader puts such a column to Manual review, never picks one.
+Where the auditor's list disagrees with an express "presented on" sentence, the sentence decides, and
+basis_disagreements reports it. The LLM is not involved.
 
 Inputs:   page texts (page index, text); a parsed Table
 Outputs:  BasisStatement list; ColumnBasis per body column; disagreements to report
@@ -62,8 +62,11 @@ _MORE = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)"
 _ONE = (rf"(?:{_ENDED}{DATE_PATTERN}(?:{_MORE}(?:{DATE_PATTERN}|(?:19|20)\d{{2}}\b))*"
         rf"|{_FISCAL}\s*(?:19|20)\d{{2}}(?:{_MORE}(?:19|20)\d{{2}}\b)*)")
 _PERIODS = re.compile(rf"{_ONE}(?:{_MORE}(?:for\s+)?(?:the\s+)?{_ONE})*", re.I)
-_PRESENTED = re.compile(r"\s+(?:(?:is|are|has\s+been|have\s+been|was|were)\s+(?:presented|prepared)|which\s+(?:is|are))\s+on\s+an?\s+"
-                        r"(standalone|consolidated)\s+basis", re.I)
+_PRESENTED = re.compile(
+    r"\s+(?:(?:is|are|has\s+been|have\s+been|was|were)\s+(?:presented|prepared)|which\s+(?:is|are))\s+on\s+an?\s+"
+    r"(standalone|consolidated)\s+basis",
+    re.I,
+)
 _BLANKET = re.compile(r"(?:unless|except\s+(?:where|as))\b[^.;]*\b(?:stated|indicated|specified|mentioned|noted)\b", re.I)
 _SOURCE = re.compile(                                   # a remark in brackets may stand before "of the Group"
     r"\bfinancial\s+statements\b(?:\s*\((standalone|consolidated)\))?(?:\s*\((?:[^()]|\([^()]*\)){1,500}\))?"
@@ -75,13 +78,22 @@ _SOURCE = re.compile(                                   # a remark in brackets m
 _DEFINED = re.compile(r"\brestated\s+(consolidated|standalone)\s+(?:ind\s?as\s+)?(?:summary\s+)?"
                       r"(?:statements?\s+of\s+assets\s+and\s+liabilities|balance\s+sheets?)\s+"
                       r"(?:of\s+(?:the|our)\s+(?:company|group)\s+)?as\s+(?:at|of|on)\s+", re.I)
+# "Restated Consolidated Financial Information ... for the financial year ended on March 31, 2024", "from Standalone
+# Restated Financial Information for the financial year ended on March 31, 2023 and 2022": wherever either is named
+_NAMED_FOR = re.compile(r"\b(?:restated\s+(consolidated|standalone)|(consolidated|standalone)\s+restated)\s+(?:ind\s?as\s+)?"
+                        r"(?:summary\s+)?(?:(?:financial\s+)?(?:statements?|information)(?:\s+of\s+assets\s+and\s+liabilities)?"
+                        r"|balance\s+sheets?),?\s+(?:of\s+(?:the|our)\s+(?:company|group)\s+)?"
+                        r"(?:as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)(?:the\s+)?", re.I)
 _DEFINED_PLAIN = re.compile(r"\brestated\s+(?:ind\s?as\s+)?(?:summary\s+)?"
                             r"(?:statements?\s+of\s+assets\s+and\s+liabilities|balance\s+sheets?)\s+"
                             r"(?:of\s+(?:the|our)\s+company\s+)?as\s+(?:at|of|on)\s+", re.I)
 _DEFINED_FOR = re.compile(r"\brestated\s+financial\s+(?:information|statements)\s+of\s+(?:the|our)\s+company\s+"
                           r"(?:as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)(?:the\s+)?", re.I)
-_NO_SUBSIDIARY = re.compile(r"\bour\s+company\s+(?:does\s+not\s+have|has\s+no|did\s+not\s+have)\s+(?:any\s+)?"
-                            r"(?:(?:associate|holding|joint\s+venture)s?(?:\s+compan(?:y|ies))?\s*(?:,|and|or|/)\s*)*subsidiar(?:y|ies)\b", re.I)
+_NO_SUBSIDIARY = re.compile(
+    r"\bour\s+company\s+(?:does\s+not\s+have|has\s+no|did\s+not\s+have)\s+(?:any\s+)?"
+    r"(?:(?:associate|holding|joint\s+venture)s?(?:\s+compan(?:y|ies))?\s*(?:,|and|or|/)\s*)*subsidiar(?:y|ies)\b",
+    re.I,
+)
 _BOTH_AUDITED = re.compile(                             # both sets for one year: the restated accounts' name settles which
     r"\baudited\s+(?:special\s+purpose\s+)?(?:ind\s?as\s+)?(?:consolidated\s+and\s+standalone|standalone\s+and\s+consolidated)\s+"
     r"(?:ind\s?as\s+)?financial\s+statements\s+(?:of\s+(?:the|our)\s+(?:company|issuer)\s+)?"
@@ -203,6 +215,34 @@ def _defined(text: str, page_index: int) -> list[BasisStatement]:
     return [BasisStatement(end, _BASIS[b], page_index, quotes[b], kind) for b, found in ends.items() for end in sorted(found)]
 
 
+def _named_for(text: str, page_index: int) -> list[BasisStatement]:
+    out = []
+    for m in _NAMED_FOR.finditer(text):
+        if after := _AFTER.match(text, m.end()):
+            basis = _BASIS[(m.group(1) or m.group(2)).lower()]
+            out += [BasisStatement(end, basis, page_index, text[m.start():after.end()]) for end in period_ends(after.group(0))]
+    return out
+
+
+def _by_turns(named: list[BasisStatement]) -> list[BasisStatement]:
+    """The restated accounts of a group whose subsidiary is new: consolidated for its last year, standalone for those
+    before (KRN, Tolins). The document says so where one page names both sets of accounts, each for its own periods. Such
+    pages must agree on every period and outnumber those that name one period in both sets."""
+    pages: dict[int, list[BasisStatement]] = {}
+    for s in named:
+        pages.setdefault(s.page_index, []).append(s)
+    split, both = [], 0
+    for found in pages.values():
+        ends = [{s.period_end for s in found if s.basis == b} for b in _BASIS.values()]
+        if all(ends) and not set.intersection(*ends):
+            split.append(found)
+        elif all(ends):
+            both += 1
+    said = [s for found in split for s in found]
+    ends = [{s.period_end for s in said if s.basis == b} for b in _BASIS.values()]
+    return said if len(split) > max(1, both) and not set.intersection(*ends) else []
+
+
 def _defined_plain(text: str, page_index: int) -> list[BasisStatement]:
     """The same definition with no basis word. Kept only where nothing in the document is consolidated, or where the
     issuer says it has no subsidiary and one stray phrase does (BMW Ventures' definition: "the restated consolidated
@@ -219,7 +259,9 @@ def _defined_plain(text: str, page_index: int) -> list[BasisStatement]:
 
 _CONSOLIDATED_ACCOUNTS = re.compile(r"\bconsolidated\s+(?:(?:ind\s?as|summary|restated|audited|interim|condensed)\s+)*"
                                     r"(?:financial\s+(?:statements?|information)|statements?\s+of|balance\s+sheet)", re.I)
-_OF_ANOTHER_COMPANY = re.compile(r"(?:\s+and\s+results)?\s+of\s+(?-i:[A-Z])[\w&.,()’'-]*(?:\s+[\w&.,()’'-]+){0,8}?\s+(?:Limited|Ltd)\b")
+_OF_ANOTHER_COMPANY = re.compile(
+    r"(?:\s+and\s+results)?\s+of\s+(?-i:[A-Z])[\w&.,()’'-]*(?:\s+[\w&.,()’'-]+){0,8}?\s+(?:Limited|Ltd)\b"
+)
 
 
 def _group_accounts(text: str) -> int:
@@ -237,6 +279,7 @@ def _group_accounts(text: str) -> int:
 def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStatement]:
     out: list[BasisStatement] = []
     plain: list[BasisStatement] = []
+    named: list[BasisStatement] = []
     group_accounts, alone = 0, False
     skipped: set[int] = set()
     for page_index, raw in pages:
@@ -253,10 +296,13 @@ def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStateme
             out += _defined(text, page_index)
         if "restated" in low:
             plain += _defined_plain(text, page_index)
+            named += _named_for(text, page_index)
         group_accounts += _group_accounts(text)
         alone = alone or bool(_NO_SUBSIDIARY.search(text))
     if not group_accounts or alone and group_accounts == 1:
         out += plain
+    if not any(s.kind == "presented" for s in out):
+        out += _by_turns(named)
     return [s for s in out if s.kind in ("presented", "named") or s.basis != ReportingBasis.STANDALONE
             or s.page_index not in skipped]
 
@@ -359,13 +405,13 @@ def column_bases(table: Table, statements: Iterable[BasisStatement],
         if alone and end and doc_basis != ReportingBasis.STANDALONE and printed in (None, ReportingBasis.STANDALONE):
             out.append(ColumnBasis(c, end, ReportingBasis.STANDALONE, "title", (table.page_index,),
                                    "printed in the table's title"))
-        elif end and end in by_period and doc_basis is None:
+        elif end and end in by_period and doc_basis is None and not printed:
             out.append(ColumnBasis(c, end, None, "conflict", pages,
                                    f"the document states both bases for the period ended {end:%d %b %Y}"))
         elif printed and doc_basis and printed != doc_basis:
             out.append(ColumnBasis(c, end, None, "conflict", pages,
                                    f"header says {printed}, the document says {doc_basis} for {end:%d %b %Y}"))
-        elif printed:
+        elif printed:                                    # where the document has both, the header says which this is
             out.append(ColumnBasis(c, end, printed, "header+document" if doc_basis else "header", pages,
                                    "printed in the column header"))
         elif doc_basis:

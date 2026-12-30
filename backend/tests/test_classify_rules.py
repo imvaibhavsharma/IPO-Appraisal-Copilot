@@ -334,9 +334,22 @@ def test_contents_without_any_leaders():
     """Technocraft Ventures prints "THE OFFER 87"; a title's second line follows its page number."""
     doc = pymupdf.open()
     page = doc.new_page()
-    titles = ["GENERAL 1", "RISK FACTORS 21", "INTRODUCTION 80", "THE OFFER 87", "GENERAL INFORMATION 95", "CAPITAL STRUCTURE 104",
-              "OBJECTS OF THE OFFER 120", "BASIS FOR OFFER PRICE 140", "OUR BUSINESS 200", "OUR MANAGEMENT 240", "FINANCIAL INFORMATION 280",
-              "MANAGEMENT'S DISCUSSION AND ANALYSIS OF 360", "FINANCIAL CONDITION", "LEGAL AND OTHER INFORMATION 400"]
+    titles = [
+        "GENERAL 1",
+        "RISK FACTORS 21",
+        "INTRODUCTION 80",
+        "THE OFFER 87",
+        "GENERAL INFORMATION 95",
+        "CAPITAL STRUCTURE 104",
+        "OBJECTS OF THE OFFER 120",
+        "BASIS FOR OFFER PRICE 140",
+        "OUR BUSINESS 200",
+        "OUR MANAGEMENT 240",
+        "FINANCIAL INFORMATION 280",
+        "MANAGEMENT'S DISCUSSION AND ANALYSIS OF 360",
+        "FINANCIAL CONDITION",
+        "LEGAL AND OTHER INFORMATION 400",
+    ]
     for i, line in enumerate(["TABLE OF CONTENTS", *titles]):
         page.insert_text((72, 60 + 16 * i), line)
     index, entries = find_toc(doc)

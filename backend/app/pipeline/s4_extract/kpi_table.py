@@ -239,6 +239,8 @@ def _peer_named(t: Table, issuer: str | None) -> str | None:
     while lines and lines[-1].lower() in _LABEL_HEADS:
         lines.pop()
     words = lines[-1].split() if lines else []
+    if words and words[-1].endswith(".") and words[-1].lower() not in {"ltd.", "co.", "inc.", "corp."}:
+        return None                                        # the end of a sentence: "... under the SEBI / ICDR Regulations."
     if not 1 <= len(words) <= 4 or not all(re.fullmatch(r"[A-Z][\w&.’'-]*|&|of|and", w) for w in words):
         return None
     low = {re.sub(r"\W", "", w).lower() for w in words}

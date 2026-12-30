@@ -71,7 +71,8 @@ def test_row_labels_match_exactly_or_before_a_bracket_never_across_words(label, 
     (("As at March", "31, 2026"), "As at 31-Mar-2026", None), (("As at", "31-Mar-26"), "As at 31-Mar-2026", None),
     (("3 months ended", "30-Jun-26"), "3M ended 30-Jun-2026", 3), (("F.Y. 2025-2026",), "FY26", 12),
     (("As at March 31, 2026", "(Restated)"), "As at 31-Mar-2026", None),
-    (("2025-26",), None, None), (("Mar-26",), None, None),                      # no word says what they are: not guessed
+    (("2025-26",), "FY26", 12), (("2025-27",), None, None),                     # how a fiscal year is written (Transrail)
+    (("Mar-26",), None, None),                                                  # no word says what it is: not guessed
     (("As at and for the Fiscal ended", "March 31, 2026"), "FY26", 12),
     (("As at and for the", "three months ended June 30, 2026*"), "3M ended 30-Jun-2026", 3),
     (("For the year ended March 31,", "2026 2025"), None, None),                 # two columns run together
@@ -780,8 +781,15 @@ def test_a_heading_without_figures_does_not_stand_in_for_the_total_below_it():
 
 
 def test_a_bare_profit_right_below_the_tax_is_the_profit_after_tax():
-    t = table([row("Restated profit/(loss) before tax", "56.35"), row("Total tax expense/(credit)", "(13.03)"),
-               row("Restated profit/(loss)", "69.38"), row("Restated other comprehensive income, net of tax", "38.79")], columns=ONE_YEAR)
+    t = table(
+        [
+            row("Restated profit/(loss) before tax", "56.35"),
+            row("Total tax expense/(credit)", "(13.03)"),
+            row("Restated profit/(loss)", "69.38"),
+            row("Restated other comprehensive income, net of tax", "38.79"),
+        ],
+        columns=ONE_YEAR,
+    )
     assert values(t)["pat"] == D("69380000")
 
 
@@ -792,8 +800,13 @@ def test_earnings_per_share_by_the_parts_of_the_label():
                row("Earnings per equity share for profit from discontinued operations", "0.10"),
                row("Earnings per equity share for profit from discontinued & continuing operation", "(0.30)")], columns=ONE_YEAR)
     assert {k: v for k, v in values(t).items() if "eps" in k} == {"basic_eps": D("-0.30"), "diluted_eps": D("-0.30")}
-    only = table([row("Basic EPS from continuing operations (in ₹)", "4.49"), row("Basic EPS from discontinued operations (in ₹)", "(0.20)")],
-                 columns=ONE_YEAR)
+    only = table(
+        [
+            row("Basic EPS from continuing operations (in ₹)", "4.49"),
+            row("Basic EPS from discontinued operations (in ₹)", "(0.20)"),
+        ],
+        columns=ONE_YEAR,
+    )
     assert values(only)["basic_eps"] == D("4.49")
 
 
@@ -807,11 +820,26 @@ def test_the_owners_share_is_the_one_under_the_profit_whatever_stands_beside_the
 
 def test_bare_years_take_the_words_of_the_run_they_are_in_step_with():
     """Emmvee: "As of June 30," over 2025 and 2024, "As of March 31," over 2025, 2024 and 2023."""
-    columns = [("Particulars",), ("As of June 30, 2025",), ("As of June 30,",), ("2024",), ("2025",), ("As of March 31, 2024",), (), ("2023",)]
+    columns = [
+        ("Particulars",),
+        ("As of June 30, 2025",),
+        ("As of June 30,",),
+        ("2024",),
+        ("2025",),
+        ("As of March 31, 2024",),
+        (),
+        ("2023",),
+    ]
     assert [p.label if p else None for p in column_periods(columns).values()] == [
         "As at 30-Jun-2025", None, "As at 30-Jun-2024", "As at 31-Mar-2025", "As at 31-Mar-2024", None, "As at 31-Mar-2023"]
     # the only period claimed for the bare year is printed over another column: not read twice
-    columns = [("Particulars",), ("Six months ended September 30, 2025",), ("Six months ended September 30, 2024",), ("2025",), ("Notes to 2024",)]
+    columns = [
+        ("Particulars",),
+        ("Six months ended September 30, 2025",),
+        ("Six months ended September 30, 2024",),
+        ("2025",),
+        ("Notes to 2024",),
+    ]
     assert [p.label if p else None for p in column_periods(columns).values()][2] is None
 
 
@@ -820,6 +848,9 @@ def test_bare_years_take_the_words_of_the_run_they_are_in_step_with():
     (("(₹ in lakhs, expect per share data or ratios)", "Fiscal 2025"), "FY25"),
     (("(₹ in million, except NAV per equity share)", "Fiscal", "2024"), "FY24"),
     (("Three months June 30,", "2025"), "3M ended 30-Jun-2025"), (("Fiscal Year, ended", "2024"), "FY24"),
+    (("As of / For the Year Ended", "2025"), "FY25"), (("Fiscal Year, ended", "2024^"), "FY24"),
+    (("As at nine-months period/fiscal ended December 31, 2025*",), "9M ended 31-Dec-2025"),
+    (("As at nine-months period/fiscal ended March 31, 2025",), "FY25"),
 ])
 def test_what_a_unit_note_leaves_in_a_heading_is_no_part_of_the_period(header, label):
     period = column_period(header)
@@ -833,8 +864,11 @@ def test_a_title_over_every_column_that_names_all_their_dates_is_no_columns_peri
 
 
 def test_the_net_change_is_read_on_the_page_a_cash_flow_runs_on_to():
-    rows = [row("Net increase / (decrease) in cash and cash equivalents (a + b + c)", "4.32"),
-            row("Cash and cash equivalents at the beginning of the year", "6.84"), row("Cash and cash equivalents at the end of the year", "11.16")]
+    rows = [
+        row("Net increase / (decrease) in cash and cash equivalents (a + b + c)", "4.32"),
+        row("Cash and cash equivalents at the beginning of the year", "6.84"),
+        row("Cash and cash equivalents at the end of the year", "11.16"),
+    ]
     assert values(table(rows, title=CF_TITLE, columns=ONE_YEAR))["net_cash_flow"] == D("4320000")
     assert "net_cash_flow" not in values(table([rows[0], rows[2]], title=CF_TITLE, columns=ONE_YEAR))      # a list of balances
 
@@ -847,7 +881,9 @@ def test_a_statement_without_a_unit_takes_it_from_the_same_figures_elsewhere():
                    row("Profit before tax", "1,723.40")], columns=ONE_YEAR)
     bare = table([row("Revenue from operations", "8,070.11"), row("Total income", "8,403.26"), row("Total expenses", "6,679.86"),
                   row("Finance costs", "611.05")], columns=ONE_YEAR, unit=None)
-    found = [c for c in read_tables([named, bare], STATEMENTS, only=PNL_ONLY).candidates if c.field_name == "financial.finance_cost"]
+    found = [
+        c for c in read_tables([named, bare], STATEMENTS, only=PNL_ONLY).candidates if c.field_name == "financial.finance_cost"
+    ]
     assert [c.value for c in found] == [D("611050000")] and any("unit not printed here" in n for n in found[0].notes)
     # two figures in common are no proof: the unit stays unknown and the line is an issue
     bare.rows[2] = row("Total expenses", "6,000.00")
@@ -856,19 +892,36 @@ def test_a_statement_without_a_unit_takes_it_from_the_same_figures_elsewhere():
     assert not [c for c in out.candidates if c.field_name == "financial.finance_cost"]
 
 
-@pytest.mark.parametrize("line, kind", [
-    ("Restated Consolidated and Standalone Financial Statement of Cash flow For the year ended 31st March, 2026 and March 2025", "cash_flow"),
-    ("Restated Consolidated Statement of Asset and Liabilities", "balance_sheet"),
-    ("SUMMARY OF RESTATED CONSOLIDATED INFORMATION OF CASH FLOWS", "cash_flow"),
-    ("Regd. Office: Gat No.11/3, Dist-Pune 410501: CIN U28129PN1979PLC141032 Annexure III - Restated Statement of Cash Flows", "cash_flow"),
-    ("The restated financial information of cash flows is given in Annexure III", None),
-])
+@pytest.mark.parametrize(
+    "line, kind",
+    [
+        (
+            "Restated Consolidated and Standalone Financial Statement of Cash flow "
+            "For the year ended 31st March, 2026 and March 2025",
+            "cash_flow",
+        ),
+        ("Restated Consolidated Statement of Asset and Liabilities", "balance_sheet"),
+        ("SUMMARY OF RESTATED CONSOLIDATED INFORMATION OF CASH FLOWS", "cash_flow"),
+        (
+            "Regd. Office: Gat No.11/3, Dist-Pune 410501: CIN U28129PN1979PLC141032 "
+            "Annexure III - Restated Statement of Cash Flows",
+            "cash_flow",
+        ),
+        ("The restated financial information of cash flows is given in Annexure III", None),
+    ],
+)
 def test_titles_found_in_other_issuers_documents(line, kind):
     assert title_kind(line, LABELS) == kind
 
 
-@pytest.mark.parametrize("label, key", [("Total - non-current liabilities", "total_non_current_liabilities"),
-                                        ("Total - equity", "total_equity"), ("Total: Current liabilities", "total_current_liabilities")])
+@pytest.mark.parametrize(
+    "label, key",
+    [
+        ("Total - non-current liabilities", "total_non_current_liabilities"),
+        ("Total - equity", "total_equity"),
+        ("Total: Current liabilities", "total_current_liabilities"),
+    ],
+)
 def test_a_total_set_apart_from_what_it_totals(label, key):
     assert ranked_fields(label, LABELS, "balance_sheet") == {f"financial.{key}": 0}
 
@@ -891,5 +944,136 @@ def test_a_table_that_breaks_the_reader_is_an_issue_and_the_next_one_is_still_re
 
 def test_rows_whose_every_wording_is_beaten_by_a_better_one_carry_no_field():
     """Euro Pratik: a row left with no field at all was still counted as one, and ended the whole read."""
-    t = table([row("Net profit after tax for the year from continuing operations", ""), row("Profit for the year", "75")], columns=("Sales", ))
+    t = table(
+        [row("Net profit after tax for the year from continuing operations", ""), row("Profit for the year", "75")],
+        columns=("Sales",),
+    )
     assert all(keys for keys in table_reader.row_fields(t.rows, LABELS, "profit_and_loss").values())
+
+
+def test_a_label_the_heading_of_the_notes_was_run_into():
+    assert ranked_fields("- Diluted (INR) Restated accounting policy information", LABELS, "profit_and_loss") \
+        == ranked_fields("- Diluted (INR)", LABELS, "profit_and_loss")
+
+
+def test_a_ratio_table_without_a_unit_takes_it_from_the_statements_read_before():
+    """Solarworld's EBITDA table names no unit; its revenue, other income and tax are the profit and loss account's."""
+    statement = table(
+        [row("Revenue from operations", "5,447.65"), row("Other income", "163.20"), row("Total expenses", "4,544.77")],
+        columns=ONE_YEAR,
+    )
+    first = read_tables([statement], STATEMENTS, only=PNL_ONLY)
+    ratios = table([row("Revenue from operations (A)", "5,447.65"), row("Other income (F)", "163.20"),
+                    row("Total expenses", "4,544.77"), row("EBITDA (G=B+C+D+E-F)", "1,067.47")], unit=None,
+                   title="Reconciliation of EBITDA", columns=ONE_YEAR)
+    ratios.page_index, ratios.pages = 377, [377]
+
+    def ebitda(**kw):
+        found = read_tables([ratios], STATEMENTS, only={"other_financial_information"}, **kw)
+        return [c.value for c in found.candidates if c.field_name == "financial.ebitda"]
+    assert ebitda(units=first.units) == [D("1067470000")] and ebitda() == []
+
+
+@pytest.mark.parametrize("word", ["beginning", "begining", "begaining"])
+def test_opening_cash_however_the_rhp_spells_beginning(word):
+    """BMW Ventures: "Cash and cash equivalents as at begaining of the Period"."""
+    assert ranked_fields(f"Cash and cash equivalents as at {word} of the Period", LABELS, "cash_flow") == {
+        "financial.cash_opening": 0
+    }
+
+
+@pytest.mark.parametrize("header, label", [
+    (("2023-24",), "FY24"), (("For the Fiscal / period 2024",), "FY24"),
+    (("Fiscal 2023 - 2025",), None), (("CAGR", "2023-24"), None),             # a range of years, a growth rate
+    (("For the period from 07 April 2022 to 31 March 2023",), "FY23"),        # the first year, from the incorporation
+    (("Pertaining to the Restated Consolidated Financial Information", "As at March 31, 2024"), "As at 31-Mar-2024"),
+])
+def test_fiscal_years_as_ntpc_transrail_and_standard_glass_head_their_columns(header, label):
+    p = column_period(header)
+    assert (p.label if p else None) == label
+
+
+@pytest.mark.parametrize(
+    "label, statement, fields",
+    [
+        ("Basic EPS and Diluted EPS", "profit_and_loss", {"financial.basic_eps", "financial.diluted_eps"}),
+        ("Profit/(Loss) for the year from operations", "profit_and_loss", {"financial.pat"}),
+        ("Total tax (credit)/ expense", "profit_and_loss", {"financial.total_tax_expense"}),
+        ("Current tax expense", "profit_and_loss", set()),
+        ("(V) Profit from Continued Operations (III-IV)", "profit_and_loss", {"financial.pat"}),
+        (
+            "Total expenses Profit before share of profits of joint ventures accounted for using equity",
+            "profit_and_loss",
+            {"financial.total_expenses"},
+        ),  # the next line's label run into it
+        ("Sub-Total (Equity)", "balance_sheet", {"financial.total_equity"}),
+        ("Cash & cash equivalents (Closing balance) (see Note (c) below)", "cash_flow", {"financial.cash_closing"}),
+        ("Cash & cash equivalents (Opening balance) (see Note (c) below)", "cash_flow", {"financial.cash_opening"}),
+        ("Profit from operations before tax", "profit_and_loss", set()),
+        (
+            "Total outstanding dues of micro enterprises and small enterprises ; and",
+            "balance_sheet",
+            {"financial.trade_payables_msme"},
+        ),
+    ],
+)
+def test_wordings_of_the_2024_rhps(label, statement, fields):
+    assert {k for k in ranked_fields(label, LABELS, statement)} == fields
+
+
+def test_others_right_under_the_msme_line_are_the_other_trade_payables():
+    """Godavari prints "Others" below "Total outstanding dues of micro enterprises ..."; elsewhere the word names no line."""
+    msme = "Total outstanding dues of micro enterprises and small enterprises"
+    below = table([row(msme, "10"), row("Others", "20")], title="Restated statement of assets and liabilities")
+    alone = table([row("Provisions", "10"), row("Others", "20")], title="Restated statement of assets and liabilities")
+
+    def others(t):
+        fields = table_reader.row_fields(t.rows, LABELS, "balance_sheet")
+        return [r.label for i, r in enumerate(t.rows) if "financial.trade_payables_others" in fields.get(i, ())]
+    assert others(below) == ["Others"] and others(alone) == []
+
+
+def test_a_title_none_of_the_rows_bears_out_gives_way_to_the_rows():
+    """Baazar's profit and loss account is headed "Restated Statement of Assets and Liabilities"."""
+    wrong = "Restated Statement of Assets and Liabilities"
+    pnl = [row("Revenue from operations", "10"), row("Other income", "1"), row("Total income", "11"), row("Total expenses", "8"),
+           row("Profit before tax", "3"), row("Profit for the year", "2"), row("Finance costs", "1")]
+    assert table_statement(table(pnl, title=wrong), LABELS) == "profit_and_loss"
+    # it has some: kept
+    assert table_statement(table([*pnl, row("Total assets", "90")], title=wrong), LABELS) == "balance_sheet"
+    assert table_statement(table(pnl[:2], title=wrong), LABELS) == "balance_sheet"                               # too few to tell
+
+
+@pytest.mark.parametrize("above, name", [
+    ("2. Indag Rubber Limited", "Indag Rubber"), ("(b) TVS Srichakra Ltd.", "TVS Srichakra"), ("1. Tolins Tyre Limited", None),
+    ("2. Loans to Indag Rubber Limited", None)])
+def test_a_numbered_peers_table_is_not_the_issuers(above, name):
+    """Tolins lists its KPIs and then each listed peer's, numbered: "2. Indag Rubber Limited"."""
+    assert table_reader.another_company(above + "\n(₹ in million)\nKey Performance Indicators", "Tolins Tyres Limited") == name
+
+
+def test_the_carved_out_accounts_of_a_business_bought_since_are_not_the_issuers():
+    """NTPC Green prints them right after its own, for a year its own accounts cover too."""
+    t = table([row("Revenue from operations", "14,497.09")], columns=ONE_YEAR,
+              title="SPECIAL PURPOSE CARVED OUT COMBINED STATEMENT OF PROFIT AND LOSS\nfor the years ended 31 March 2023")
+    assert not read_tables([t], STATEMENTS, only=PNL_ONLY).candidates
+
+
+def test_the_operating_cash_flow_is_the_line_after_the_tax_paid():
+    """Sai Life gives the line before the tax paid the same name as the one after it."""
+    name = "Net cash generated from operating activities"
+    t = table(
+        [
+            row("Cash flow from operating activities"),
+            row(name, "2,769.60"),
+            row("Income-taxes paid, net", "(138.73)"),
+            row(name + " (A)", "2,630.87"),
+            row("Cash flow from investing activities"),
+            row("Net cash used in investing activities (B)", "(5.00)"),
+        ],
+        title="Restated consolidated statement of cash flows",
+        columns=ONE_YEAR,
+    )
+    assert [c.value for c in read_tables([t], STATEMENTS, only={"cash_flow"}).candidates if c.field_name == "financial.cfo"] == [
+        D("2630870000")
+    ]

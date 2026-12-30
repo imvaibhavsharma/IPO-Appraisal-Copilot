@@ -122,10 +122,14 @@ class ReadIssue:
     reason: str
 
 
+Units = dict[tuple[date, str], dict[str, int]]            # (period end, a printed figure) -> {unit: page index}
+
+
 @dataclass
 class ReadResult:
     candidates: list[TableCandidate] = field(default_factory=list)
     issues: list[ReadIssue] = field(default_factory=list)
+    units: Units = field(default_factory=dict)
 
     def extend(self, other: "ReadResult") -> None:
         self.candidates += other.candidates
@@ -152,6 +156,8 @@ _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
     (r"[*#^†‡~]+", " "),
     (r"\)(?=[a-z])", ") "),                                           # "Profit/(Loss)for the year"
     (r"&", " and "),
+    (r"\(\s*(?:see|refer)\s+(?:to\s+)?notes?\b[^()]*(?:\([a-z\d]{1,3}\)[^()]*)*\)", " "),      # "(see Note (c) below)"
+    (r"(?<=\S)\s+(?:(?:material|significant|summary(?: of)?)\s+)*accounting polic.*$", ""),     # the line below the last one
     (r"\btotal\s*[-–:]\s*(?=[a-z])", "total "),                          # "Total - non-current liabilities"
     (r"\b(?:restated|the)\b", " "),
     (r"\(?\bloss(?:es)?\)?\s*/\s*\(?(profit|earnings?|gain|income)s?\b\)?", r"\1"),
@@ -163,6 +169,9 @@ _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
     (r"\bperiod\b|\b(?:financial|fiscal)\s+year\b", "year"),
     (r"\bincome[\s-]*tax(?:es)?\b|\btax(?:es|ation)\b", "tax"),
     (r"\btax expenses\b", "tax expense"),
+    (r"^(total expenses?) profit .*$", r"\1"),                         # the next line's label, run into it (NTPC Green)
+    (r"\bcontinued operation", "continuing operation"),
+    (r"\bsub[\s-]*total \((equity|(?:non-)?current liabilities|(?:non-)?current assets)\)", r"total \1"),
     (r"\bnon\s*[-–]?\s*current\b", "non-current"),
     (r"\bnon\s*[-–]?\s*controlling\b", "non-controlling"),
     (r"\bcash[\s-]?((?:in|out)?flow)s?\b", r"cash \1"),               # "Net cashflows generated from"
@@ -258,7 +267,8 @@ class RowLabels:
     sum_of: dict[str, str] = field(default_factory=dict)               # field -> the section whose lines it adds up
     sum_above: dict[str, tuple[re.Pattern, re.Pattern]] = field(default_factory=dict)
     #                                                    field -> (its first part's line, the heading right below it)
-    sum_below: dict[str, tuple[re.Pattern, frozenset[str]]] = field(default_factory=dict)     # -> (heading, fields among its parts)
+    # -> (heading, fields among its parts)
+    sum_below: dict[str, tuple[re.Pattern, frozenset[str]]] = field(default_factory=dict)
     below: dict[str, re.Pattern] = field(default_factory=dict)         # field -> a row that must stand above it
     deducted: frozenset[str] = frozenset()                             # fields a reconciliation prints in brackets
 
@@ -414,10 +424,14 @@ def _under_heading(rows: list[Row], i: int, row_labels: RowLabels, statement: st
 EPS_FIELDS = {"basic": "financial.basic_eps", "diluted": "financial.diluted_eps"}
 _EPS_LINE = re.compile(r"\b(?:earnings|profit)\b.*\bper share\b|\beps\b")
 _EPS_WHICH = re.compile(r"\bbasic (?:and |or )?diluted\b|\bbasic\b|\bdiluted\b")
-_EPS_OTHER = re.compile(r"\b(?:weighted|number of|average|asset value|book value|dividend|cash (?:eps|earnings)|pro ?forma|excluding"
-                        r"|exceptional|annuali[sz]ed|dilutive|preference)\b")
-_EPS_WORDS = re.compile(r"(?:(?:continuing|discontinued?|operations?|total|and|basic|diluted|earnings|eps|per|share|for|from|of|in|on"
-                        r"|rs|inr|₹|rupees|year|profit|limited|ltd|not annualised)\b[\s.:]*|[₹\d.:\s])+")
+_EPS_OTHER = re.compile(
+    r"\b(?:weighted|number of|average|asset value|book value|dividend|cash (?:eps|earnings)|pro ?forma|excluding"
+    r"|exceptional|annuali[sz]ed|dilutive|preference)\b"
+)
+_EPS_WORDS = re.compile(
+    r"(?:(?:continuing|discontinued?|operations?|total|and|basic|diluted|earnings|eps|per|share|for|from|of|in|on"
+    r"|rs|inr|₹|rupees|year|profit|limited|ltd|not annualised)\b[\s.:]*|[₹\d.:\s])+"
+)
 
 
 def _eps_lines(rows: list[Row], found: list[dict[str, int]], row_labels: RowLabels) -> None:
@@ -696,6 +710,18 @@ def _printed_blank(rows: list[Row], found: list[dict[str, int]], held: list[bool
                 del keys[k]
 
 
+_TAX_PAID = re.compile(r"\btax(?:es)?\b.*\b(?:paid|refund\w*)\b|\b(?:paid|refund\w*)\b.*\btax(?:es)?\b")
+
+
+def _before_tax_paid(rows: list[Row], found: list[dict[str, int]]) -> None:
+    """Sai Life prints "Net cash generated from operating activities" twice, with the tax paid between: the first is the
+    cash generated from operations, the second the statement's net cash flow."""
+    lines = [i for i, keys in enumerate(found) if "financial.cfo" in keys and any(is_value(t) for t in rows[i].cells)]
+    for a, b in zip(lines, lines[1:], strict=False):
+        if b - a <= 4 and any(_TAX_PAID.search(canonical_label(r.label)) for r in rows[a + 1:b]):
+            del found[a]["financial.cfo"]
+
+
 def row_fields(rows: list[Row], row_labels: RowLabels, statement: str, note_columns: Collection[int] = ()
                ) -> dict[int, tuple[str, ...]]:
     """The fields each row of a statement carries: by its label, by the heading above it or by its place. Where a
@@ -707,6 +733,8 @@ def row_fields(rows: list[Row], row_labels: RowLabels, statement: str, note_colu
              or dict.fromkeys(_in_section(rows, i, row_labels, statement), 0) for i, row in enumerate(rows)]
     if statement == "profit_and_loss":
         _eps_lines(rows, found, row_labels)
+    if statement == "cash_flow":
+        _before_tax_paid(rows, found)
     _placed_lines(rows, found, row_labels, statement)
     _headed_totals(rows, found, row_labels)
     _wordless_totals(rows, found, row_labels, statement)
@@ -719,8 +747,10 @@ def row_fields(rows: list[Row], row_labels: RowLabels, statement: str, note_colu
                 del keys[k]
     for key, needed in row_labels.below.items():
         if any(key in keys for keys in found):
-            runs_on = any("financial.cash_opening" in keys for keys in found)       # the end of a statement, on its next page
-            top = next((i for i, row in enumerate(rows) if needed.search(canonical_label(row.label))), 0 if runs_on else len(rows))
+            runs_on = any("financial.cash_opening" in keys for keys in found)  # the end of a statement, on its next page
+            top = next(
+                (i for i, row in enumerate(rows) if needed.search(canonical_label(row.label))), 0 if runs_on else len(rows)
+            )
             for keys in found[:top]:
                 keys.pop(key, None)
     for i, keys in enumerate(found):
@@ -759,7 +789,9 @@ _NOTE_HEADING = re.compile(r"^(?:note\s*)?\d{1,2}(?:\.\d{1,2})?(?:\s*\([a-z]\))?
 _SUB_HEADING = re.compile(r"^\(?(?:[A-Za-z]|[ivx]{1,4})[.)]?\s.*:\s*$")     # "A Statement of Profit and Loss:"
 _OTHER_TITLES = {"changes_in_equity": ["changes in equity"]}
 _COMPANY = re.compile(r"^.{0,80}?\b(?:limited|ltd)\b[\s.:,–-]*(?=\S)")
-_AFTER_CIN = re.compile(r"^.*\bCIN\b[\s.:–-]*(?:No\.?\s*)?[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}\s*(?=\S)")       # the company's address and number
+_AFTER_CIN = re.compile(
+    r"^.*\bCIN\b[\s.:–-]*(?:No\.?\s*)?[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}\s*(?=\S)"
+)  # the company's address and number
 
 
 def _line_kind(line: str, titles: dict[str, list[str]]) -> str | None:
@@ -769,7 +801,9 @@ def _line_kind(line: str, titles: dict[str, list[str]]) -> str | None:
     first = next((ch for ch in line if ch.isalpha()), "")
     if not first.isupper() or len(line) > 220:
         return None
-    text = re.sub(r"(?:\bfinancial )?(?:statement|information) of", " ", canonical_label(line)).strip()    # "Financial Statement of ..."
+    text = re.sub(
+        r"(?:\bfinancial )?(?:statement|information) of", " ", canonical_label(line)
+    ).strip()  # "Financial Statement of ..."
     if text.startswith("summari"):                          # "Summarised balance sheet" of an associate or venture
         return "notes"
     for candidate in (text, _COMPANY.sub("", text)):
@@ -842,13 +876,26 @@ def _all_dated(table: Table) -> bool:
     return bool(held) and all(periods.get(c) for c in held)
 
 
+_MISTITLED = 5                                          # lines of another statement that prove a title wrong
+
+
+def _by_its_rows(table: Table, titled: str, allowed: set[str], row_labels: RowLabels) -> str:
+    """The titled statement, unless the title is a misprint: none of the table's lines is one of that statement and many
+    are another's (Baazar's profit and loss account is headed "Restated Statement of Assets and Liabilities")."""
+    if titled in row_labels.prose or _label_count(table, row_labels, titled):
+        return titled
+    others = [k for k in allowed - row_labels.prose - {titled} if _label_count(table, row_labels, k) >= _MISTITLED
+              and _marked(table, row_labels, k)]
+    return others[0] if len(others) == 1 else titled
+
+
 def table_statement(table: Table, row_labels: RowLabels, only: Iterable[str] | None = None) -> str | None:
     """The table's statement, among `only` if given: by the title above the table, else by its marker rows; None
     if neither or if the rows name more than one."""
     allowed = set(row_labels.titles) if only is None else set(only)
     kind = table_title(table, row_labels)
     if kind in allowed:
-        return kind
+        return _by_its_rows(table, kind, allowed, row_labels)
     above = _SPACES.sub(" ", table.heading.lower())
     named = {k for k in allowed & row_labels.prose if any(p in above for p in row_labels.titles[k])}
     if not named and (kind is None or allowed & row_labels.prose):
@@ -868,20 +915,66 @@ def load_field_types(path: Path | None = None) -> dict[str, str]:
 _D = DATE_PATTERN
 _FY = r"(?:fiscals?(?:\s+years?)?|f\.?\s?y\.?|financial\s+years?)"
 _WORD_LENGTHS = {"quarter": 3, "half": 6}
-_PERIOD_PHRASES = [                                   # (pattern, how the match becomes a parse_period input)
-    (re.compile(rf"\b(three|six|nine|twelve|\d{{1,2}})[\s-]*months?(?:['’]s?)?(?:[\s-]+periods?)?\s*,?\s*(?:end(?:ed|ing)\s*,?\s*(?:on\s+)?)?({_D})"),
-     lambda m: (f"{m.group(1)} months ended {m.group(2)}", None)),
-    (re.compile(rf"\b(quarter|half)(?:[\s-]+year)?(?:ly)?(?:\s+period)?\s+ended\s*,?\s*(?:on\s+)?({_D})"),
-     lambda m: (f"{_WORD_LENGTHS[m.group(1)]} months ended {m.group(2)}", None)),
+
+
+def _fiscal(first: str, last: str | None) -> str:
+    """The input for a fiscal year written with one year or two; two that don't follow each other ("2025-27") are a
+    range of years, which no reader of one period accepts."""
+    if last is None:
+        return "fy" + first
+    return f"fy{first}-{last}" if (int(last) - int(first)) % 100 == 1 else f"years {first} to {last}"
+
+
+_PERIOD_PHRASES = [  # (pattern, how the match becomes a parse_period input)
+    # "nine-months period/fiscal ended March 31, 2025": the date says which of the two it is
+    (
+        re.compile(
+            rf"\b(three|six|nine)[\s-]*months?\s+periods?\s*/\s*(?:fiscals?|(?:financial\s+|fiscal\s+)?years?)\s+end(?:ed|ing)\s*,?\s*({_D})"
+        ),
+        lambda m: (
+            f"year ended {m.group(2)}"
+            if re.search(r"\bmar|\bmarch|[./-]0?3[./-]", m.group(2))
+            else f"{m.group(1)} months ended {m.group(2)}",
+            None,
+        ),
+    ),
+    (re.compile(r"\byears?\s*,?\s*ended\s*,?\s+((?:19|20)\d{2})(?![\d,])"), lambda m: ("fy" + m.group(1), None)),
+    (
+        re.compile(
+            rf"\b(three|six|nine|twelve|\d{{1,2}})[\s-]*months?(?:['’]s?)?(?:[\s-]+periods?)?\s*,?\s*(?:end(?:ed|ing)\s*,?\s*(?:on\s+)?)?({_D})"
+        ),
+        lambda m: (f"{m.group(1)} months ended {m.group(2)}", None),
+    ),
+    (
+        re.compile(rf"\b(quarter|half)(?:[\s-]+year)?(?:ly)?(?:\s+period)?\s+ended\s*,?\s*(?:on\s+)?({_D})"),
+        lambda m: (f"{_WORD_LENGTHS[m.group(1)]} months ended {m.group(2)}", None),
+    ),
     (re.compile(rf"\b(?:from\s+)?({_D})\s+(?:to|till|until)\s+({_D})"), lambda m: (m.group(0), "range")),
     # "period/year ended", "for the period ended / for the year ended": the date says which of the two it is
-    (re.compile(rf"\bperiods?(?:\s*(?:ended\s*)?(?:/|or|and)?\s*(?:for\s+)?(?:the\s+)?(?:financial\s+|fiscal\s+)?years?)?\s*,?"
-                rf"\s*end(?:ed|ing)\s*,?\s*(?:on\s+)?({_D})"), lambda m: (m.group(1), "flow")),
-    (re.compile(rf"\b(?:(?:financial\s+|fiscal\s+)?years?|fiscals?)\s*,?\s*(?:end(?:ed|ing)\s*)?,?\s*(?:on\s+)?({_D})"),
-     lambda m: (f"year ended {m.group(1)}", None)),
+    (
+        re.compile(
+            rf"\bperiods?(?:\s*(?:ended\s*)?(?:/|or|and)?\s*(?:for\s+)?(?:the\s+)?(?:financial\s+|fiscal\s+)?years?)?\s*,?"
+            rf"\s*end(?:ed|ing)\s*,?\s*(?:on\s+)?({_D})"
+        ),
+        lambda m: (m.group(1), "flow"),
+    ),
+    (
+        re.compile(rf"\b(?:(?:financial\s+|fiscal\s+)?years?|fiscals?)\s*,?\s*(?:end(?:ed|ing)\s*)?,?\s*(?:on\s+)?({_D})"),
+        lambda m: (f"year ended {m.group(1)}", None),
+    ),
     (re.compile(rf"\b(?:as\s+(?:at|on|of)|at)\s*,?\s*({_D})"), lambda m: (f"as at {m.group(1)}", None)),
-    (re.compile(rf"\b{_FY}\s*(?:,?\s*ended\s+)?['’]?\s*((?:19|20)\d{{2}}|\d{{2}})(?:\s*[-–/]\s*((?:19|20)\d{{2}}|\d{{2}}))?(?![\d,])"),
-     lambda m: ("fy" + m.group(1) + (f"-{m.group(2)}" if m.group(2) else ""), None)),
+    (
+        re.compile(
+            rf"\b{_FY}\s*(?:,?\s*ended\s+)?['’]?\s*((?:19|20)\d{{2}}|\d{{2}})(?:\s*[-–/]\s*((?:19|20)\d{{2}}|\d{{2}}))?(?![\d,])"
+        ),
+        lambda m: (_fiscal(m.group(1), m.group(2)), None),
+    ),
+    # "For the Fiscal / period 2024"; "2023-24" by itself is how a fiscal year is written (Transrail)
+    (re.compile(rf"\b{_FY}\s*/\s*periods?\s+((?:19|20)\d{{2}})(?![\d,])"), lambda m: ("fy" + m.group(1), None)),
+    (
+        re.compile(r"(?<![\d.,/-])((?:19|20)\d{2})\s?[-–]\s?(\d{2})(?![\d.,/-])"),
+        lambda m: (_fiscal(m.group(1), m.group(2)), None),
+    ),
 ]
 _ONLY_DATE = re.compile(rf"({_D})")
 _MONTH_YEAR = re.compile(rf"\b({MONTH_PATTERN})\.?[\s,]+((?:19|20)\d{{2}})\b")
@@ -890,9 +983,24 @@ _BOILERPLATE = re.compile(
     r"|\bexcept\s+(?:for\s+)?(?:(?:the\s+)?(?:percentages?|ratios?|%|eps|(?:nav\s+)?per\s+(?:equity\s+)?share(?:\s+(?:data|amounts?|values?))?"
     r"|(?:share|per\s+share)\s+data|number\s+of\s+(?:equity\s+)?shares|and|or|/|,)\s*)+|[*#^†‡]")
 # What a unit note leaves behind once its unit is taken out: "(₹ in million, other than share data)", "expect" for except.
-_REST_OF_NOTE = re.compile(r"\(\s*,?\s*(?:(?:unless|otherwise|stated|indicated|other|than|except|expect|excluding|per|share|shares|equity|number"
-                           r"|of|data|amounts?|values?|nav|eps|ratios?|percentages?|or|and|as|for|the|if|any|where)\b[\s,/&-]*)+\)")
-_FILLER = HEADER_WORDS | {"reviewed", "ending", "metrics", "operational", "key", "performance", "indicators", "data"}
+_REST_OF_NOTE = re.compile(
+    r"\(\s*,?\s*(?:(?:unless|otherwise|stated|indicated|other|than|except|expect|excluding|per|share|shares|equity|number"
+    r"|of|data|amounts?|values?|nav|eps|ratios?|percentages?|or|and|as|for|the|if|any|where)\b[\s,/&-]*)+\)"
+)
+_FILLER = HEADER_WORDS | {
+    "reviewed",
+    "ending",
+    "metrics",
+    "operational",
+    "key",
+    "performance",
+    "indicators",
+    "data",
+    "information",
+    "statement",
+    "statements",
+    "pertaining",
+}
 # A column of another set of figures: after the offer, pro forma, a growth rate, or the unit of measure.
 _ANOTHER_BASIS = re.compile(r"\bas\s+adjusted\b|\bpost[\s-]*(?:offer|issue|ipo)\b|\bpro\s?-?\s?forma\b|\bcagr\b"
                             r"|^(?:units?|uom)(?:\s+of\s+measure(?:ment)?)?$")
@@ -915,6 +1023,8 @@ def header_text(header: Iterable[str]) -> str:
 def _range_period(raw: str) -> Period:
     first, last = (parse_date(m.group(0)) for m in re.finditer(DATE_PATTERN, raw))
     months = (last.year - first.year) * 12 + last.month - first.month + 1
+    if months == 12 and (first.month, last.month, last.day) == (4, 3, 31):
+        return parse_period(f"fy{last.year}")              # a first year from the day of incorporation: "07 April 2022 to ..."
     if first.day != 1 or last.day != calendar.monthrange(last.year, last.month)[1] or not 1 <= months <= 12:
         raise NormalisationError(f"not a period of whole months: {raw!r}")
     return parse_period(f"{months} months ended {last:%d %B %Y}")
@@ -957,6 +1067,7 @@ def column_period(header: Iterable[str], fy_end_month: int = 3, statement: str |
 
 
 _ANY_DATE = re.compile(DATE_PATTERN, re.I)
+_BASIS_WORD = re.compile(r"\(?\b(?:consolidated|standalone)\b\)?")
 _BARE_YEAR = re.compile(r"^((?:19|20)\d{2})$")
 _ENDS_IN_YEAR = re.compile(r"^(.*\D)((?:19|20)\d{2})$")
 _BANNER_YEAR = re.compile(rf"^(?:(as\s+(?:at|on|of))|(?:as\s+(?:at|on|of)\s*(?:/|and|&|or)\s*)?(?:for\s+)?(?:the\s+)?"
@@ -991,7 +1102,7 @@ def column_periods(columns: list[tuple[str, ...]], fy_end_month: int = 3,
         over_all = {x for x in columns[1] if all(x in h for h in columns[1:]) and len(set(_ANY_DATE.findall(x))) > 1}
         columns = [tuple(x for x in h if x not in over_all) for h in columns]
     periods = {c: column_period(h, fy_end_month, statement) for c, h in enumerate(columns) if c}
-    texts = {c: header_text(h) for c, h in enumerate(columns)}
+    texts = {c: " ".join(_BASIS_WORD.sub(" ", header_text(h)).split()) for c, h in enumerate(columns)}
 
     def read(words: str, year: int) -> Period | None:
         if m := _BANNER_YEAR.match(f"{words} {year}"):
@@ -1046,7 +1157,10 @@ def column_periods(columns: list[tuple[str, ...]], fy_end_month: int = 3,
         (kind, day, month), = named
         for k in periods:
             if periods[k] is None and _ONLY_DATE.fullmatch(texts[k]):
-                on = parse_date(texts[k])
+                try:
+                    on = parse_date(texts[k])
+                except NormalisationError:
+                    continue                               # "June 31, 2025": no such day
                 if (on.day, on.month) == (day, month):
                     periods[k] = parse_period(f"{'as at' if kind == PeriodType.AS_ON else 'year ended'} {on:%d %B %Y}")
     return periods
@@ -1200,6 +1314,8 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                 header = table.columns[c] if c < len(table.columns) else ()
                 period, noted = periods.get(c), ()
                 if period is None:
+                    if raw.rstrip(") ").endswith("%"):
+                        continue                           # a "percentage of total income" column: never an amount
                     issue(f"no single period in the column header {' '.join(header)!r}")
                     continue
                 if key in row_labels.stocks and period.type != PeriodType.AS_ON:
@@ -1265,8 +1381,12 @@ def _carried_on(table: Table, before: str | None, row_labels: RowLabels, allowed
     return best if counts[best] >= _LOOKS_LIKE and _marked(table, row_labels, best) else None
 
 
-_COMPANY_LINE = re.compile(r"^(?:(?:m/s\.?|for)\s+)?([a-z][\w&.,'’() -]{1,90}?)\s+(?:(?:private|pvt\.?)\s+)?(?:limited|ltd)\b\.?"
-                           r"\s*(?:[(\[][^()\[\]]*[)\]]?)?\s*[.:]?$", re.I)
+_COMPANY_LINE = re.compile(
+    r"^(?:\(?(?:\d{1,2}|[a-z]|[ivx]{1,4})[.)]+\s*)?(?:(?:m/s\.?|for)\s+)?"
+    r"([a-z][\w&.,'’() -]{1,90}?)\s+(?:(?:private|pvt\.?)\s+)?(?:limited|ltd)\b\.?"
+    r"\s*(?:[(\[][^()\[\]]*[)\]]?)?\s*[.:]?$",
+    re.I,
+)
 _NAME_WORD = re.compile(r"(?:[^a-z].*|of|and|the|for|in|de|&)$")       # how a word of a printed name starts
 _COMMON_NAME_WORDS = frozenset("private pvt limited ltd india the and of company companies co industries".split())
 
@@ -1276,9 +1396,15 @@ def another_basis(row: Row) -> bool:
     return any(_ANOTHER_BASIS.search(g.lower()) for g in row.groups)
 
 
+_CARVED_OUT = re.compile(r"\bcarved?[\s-]*out\b[^.]{0,60}\b(?:statements?|balance\s+sheet|assets\s+and\s+liabilities)\b", re.I)
+
+
 def pro_forma(table: Table) -> bool:
     """Whether the heading right above the table, unit notes aside, says that its figures are pro forma: as if a later
-    acquisition had been there from the start, so not the issuer's own results."""
+    acquisition had been there from the start, so not the issuer's own results. Nor are the "special purpose carved-out
+    combined" accounts of a business bought since (NTPC Green)."""
+    if _CARVED_OUT.search(table.text_above):
+        return True
     for line in reversed(table.text_above.split("\n")):
         if re.search(r"\bpro\s?-?\s?forma\b", line, re.I) and not line.rstrip().endswith("."):
             return True
@@ -1313,26 +1439,34 @@ def _figures(table: Table) -> set[tuple[date, str]]:
             if ends.get(c) and len(re.sub(r"\D", "", digits := raw.strip(" ()-–*#^"))) >= 5 and is_value(raw)}
 
 
-def _units_shown_elsewhere(todo: list[tuple[Table, str | None]]) -> list[tuple[Table, str | None, str | None]]:
+def _printed_units(todo: list[tuple[Table, str | None]], known: Units) -> Units:
+    """Every figure of the tables that name their unit, with the unit and the page, on top of those already known."""
+    printed = {f: dict(units) for f, units in known.items()}
+    for t, kind in todo:
+        if t.unit and (kind is None or kind in _STATEMENTS):
+            for f in _figures(t):
+                printed.setdefault(f, {}).setdefault(t.unit, t.page_index)
+    return printed
+
+
+def _units_shown_elsewhere(todo: list[tuple[Table, str | None]], printed: Units) -> list[tuple[Table, str | None, str | None]]:
     """A statement printed without a unit note takes the unit of the statements that print the same figures for the
     same dates (the profit a cash flow starts from is the profit and loss account's), or of the page it runs on from.
     Each with where its unit comes from (None: it is printed). A unit is never assumed: with fewer than three figures
     in common, or figures in common with statements in two units, the table stays without one."""
-    printed: dict[tuple[date, str], dict[str, int]] = {}
-    for t, kind in todo:
-        if kind in _STATEMENTS and t.unit:
-            for f in _figures(t):
-                printed.setdefault(f, {}).setdefault(t.unit, t.page_index)
     out: list[tuple[Table, str | None, str | None]] = []
     for t, kind in todo:
         source = None
-        if kind in (*_STATEMENTS, "other_financial_information") and not t.unit:
+        if (kind is None or kind in _STATEMENTS) and not t.unit:
             shared = [units for f in _figures(t) if (units := printed.get(f))]
             prev = out[-1] if out else None
             if len(shared) >= _SAME_FIGURES and len({u for units in shared for u in units}) == 1:
                 unit, page = next(iter(shared[0].items()))
-                t, source = replace(t, unit=unit), f"unit not printed here: the same figures stand in {unit} on PDF page {page + 1}"
-            elif (prev and prev[1] == kind and prev[0].unit and 0 <= t.page_index - prev[0].pages[-1] <= 1
+                t, source = (
+                    replace(t, unit=unit),
+                    f"unit not printed here: the same figures stand in {unit} on PDF page {page + 1}",
+                )
+            elif (prev and prev[1] == kind is not None and prev[0].unit and 0 <= t.page_index - prev[0].pages[-1] <= 1
                     and [header_text(h) for h in t.columns[1:]] == [header_text(h) for h in prev[0].columns[1:]]):
                 t = replace(t, unit=prev[0].unit)
                 source = f"unit not printed here: the statement runs on from PDF page {prev[0].pages[-1] + 1}, in {t.unit}"
@@ -1352,10 +1486,12 @@ def or_issue(read: Callable[[], ReadResult], table: Table, field_name: str) -> R
 
 
 def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *,
-                notes_before: Collection[int] = (), issuer: str | None = None, **kw: Any) -> ReadResult:
+                notes_before: Collection[int] = (), issuer: str | None = None, units: Units | None = None,
+                **kw: Any) -> ReadResult:
     """Every table read in document order, with one load of the catalogue files (parsing them per table took half of
     a whole run). notes_before: pages the notes had begun before, on pages that were not parsed (statement_pages).
-    issuer: its legal name, so that a table headed with another company's name is left alone."""
+    issuer: its legal name, so that a table headed with another company's name is left alone. units: what the statements
+    read before said of their figures (ReadResult.units), for a table that prints the same ones without a unit."""
     statements = list(statements)
     kw = {"row_labels": load_row_labels(), "field_types": load_field_types(), **kw}
     row_labels, only = kw["row_labels"], kw.get("only")
@@ -1383,10 +1519,13 @@ def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *
         elif kind is None and (carried := _carried_on(t, before, row_labels, allowed)):
             todo.append((t, carried))
     out = ReadResult()
-    for t, kind, source in _units_shown_elsewhere(todo):
+    out.units = _printed_units(todo, units or {})
+    for t, kind, source in _units_shown_elsewhere(todo, out.units):
         read = or_issue(partial(read_table, t, statements, **kw, statement=kind), t, f"financial.{kind or 'statement'}")
         if source:
-            read.candidates = [replace(c, notes=(*c.notes, source)) if c.unit_as_printed == t.unit else c for c in read.candidates]
+            read.candidates = [
+                replace(c, notes=(*c.notes, source)) if c.unit_as_printed == t.unit else c for c in read.candidates
+            ]
         out.extend(read)
     return out
 

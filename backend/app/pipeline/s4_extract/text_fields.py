@@ -52,6 +52,7 @@ Status:   done (see docs/file-ownership.md)
 
 import hashlib
 import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable
@@ -79,13 +80,14 @@ Box = tuple[float, float, float, float]
 _OFFER_DOCS = frozenset({DocumentType.RHP, DocumentType.DRHP, DocumentType.RHP_ADDENDUM})
 _AD = frozenset({DocumentType.PRICE_BAND_AD_EN, DocumentType.PRICE_BAND_AD_HI})   # the Hindi paper's ad prints the same terms
 _COVER = frozenset({"Cover page"})             # its pages are read as one text: a block may run over the page
+_AFTER_THE_REST = frozenset({"Cover page", "Offer document summary"})     # cover wordings tried where no other rule has read
 _DEFINED_BY = 60                                         # the last page the definitions may still stand on
 _DEFINITIONS = frozenset({None})                # the definitions come before the first section the catalogue names
 
 _MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
 _ORD = r"(?:st|nd|rd|th)?"
 DATE = (rf"(?i:(?:{_MONTHS})\s+\d{{1,2}}{_ORD}(?:,\s*|\s+)\d{{4}}|\d{{1,2}}{_ORD}\s+(?:{_MONTHS}),?\s+\d{{4}})")
-_ON_A = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+"
+_ON_A = r"(?:mon|tues|wednes|thurs|fri|satur|sun)day[,.]?\s+"
 _WEEKDAY = rf"(?:{_ON_A})?"
 _RUPEE = r"(?:₹|`|Rs\.?|INR)"
 _OFFER = r"(?:OFFER|ISSUE)"                                       # the RHP calls itself an Offer or an Issue
@@ -143,6 +145,22 @@ class TextIssue:
 class TextResult:
     candidates: list[TextCandidate] = field(default_factory=list)
     issues: list[TextIssue] = field(default_factory=list)
+
+
+log = logging.getLogger(__name__)
+_FAULTS = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)      # NormalisationError is a ValueError
+
+
+def or_text_issue(read: Callable[[], Any], field_name: str, page_index: int = 0) -> TextResult:
+    """What one reader makes of a document. Words printed in a way that break it are an issue to look at by hand: they
+    never cost the other fields, nor the document. A reader that adds to a result of its own returns nothing here."""
+    try:
+        got = read()
+        return got if isinstance(got, TextResult) else TextResult()
+    except _FAULTS as err:
+        log.exception("%s could not be read", field_name)
+        return TextResult(issues=[TextIssue(field_name, page_index, None, None,
+                                            f"the reader of this field stopped ({type(err).__name__}): read it by hand")])
 
 
 # --- reading text with word boxes ---------------------------------------------------------------------------
@@ -226,6 +244,14 @@ def _date(raw: str) -> date:
         raise Refused(str(e)) from e
 
 
+def _day(raw: str) -> date | None:
+    """The date, or None where there is no such day: "59 February 2023" is a page number run into a month (Sanstar)."""
+    try:
+        return parse_date(raw)
+    except NormalisationError:
+        return None
+
+
 def _name(raw: str) -> str:
     """A name printed in capitals on the cover is stored in title case ("TONBO IMAGING INDIA LIMITED" ->
     "Tonbo Imaging India Limited"); the raw text keeps the capitals."""
@@ -265,10 +291,13 @@ def _exchanges(raw: str) -> list[str]:
 _FORMER = re.compile(r"\(\s*(?:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\)", re.I)
 
 
+_REGISTERED_AS = re.compile(r"\bIN[MR]\s?\d{6,}")                      # a SEBI registration number run into the next name
+
+
 def companies(raw: str) -> list[tuple[int, int]]:
     """Spans of the company names in the text, in printed order; a former name ("(formerly known as ...)") is not
     one. A name left with nothing before its suffix ("India Private Limited") is the tail of a wrapped one: refused."""
-    text = _FORMER.sub(lambda m: " " * len(m.group()), raw)
+    text = _REGISTERED_AS.sub(lambda m: " " * len(m.group()), _FORMER.sub(lambda m: " " * len(m.group()), raw))
     spans = [m.span() for m in re.finditer(COMPANY, text)]
     for a, b in spans:
         core = [w for w in re.sub(r"[().,]", " ", text[a:b]).split()
@@ -330,6 +359,21 @@ class Rule:
     in_a_row: bool = False                      # a table's rows: a value above the words that name it is another row's
 
 
+_REGISTRAR_HOUSE = re.compile(
+    r"\b(?:(?:Link)?Intime|K\s?Fin|Bigshare|Cameo|Skyline|Purva|Maashitla|Registry|Registrars?|Share\s?registry|"
+    r"Computershare|Share\s+Transfer|Beetal)\b",
+    re.I,
+)
+
+
+def _managers_then_registrar(raw: str) -> list[str]:
+    """The managers of a list that ends with the registrar. Refused where its last name is not a registrar's."""
+    names = _company_names(raw)
+    if len(names) < 2 or not _REGISTRAR_HOUSE.search(names[-1]) or any(_REGISTRAR_HOUSE.search(n) for n in names[:-1]):
+        raise Refused(f"no lead managers followed by a registrar in {raw[:80]!r}")
+    return names[:-1]
+
+
 def _rx(pattern: str, flags: int = 0) -> re.Pattern:
     return re.compile(pattern, flags | re.S)
 
@@ -360,7 +404,8 @@ _CORPORATE = re.compile(r"\b(?:Limited|Ltd|LLP|Trust|Corporation|Inc)\b\.?$", re
 _NAME_TAIL = re.compile(r"(?:(?:Allied|General|Special|Chemicals?|Industries|Sons|Co|Company|Finance|Investments?|Holdings?|"
                         r"Exports?|Trad(?:ing|ers)|Enterprises|Products|Services|Textiles|Engineering|Properties|Developers|Steels?|"
                         r"Metals?|Plastics|Associates|Brothers|Consultants|Leasing|Estates?|Infrastructure|Jewellery|Mills)\s+)+"
-                        r"(?:\(?India\)?\s+)?(?:Private\s+|Pvt\.?\s+|Pte\.?\s+)?(?:Limited|Ltd\.?|LLP)", re.I)
+                        r"(?:\(?India\)?\s+)?(?:Private\s+|Pvt\.?\s+|Pte\.?\s+)?(?:Limited|Ltd\.?|LLP)"
+                        r"|(?:Sons|Brothers|Co)\s+\(?(?:HUF|Family\s+Trust)\)?", re.I)      # "Ramneek Sehgal and Sons HUF"
 # "President of India, acting through the Ministry of Coal, Government of India": one promoter.
 _STATE = re.compile(r"\b(?:President|Governor)\s+of\s+[A-Za-z ]{4,30}?\s*,?\s*\(?acting\s+through\s+[^()]{4,120}?,\s*"
                     r"Government\s+of\s+(?!and\b)\w+(?:\s+(?!and\b)\w+)?\)?(?=\s*(?:[,.]|and\b|$))", re.I)
@@ -476,7 +521,7 @@ _FORMER_NAME = r"(?:\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^(
 _CO = rf"{COMPANY}(?:\s*\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\))?"
 # "Contact Person | E-mail and Telephone": the last headings of the cover's lead manager and registrar tables.
 _REACH = r"(?:E-?\s?MAIL|TELEPHONE|TEL\.?)(?:\s+(?:ID|NO\.?|NUMBER))?"
-_CONTACT = rf"CONTACT\s+PERSONS?(?:\s?\(S\))?\s+{_REACH}(?:\s*(?:AND|&|/)?\s*{_REACH})?"
+_CONTACT = rf"CONTACT(?:\s+PERSONS?(?:\s?\(S\))?)?\s+{_REACH}(?:\s*(?:AND|&|/)?\s*{_REACH})?"
 _REGISTRAR_TITLE = rf"(?:DETAILS\s+OF\s+(?:THE\s+)?)?REGISTRAR\s+TO\s+THE\s+{_OFFER}"
 
 _SPLIT = r"\d[\d,]*(?:\s[\d,]+){0,3}(?<=\d)"       # a count a narrow cell may break: "1,298,109,44 5", "19,28 0, 000"
@@ -507,6 +552,11 @@ RULES: tuple[Rule, ...] = (
     # The anchor date by itself, where one of the other two is broken by the page ("DECEMB ER 12, 2025", Park Medi).
     Rule("cover.anchor_date", _OFFER_DOCS, _COVER,
          _rx(rf"ANCHOR\s+INVESTOR\s+BID(?:DING)?(?:\s?/)?(?:\s?{_OFFER})?\s+(?:DATE|PERIOD)(?:\s+ON)?{_on('anchor')}", re.I),
+         (Output("issue.anchor_date", "anchor", _date),), if_missing=True),
+    # ... or misprinted ("JANAURY 3, 2025", Standard Glass), and named again in the note below the timetable.
+    Rule("cover.anchor_note", _OFFER_DOCS, _COVER,
+         _rx(rf"ANCHOR\s+INVESTOR\s+BID\s?/\s?{_OFFER}\s+(?:DATE|PERIOD)\s+(?:shall|will)\s+be\s+one\s+Working\s+Day\s+prior\s+to\s+the\s+"
+             rf"BID\s?/\s?{_OFFER}\s+OPENING\s+DATE,?\s+(?:i\.\s?e\.,?|being|that\s+is,?){_on('anchor')}", re.I),
          (Output("issue.anchor_date", "anchor", _date),), if_missing=True),
     # The definitions' own dates and names, a second reading of the cover's: "... shall start accepting Bids, being
     # Tuesday, December 22, 2026", "The book running lead managers to the Issue, namely, ...".
@@ -550,18 +600,18 @@ RULES: tuple[Rule, ...] = (
          _rx(r"\bSymbol\s*:?\s*(?P<sym>[A-Z][A-Z0-9&-]{1,19})\s+Issue\s+Period\b"),
          (Output("issuer.nse_symbol", "sym", str),)),
     Rule("timetable", _OFFER_DOCS | _AD, None,
-         _rx(rf"Initiation\s+of\s+refunds.{{0,160}}?(?:On\s+or\s+(?:about|before),?\s+)?{_WEEKDAY}(?P<refund>{DATE}).{{0,400}}?"
+         _rx(rf"Initiation\s+of\s+refunds.{{0,160}}?(?:On\s+or\s+(?:about|around|before),?\s+)?{_WEEKDAY}(?P<refund>{DATE}).{{0,400}}?"
              rf"(?P<listing_row>Commencement)\s+of\s+trading\s+of\s+(?:the\s+)?Equity\s+Shares.{{0,60}}?on\s+the\s+Stock"
-             rf"\s+Exchanges?\s+(?:On\s+or\s+(?:about|before),?\s+)?{_WEEKDAY}(?P<listing>{DATE})", re.I),
+             rf"\s+Exchanges?\s+(?:On\s+or\s+(?:about|around|before),?\s+)?{_WEEKDAY}(?P<listing>{DATE})", re.I),
          (Output("issue.refund_date", "refund", _date), Output("issue.listing_date", "listing", _date)), in_a_row=True),
     # The same rows where the timetable runs over a page or prints others between them.
     Rule("timetable.refund", _OFFER_DOCS | _AD, None,
          _rx(rf"(?:Initiation\s+of\s+(?:Allotment\s?/\s?)?Refunds?|Unblocking\s+of\s+funds)\b[^.]{{0,160}}?"
-             rf"(?:On\s+or\s+(?:about|before),?\s+{_WEEKDAY}|{_ON_A})(?P<refund>{DATE})", re.I),
+             rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<refund>{DATE})", re.I),
          (Output("issue.refund_date", "refund", _date),), if_missing=True, in_a_row=True),
     Rule("timetable.listing", _OFFER_DOCS | _AD, None,
          _rx(rf"Commencement\s+of\s+trading(?:\s+of\s+(?:the\s+)?Equity\s+Shares[^.]{{0,60}}?on\s+the\s+Stock\s+Exchanges?)?{_MARKS}\s+"
-             rf"(?:On\s+or\s+(?:about|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
+             rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
          (Output("issue.listing_date", "listing", _date),), if_missing=True, in_a_row=True),
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
     # WEBSITE" followed by the cells in that order: the first address, up to its "India", is the registered office.
@@ -569,6 +619,11 @@ RULES: tuple[Rule, ...] = (
          _rx(rf"{_spaced('REGISTERED')}\s+(?:(?:AND|&)\s+CORPORATE\s+)?OFFICE\s+(?:CORPORATE\s+OFFICE\s+)?CONTACT\s+PERSON"
              r".{0,60}?WEBSITE\s+(?P<office>[^:]{10,300}?,?\s*India)\b"),
          (Output("issuer.registered_office", "office", _address),)),
+    # "The face value of the Equity Shares is ₹10", where the table of the offer does not say it (BMW Ventures): tried
+    # page by page after the cover's own rules, so only then.
+    Rule("cover.face_value", _OFFER_DOCS, _AFTER_THE_REST,
+         _rx(rf"\bface\s+value\s+of\s+(?:the|our)\s+Equity\s+Shares\s+is\s+(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?)(?![\d,])", re.I),
+         (Output("issue.face_value", "fv", _number, base_unit="INR_per_share", unit=_rupee),), if_missing=True),
     # Where the cover prints neither in a form read above, the definitions do: "“Our Company” ... “the Issuer” BLS
     # Polymers Limited, a company incorporated under ...", "The registered office of our Company, situated at ...".
     Rule("definitions.company", _OFFER_DOCS, _DEFINITIONS,
@@ -579,6 +634,11 @@ RULES: tuple[Rule, ...] = (
     Rule("definitions.registered_office", _OFFER_DOCS, _DEFINITIONS,
          _rx(rf"(?i:registered\s+(?:and\s+corporate\s+)?office\s+of\s+(?:our|the)\s+company)\s*,?\s*(?:is\s+)?"
              rf"(?:(?:situated|located)\s+at\s*,?\s*){{0,2}}{_ADDRESS}"),
+         (Output("issuer.registered_office", "office", _address),), if_missing=True),
+    # The full cover page's own line, an address without "India": "Registered Office: 12, Meera Enclave ..., New Delhi
+    # 110 018, Delhi Corporate Office: ..." (Park Medi).
+    Rule("cover.registered_office_line", _OFFER_DOCS, _AFTER_THE_REST,
+         _rx(rf"(?i:registered\s+(?:(?:and|&)\s+corporate\s+)?office)\s*:\s*{_ADDRESS}"),
          (Output("issuer.registered_office", "office", _address),), if_missing=True),
     Rule("cover.promoters", _OFFER_DOCS, _COVER,
          _rx(r"(?:(?:OUR|THE)\s+)?PROMOTERS?(?:(?:\s+OF\s+(?:OUR|THE)\s+COMPANY)?\s*(?::|\b(?:ARE|IS)\b\s*:?)|\s+OF\s+OUR\s+COMPANY)\s*"
@@ -597,7 +657,7 @@ RULES: tuple[Rule, ...] = (
     # "... in-principle approvals from BSE Limited (“BSE”) and National Stock Exchange of India Limited (“NSE”, together
     # with BSE, the “Stock Exchanges”) ... are proposed to be listed on the Stock Exchanges" (Glottis).
     Rule("cover.approvals", _OFFER_DOCS, _COVER,
-         _rx(r"in[-\s]?principle\W{0,3}\s*approvals?\s+from\s+(?:the\s+|each\s+of\s+)?(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock)[^.]{0,200}?)"
+         _rx(r"in[-\s]?principle\W{0,3}\s*approvals?\s+from\s+(?:each\s+of\s+)?(?:the\s+)?(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock)[^.]{0,200}?)"
              r"\s+for\s+the\s+listing\b", re.I),
          (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     Rule("ad.listing", _AD, None,
@@ -612,6 +672,11 @@ RULES: tuple[Rule, ...] = (
     Rule("cover.brlm_first", _OFFER_DOCS, _COVER,
          _rx(rf"(?i:BOOK\s+RUNNING\s+LEAD\s+MANAGERS?(?:\s+TO\s+THE\s+{_OFFER})?)\s+(?P<brlms>{COMPANY})\s+(?i:{_CONTACT})"),
          (Output("issue.brlms", "brlms", _company_names),), if_missing=True),
+    # Both headings on one line, the managers first and the registrar last (Solarworld).
+    Rule("cover.brlms_beside", _OFFER_DOCS, _AFTER_THE_REST,
+         _rx(rf"BOOK\s+RUNNING\s+LEAD\s+MANAGERS?\s+(?:TO\s+THE\s+{_OFFER}\s+)?REGISTRAR\s+TO\s+THE\s+{_OFFER}\s+"
+             rf"(?P<brlms>(?!.{{0,40}}?(?:CONTACT|NAME)\b).{{20,2500}}?)\s+BID\s?/\s?{_OFFER}\s+(?:PROGRAMME|PERIOD)"),
+         (Output("issue.brlms", "brlms", _managers_then_registrar),), if_missing=True),
     Rule("cover.registrar", _OFFER_DOCS, _COVER,
          _rx(rf"(?i:{_REGISTRAR_TITLE}\s.{{0,160}}?{_CONTACT})\s+(?P<registrar>{COMPANY})"),
          (Output("issue.registrar", "registrar", lambda s: _company_names(s)[0]),)),
@@ -969,7 +1034,8 @@ def _rating_tokens(text: str, first: int, doc_date: date | None) -> list[tuple[s
     held = [(m.start("d"), m.end("d")) for m in _AS_AT.finditer(text, start)]
     for m in _RATING_DAY.finditer(text, start):
         at = any(a <= m.start() < b for a, b in held)
-        found.append(("as_at" if at else "day", parse_date(m.group()), m))
+        if day := _day(m.group()):
+            found.append(("as_at" if at else "day", day, m))
     if doc_date is not None:
         found += [("as_at", doc_date, m) for m in _AS_ON_DOC.finditer(text, start)]
     days = [(m.start(), m.end()) for kind, _, m in found if kind != "rating"]
@@ -983,6 +1049,10 @@ def _rating_tokens(text: str, first: int, doc_date: date | None) -> list[tuple[s
             break
         kept.append(t)
     return kept
+
+
+def _rated(m: re.Match) -> tuple[str, str]:
+    return m.group("mark").upper(), m.group("grade")
 
 
 def _in_force(tokens: list[tuple[str, Any, re.Match]]) -> tuple[list[re.Match], str | None, date | None, str | None]:
@@ -1010,6 +1080,8 @@ def _in_force(tokens: list[tuple[str, Any, re.Match]]) -> tuple[list[re.Match], 
                 if m.start() - run[-1].end() <= _DATE_GAP:
                     groups.append((value, kind, run))
                 run = []
+        if run and groups and {_rated(m) for m in run} - {_rated(m) for m in groups[-1][2]}:
+            return [], "ratings stand on both sides of the last date: which of them it dates is not clear", None, None
     else:
         for kind, value, m in tokens:                                      # the date is printed before them
             if kind == "rating" and groups:
@@ -1141,14 +1213,14 @@ _WHAT = (r"(?:compan(?:y|ies)|manufactur\w+|developers?|providers?|platforms?|bu
          r"[Ee]nterprise\s+(?:providing|offering|engaged\s+in))")
 _ENDS = (r"(?:\s*,\s+(?:which|with|offering|operating|catering|serving|providing|that|and\s+we|having|as)\b"
          r"|(?<!\bservices)(?<!\bproducts)(?<!\bsolutions)\s*,\s+including\b)")            # "a suite of services, including ..."
-_NOT_ITSELF = (r"(?!an?\s+(?:related|competitor|(?:public\s+|private\s+)?limited)\b|"
+_NOT_ITSELF = (r"(?!an?\s+(?:related|competitor|company\s+incorporated|(?:public\s+|private\s+)?limited)\b|"
                r"(?:an?|the)\s+(?:\w+\s+(?:and\s+)?)?(?:parent|holding|controlling|promoter|associate)\b)")
 _CLAUSE = (r"\s+(?:that|which|who|whose|where|offering|providing|delivering|catering|serving|operating|focused|focusing|present|"
-           r"headquartered|across|to\s+(?:an?|our|various|support)|in\s+terms\s+of|with\s+over|with\s+(?:a\s+)?(?:presence|expertise|portfolio))\b")
+           r"headquartered|across|to\s+(?:an?|our|various|support)|in\s+terms\s+of|with\s+over|with\s+(?:a\s+)?(?:presence|expertise|portfolio|market\s+share))\b")
 _BUSINESS_IS = re.compile(
     rf"(?:{_WE}\s*(?:are|is)\s+(?P<d>an?\s+(?:[\w’-]+\s+){{0,6}}?company\s+(?:primarily\s+)?engaged\s+in\s+[^.;:]{{4,200}}?)(?<!\sof)"
     rf"(?=\s*[.;:]|{_ENDS}|{_CLAUSE})"
-    rf"|{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+)?(?P<a>{_NOT_ITSELF}(?:an?|the)\s+[^.;:]{{0,120}}?\b{_WHAT}\b"
+    rf"|{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+)?(?P<a>{_NOT_ITSELF}(?:an?|the|India[’'\s]*s)\s+[^.;:]{{0,120}}?\b{_WHAT}\b"
     rf"[^.;:,]{{0,120}}?)(?=\s*[.;:,]|{_CLAUSE})"
     rf"|(?:{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+|actively\s+)?|\b(?:are|is)\s+(?:primarily|principally)\s+)"
     r"(?P<b>(?:manufacturers?\s+of|engaged\s+in(?:\s+the\s+business\s+of)?)\s+[^.;:]{4,300}?)(?<!\sof)"
@@ -1314,12 +1386,12 @@ _OFFER_TABLE = _rx(rf"DETAILS\s+OF\s+(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}(?:\s+TO\s
 _KIND = _rx(r"(?:Fresh\s+(?:Issue|Offer)\s+(?:and|&|cum)\s+(?:an\s+)?Offer\s+for\s+Sale|Offer\s+for\s+Sale|Fresh\s+Issue"
             r"|Fresh\s+Offer)\b", re.I)
 _UNIT = rf"(?:{_spaced('million')}s?|{_spaced('lakh')}s?|{_spaced('crore')}s?)"
-_AMOUNT = rf"(?:up\s?to\s+)?(?P<money>{_RUPEE}\s?(?P<amt>\d[\d,]*(?:\.\d+)?|{_BLANK}){_MARKS}\s*(?P<unit>{_UNIT})){_MARKS}"
+_AMOUNT = rf"(?:up\s?to\s+)?(?P<money>(?:{_RUPEE}\s?)?(?P<amt>\d[\d,]*(?:\.\d+)?|{_BLANK}){_MARKS}\s*(?P<unit>{_UNIT})){_MARKS}"
 _DEFINED_AS = r"(?:\s*\(\s?[“\"]Equity\s+Shares?[”\"]\s?\))?"
 _NIL_CELL = _rx(r"[\s.,;]*(?P<nil>Not\s+Applicable|N\.?\s?A\.?|Nil|[-–—])(?=\s|$)", re.I)
 _SIZE_CELL = _rx(
     rf"[\s.,;]*(?:(?:Fresh\s+(?:Issue|Offer)|Offer\s+for\s+Sale|(?:Initial\s+Public\s+)?{_OFFER})\s+of\s+)?(?:up\s?to\s+)?(?P<n>\d[\d,]*|{_BLANK}){_MARKS}\s+"
-    rf"{_spaced('Equity')}\s+{_spaced('Shares')}(?:\s+(?:of|bearing|having))?(?:\s+(?P<fv_phrase>(?:face\s+value\s+(?:of\s+)?|"
+    rf"{_spaced('Equity')}\s+{_spaced('Shares')}(?:\s+(?:of|bearing|having))?(?:\s+(?P<fv_phrase>(?:face\s+value\s+(?:of\s+(?:up\s?to\s+)?)?|"
     rf"(?={_RUPEE}\s?\d+(?:\.\d+)?(?:\s?/-)?\s+each\b))(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?)))?(?:\s?/-)?{_DEFINED_AS}(?:\s*{_spaced('each')}(?:\s+Shares)?)?"
     rf"(?:\s+for\s+cash\s+at\s+a\s+price\s+of\s+{_RUPEE}\s?(?:\d[\d,]*(?:\.\d+)?|{_BLANK})\s+(?:each|per\s+Equity\s+Share)"
     rf"(?:\s*\([^()]{{0,120}}\))?)?{_DEFINED_AS}"
@@ -1468,10 +1540,12 @@ def reservations(cover: ReadingText, texts: list[tuple[int, ReadingText]], out: 
 # The Net Offer's category split in the RHP's own sentences (SEBI ICDR Reg 6(1) or 6(2)): "not more than 50% of the
 # Net Offer shall be available for allocation on a proportionate basis to Qualified Institutional Buyers", "not less
 # than 75% of the Net Issue ...". Read only where the three shares are found together and add up to 100%.
-_SHARE_OF = (rf"(?P<limit>not\s+(?:more|less)\s+than|at\s+least)\s+(?P<pct>\d{{1,2}}(?:\.\d+)?)\s?%\s+(?P<of>of\s+the\s+(?P<net>Net\s+)?"
-             rf"{_OFFER})\s+"
-             r"(?:shall|will|is|has\s+been)\s+(?:be\s+)?(?:made\s+)?(?:available\s+for\s+allocation|allocated|allotted|available)\s+"
-             r"(?:on\s+a\s+(?:proportionate|discretionary)\s+basis\s+)?(?:only\s+)?to\s+(?:the\s+)?(?:all\s+)?")
+_SHARE_OF = (
+    rf"(?P<limit>not\s+(?:more|less)\s+than|at\s+least)\s+(?P<pct>\d{{1,2}}(?:\.\d+)?)\s?%\s+(?P<of>of\s+the\s+(?P<net>Net\s+)?"
+    rf"{_OFFER})\s+"
+    r"(?:shall|will|is|has\s+been)\s+(?:be\s+)?(?:made\s+)?(?:available\s+for\s+allocation|allocated|allotted|available)\s+"
+    r"(?:on\s+a\s+(?:proportionate|discretionary)\s+basis\s+)?(?:only\s+)?to\s+(?:the\s+)?(?:all\s+)?"
+)
 _CATEGORY = {"issue.qib_pct": _rx(_SHARE_OF + r"(?:Qualified\s+Institutional|QIB)", re.I),
              "issue.nib_pct": _rx(_SHARE_OF + r"(?:Non\s?-?\s?Institutional|NIB|NII)", re.I),
              "issue.retail_pct": _rx(_SHARE_OF + r"(?:Retail|RIB|RII)", re.I)}
@@ -1547,6 +1621,10 @@ def extract_document(doc_type: DocumentType | str, pages: Iterable[TextPage], *,
     pages = sorted(pages, key=lambda p: p.page_index)
     out = TextResult()
     offer_doc = doc_type in _OFFER_DOCS
+
+    def step(field_name: str, read: Callable[[], Any]) -> None:
+        out.issues += or_text_issue(read, field_name).issues
+
     printed, _ = document_printed_date(pages) if offer_doc else (None, None)
     doc_name = "RHP" if doc_type == DocumentType.RHP else doc_type.value.upper().replace("_", " ")
     doc_date = ((printed, f"{doc_name} date") if printed else
@@ -1565,7 +1643,7 @@ def extract_document(doc_type: DocumentType | str, pages: Iterable[TextPage], *,
                     m, disputed = exact or m, exact is None
                 _apply(rule, m, cover, 0, out, found if rule.if_missing else set())
         if offer_doc:
-            offer_table(cover, out)
+            step("issue.type", lambda: offer_table(cover, out))
     rules = [r for r in rules if r.sections != _COVER]
     rules, fallbacks = [r for r in rules if not r.if_missing], [r for r in rules if r.if_missing]
     rating = offer_doc or doc_type == DocumentType.RATING_RATIONALE
@@ -1622,19 +1700,21 @@ def extract_document(doc_type: DocumentType | str, pages: Iterable[TextPage], *,
         by_page = {p.page_index: p for p in pages}
         near = [(i, joined_text([by_page[i], *([by_page[i + 1]] if i + 1 in by_page else [])]))
                 for i, rt in texts if _CATEGORY["issue.qib_pct"].search(rt.text)]
-        reservations(cover, texts, out)
-        category_split(near, out, texts)
+        step("issue.reservations", lambda: reservations(cover, texts, out))
+        step("issue.qib_pct", lambda: category_split(near, out, texts))
         by_section = {p.page_index: p.section for p in pages}
         issuer = next((c.value for c in out.candidates if c.field_name == "issuer.legal_name"), None)
         rated = [i for i, rt in texts if by_section[i] != "Industry overview" and _MARKED_RATING.search(rt.text)]
-        marked_ratings(((i, joined_text(by_page[k] for k in (i - 1, i, i + 1) if k in by_page)) for i in rated), out, issuer,
-                       doc_date[0] if doc_date else None)
-        offer_objects((joined_text(by_page[k] for k in (p.page_index, p.page_index + 1) if k in by_page) for p in pages
-                       if p.section == "Objects of the offer"), out)
-        issuer_industry(pages, out)
-        _promoters_by_short_name(out)
-        _dates_in_order(out)
-        _restore_case(out, [rt.text for _, rt in texts])
+        step("issuer.credit_rating", lambda: marked_ratings(
+            ((i, joined_text(by_page[k] for k in (i - 1, i, i + 1) if k in by_page)) for i in rated), out, issuer,
+            doc_date[0] if doc_date else None))
+        step("issue.objects", lambda: offer_objects(
+            (joined_text(by_page[k] for k in (p.page_index, p.page_index + 1) if k in by_page) for p in pages
+             if p.section == "Objects of the offer"), out))
+        step("issuer.industry", lambda: issuer_industry(pages, out))
+        step("issuer.promoters", lambda: _promoters_by_short_name(out))
+        step("issue.bid_open", lambda: _dates_in_order(out))
+        step("issuer.legal_name", lambda: _restore_case(out, [rt.text for _, rt in texts]))
     return out
 
 

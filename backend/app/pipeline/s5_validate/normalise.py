@@ -68,7 +68,7 @@ def parse_number(raw: str) -> ParsedNumber:
     if s.lower() in _NA:                                   # e.g. "₹[●]" on an RHP cover
         return ParsedNumber(raw, NumberKind.NOT_AVAILABLE, None, tuple(notes))
 
-    m = re.search(r"\s*([*#^†‡]+)$", s)                    # trailing footnote symbols
+    m = re.search(r"\s*([*#^†‡]+|(?<=[\d%)])[*#^†‡$@]+)$", s)      # trailing footnote symbols: "9.69%$"
     if m:
         notes.append(m.group(1))
         s = s[: m.start()]

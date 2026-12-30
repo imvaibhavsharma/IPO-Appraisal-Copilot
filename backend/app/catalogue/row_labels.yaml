@@ -114,6 +114,7 @@ fields:
                                          "tax expense", "tax expense/(credit)", "tax expense/(benefit)", "net tax expense",
                                          "total tax (expense)/credit", "total tax (expense)/benefit",
                                          "total tax credit/(expense)"],   # the check's direction follows the printed label
+                                pattern: "(?:total|net) (?:income )?tax (?:expenses?|charges?|credit|benefit|income)(?: (?:and )?(?:expenses?|charges?|credit|benefit|income))*",
                                 right_below: {row: "(?:deferred|current|earlier years?).*tax|tax.*(?:earlier|prior|previous) (?:years?|period)",
                                               labels: ["total", "total tax", "total taxes"]},
                                 fallback: [["total tax expense of continuing operations", "total tax expense from continuing operations"]],
@@ -121,7 +122,7 @@ fields:
   financial.pat: {statement: profit_and_loss,
                   labels: ["profit for the year", "profit for the year, net of tax", "net profit for the year"],
                   right_below: {row: "\\btax (?:expenses?|credit|charge)\\b", labels: ["profit/(loss)", "net profit/(loss)"]},
-                  fallback: [["~(?:net )?profit (?:(?:after tax|for year|for year after tax|after tax for year) )?from (?:continuing and discontinued|discontinued and continuing|total) operations?(?: (?:after tax|for year))?"],
+                  fallback: [["~(?:net )?profit (?:(?:after tax|for year|for year after tax|after tax for year) )?from (?:continuing and discontinued|discontinued and continuing|total) operations?(?: (?:after tax|for year))?", "~(?:net )?profit (?:after tax )?for year from operations"],
                              ["profit after tax", "profit after tax for the year", "profit for the year after tax",
                               "profit (after tax) for the year", "net profit after tax", "net profit after tax for the year"],
                              ["profit for the year from continuing operations", "profit after tax from continuing operations",
@@ -144,20 +145,20 @@ fields:
     pattern: "(?:net )?(?:profit|loss) (?:(?:for year|after tax) )*from discontinued operations?(?: (?:after|net of) tax| for year)*"}
   financial.basic_eps: {statement: profit_and_loss,
                         labels: ["basic earnings per share", "basic eps", "basic and diluted earnings per share"],
-                        pattern: "(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? basic(?: and diluted)?|basic(?: and diluted)? (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
+                        pattern: "basic (?:eps|earnings per share) and diluted (?:eps|earnings per share)|(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? basic(?: and diluted)?|basic(?: and diluted)? (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
                         fallback: [["~(?:basic(?: and diluted)? )?(?:earnings per share|eps)(?: basic(?: and diluted)?)? (?:from|for) continuing operations?"]],
                         under: {heading: "per share", labels: ["basic", "basic and diluted", "basic/diluted", "basic per share",
                                                                "basic and diluted per share", "basic/diluted per share"]}}
   financial.diluted_eps: {statement: profit_and_loss,
                           labels: ["diluted earnings per share", "diluted eps", "basic and diluted earnings per share"],
-                          pattern: "(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? (?:basic and )?diluted|(?:basic and )?diluted (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
+                          pattern: "basic (?:eps|earnings per share) and diluted (?:eps|earnings per share)|(?:(?:earnings|profit) per share|eps)(?: of (?:face|par|nominal) value (?:of )?.{1,12}? each)? (?:basic and )?diluted|(?:basic and )?diluted (?:(?:earnings|profit) per share|eps)(?: attributable to (?:equity |ordinary )?(?:owners|share ?holders|holders)(?: of (?:company|parent|parent company|holding company))?)?",
                           fallback: [["~(?:(?:basic and )?diluted )?(?:earnings per share|eps)(?: (?:basic and )?diluted)? (?:from|for) continuing operations?"]],
                           under: {heading: "per share", labels: ["diluted", "basic and diluted", "basic/diluted", "diluted per share",
                                                                  "basic and diluted per share", "basic/diluted per share"]}}
   financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
   financial.total_equity: {statement: balance_sheet, sum_below: {heading: "^(?:shareholders'? )?(?:equity|funds)(?: ?:)?$", over: [financial.equity_share_capital, financial.other_equity]}, labels: ["total equity", "sub total - equity", "total shareholders' funds",
                                                               "total shareholders funds"]}
-  financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company",
+  financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company", "other equity-attributable to owners of company",
                                                               "reserves and surplus"]}
   financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
   financial.equity_share_capital: {statement: balance_sheet, labels: ["equity share capital", "share capital"]}
@@ -189,9 +190,10 @@ fields:
   financial.trade_payables: {statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["trade payables", "trade payable", "total trade payables"]}
   financial.trade_payables_msme: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of micro enterprises and small enterprises"],
-    pattern: "(?:trade payables?:? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?dues? (?:of|to) )?(?:msmes?|micro(?: enterprises?| and| small| medium)*)(?:;? and)?"}
+    pattern: "(?:trade payables?:? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?dues? (?:of|to) )?(?:msmes?|micro(?: enterprises?| and| small| medium)*)(?:\\s?;? and)?"}
   financial.trade_payables_others: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
+    right_below: {row: "^(?:(?:[a-z]|[ivx]+) )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others"]},
     pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
   # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
   # says only "used in" is refused
@@ -201,13 +203,13 @@ fields:
                   sum_above: {since: "\\bcash (?:generated|used|flow|inflow|outflow)\\b.*\\boperations?\\b", heading: "^(?:net )?cash (?:in|out)?flow .*\\binvesting activit"}}
   financial.cash_opening: {statement: cash_flow, lead: true, headed_total: true, above: financial.cash_acquired,
                            labels: ["cash and cash equivalents at the beginning of the year", "cash and cash equivalents (opening)", "cash and cash equivalents (opening balance)"],
-                           pattern: "(?:effects? of .{0,60}\\bcash and cash equivalent )?(?:opening (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at beginning of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:opening(?: balance)?|(?:(?:as )?(?:at|on|in) )?(?:beginning|begining|start|commencement|opening)(?: of)? year))"}
+                           pattern: "(?:effects? of .{0,60}\\bcash and cash equivalent )?(?:opening (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at beg[a-z]*ning of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:opening(?: balance)?|(?:(?:as )?(?:at|on|in) )?(?:beg[a-z]*ning|start|commencement|opening)(?: of)? year))"}
   financial.net_cash_flow: {statement: cash_flow, above: financial.cash_fx_difference, below: "\\b(?:operating|investing|financing) activit",
                             labels: ["net increase/(decrease) in cash and cash equivalents"],
                             pattern: "(?:net )?(?:increase|decrease|increase decrease|decrease increase|changes?)(?: in)? cash(?: and cash(?: equivalent)?)?(?: (?:during|for) year)?|net cash (?:(?:in |out )?flow|(?:in|out)flow) (?:(?:generated|used|earned) )?(?:during|for) year|net cash (?:(?:generated|used|from|and|or) )+(?:during|for|in) year"}
   financial.cash_fx_difference: {
-    statement: cash_flow, lead: true, labels: ["effect of exchange differences on cash and cash equivalents"], unless: "\\bat beginning\\b",
-    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beginning\\b)"},
+    statement: cash_flow, lead: true, labels: ["effect of exchange differences on cash and cash equivalents"], unless: "\\bat beg[a-z]*ning\\b",
+    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beg[a-z]*ning\\b)"},
     pattern: "(?:net )?(?:effects?|impact) of (?:changes? in )?(?:foreign )?(?:currency )?exchange\\b.*|(?:net )?(?:foreign )?(?:currency )?exchange (?:rate )?(?:differences?|fluctuations?|gain|loss)\\b.* cash and cash equivalent.*|.*translation.* cash and cash equivalent.*"}
   financial.cash_acquired: {
     statement: cash_flow, lead: true, labels: ["cash and cash equivalents acquired on business combination"],

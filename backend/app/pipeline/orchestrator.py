@@ -35,6 +35,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pymupdf
@@ -172,18 +173,20 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             if doc.doc_type not in OFFER:
                 continue
             issuer = next((c.value for c in cover.candidates if c.field_name == "issuer.legal_name"), None)
-            res = peers.extract_peers(text_pages, issuer=issuer)
+            res = text_fields.or_text_issue(partial(peers.extract_peers, text_pages, issuer=issuer), peers.FIELD)
             out.text_candidates += len(text_fields.store_candidates(
                 session, case_id, doc, res, code_version=peers.CODE_VERSION, action="document.peers_read"))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
-            res = board.extract_board(text_pages)
+            res = text_fields.or_text_issue(partial(board.extract_board, text_pages), board.FIELD)
             out.text_candidates += len(text_fields.store_candidates(
                 session, case_id, doc, res, code_version=board.CODE_VERSION, action="document.board_read"))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
             data = storage.get(doc.storage_path)
             with pymupdf.open(stream=data, filetype="pdf") as pdf:
                 found = find_basis_statements((i, p.get_text()) for i, p in enumerate(pdf))
-                res = headings.extract_headings(pdf, [p.page_index for p in text_pages if p.section == headings.SECTION])
+                res = text_fields.or_text_issue(partial(
+                    headings.extract_headings, pdf, [p.page_index for p in text_pages if p.section == headings.SECTION]),
+                    "issuer.strengths")
             out.text_candidates += len(text_fields.store_candidates(
                 session, case_id, doc, res, code_version=headings.CODE_VERSION, action="document.headings_read"))
             out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in res.issues]
@@ -191,10 +194,12 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
             if doc.doc_type == DocumentType.RHP or basis_doc is None:
                 statements, basis_doc = found, doc
             read_pages: dict[int, tuple[str, ...]] = {}
+            units: table_reader.Units = {}
             for section, only in TABLE_SECTIONS.items():
                 wanted = statement_pages(((p.page_index, p.words) for p in text_pages if p.section == section), only)
                 read = table_reader.read_tables(extract_tables(data, wanted.pages), found, only=only,
-                                                notes_before=wanted.notes_before, issuer=issuer)
+                                                notes_before=wanted.notes_before, issuer=issuer, units=units)
+                units = read.units
                 out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
                 read_pages.update({c.page_index: only for c in read.candidates})

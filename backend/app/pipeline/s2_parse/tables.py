@@ -73,7 +73,7 @@ from app.pipeline.s5_validate.normalise import DATE_PATTERN
 ACTOR = "system:s2_parse"
 _NUM = re.compile(r"^\(?\s*[-–—]?\s*(?:₹|rs\.?)?\s*\d+(?:,\d{2,3})*(?:\.\d+)?\s*\)?\s*%?\s*[*#^†]*$", re.I)
 _NIL = {"-", "–", "—", "[●]", "nil", "na", "n.a.", "n.a", "not applicable"}
-_YEAR = re.compile(r"^(?:19|20)\d\d$")
+_YEAR = re.compile(r"^(?:19|20)\d\d\s*[*#^†‡@]*$")
 _CUR = r"(?:₹|`|\brs\.?|\binr\b|\b(?:indian\s+)?rupees?\b)"
 _CURS = rf"{_CUR}(?:\s*\(\s*{_CUR}\s*\))?"                 # "Indian Rupees (₹) millions"
 _UNIT = re.compile(rf"(?:\bin\s+(?:{_CURS}\s*)?|{_CURS}\s*(?:\(?in\s+)?)"
@@ -89,7 +89,7 @@ _CLUSTER_GAP = 10.0        # pt between the words of one heading in a merged cel
 _MAX_HEADER_ROWS = 12
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
 _TOP_MARGIN = 0.06         # running header band, fraction of page height
-CODE_VERSION = "v11"         # in the cache key: a change to what is parsed invalidates cached tables
+CODE_VERSION = "v14"         # in the cache key: a change to what is parsed invalidates cached tables
 STATEMENT_TITLE = re.compile(
     r"balance sheet|statements? of (?:the )?(?:assets|profit|cash|financial position)|cash flows?\b"
     r"|profit (?:and|&) loss|assets (?:and|&) liabilities", re.I)
@@ -400,6 +400,15 @@ def _is_heading_row(row: list[str], whole: str = "") -> bool:
 _GROUP_TITLE = re.compile(r"^(?:[a-z&/-]+\s+){1,4}(?:measures?|metrics|kpis?|indicators?|parameters?|ratios?)\s*:?$", re.I)
 
 
+_CURRENCY_ONLY = re.compile(r"₹|\b(?:in|rs|inr|indian|rupees?|all|amounts?|figures?|are)\b", re.I)
+
+
+def _names_only_the_currency(text: str) -> bool:
+    """"(in ₹, unless otherwise stated)" above a header: no scale, and nothing of a heading either."""
+    return bool(re.search(r"₹|\b(?:rs|inr|rupees?)\b", text, re.I)) and not re.search(
+        r"[^\W_]", _CURRENCY_ONLY.sub(" ", _UNIT_NOISE.sub(" ", text)))
+
+
 def _unit_lines(grid: list[list[list[tuple]]]) -> str | None:
     """Takes a unit note printed as a line of its own across the headings ("(₹ million, except where stated otherwise)" below
     the dates, Euro Pratik) out of the cells it is cut up into. The unit it names."""
@@ -408,6 +417,9 @@ def _unit_lines(grid: list[list[list[tuple]]]) -> str | None:
         if any(is_value(_text(ws)) for ws in row[1:]):
             break
         lines = _lines_of([w for ws in row for w in ws])
+        if not any(_text(ws) for ws in row[:1]) and _names_only_the_currency(_text([w for ws in row for w in ws])):
+            row[:] = [[] for _ in row]
+            continue
         for line in lines if len(lines) > 1 else []:
             named, rest = find_unit(text := _text(line)), _text([w for ws in row for w in ws if w not in line])
             if named and not without_unit(text) and len(re.findall(r"\b(?:19|20)\d\d\b", rest)) > 1 \
@@ -442,7 +454,13 @@ def _header_extent(texts: list[list[str]], bold: list[bool], wholes: list[str] =
             end, seen = r + 1, True
             continue
         valued = any(is_value(t) for t in row[1:])
-        if r < headed and not (bold[r] if unheaded else not row[0]) and any(row[1:]) and not valued and not _is_header_text(row[1:]):
+        if (
+            r < headed
+            and not (bold[r] if unheaded else not row[0])
+            and any(row[1:])
+            and not valued
+            and not _is_header_text(row[1:])
+        ):
             titles.append(r)
             continue
         if (find_unit(joined) or find_unit(wholes[r])) and not valued and (
@@ -465,9 +483,26 @@ _DATE = re.compile(DATE_PATTERN, re.I)
 _RUN_TOGETHER = re.compile(rf"(?:{DATE_PATTERN})\s+(?:(?:{DATE_PATTERN})|\d{{1,2}}(?:st|nd|rd|th)?$)", re.I)
 
 
+_NEXT_HEADING = re.compile(r"end(?:ed|ing) for|(?:at|on|of) as", re.I)
+
+
+def _headings_in(line: list[tuple]) -> list[list[tuple]]:
+    """A line of headings printed so close that they run together ("For the period ended For the year ended", Park Medi), cut
+    where the next one starts."""
+    line = sorted(line, key=lambda w: w[0])
+    pairs = [(a[4].lower().strip(",:"), b[4].lower()) for a, b in zip(line, line[1:], strict=False)]
+    at = [i + 1 for i, pair in enumerate(pairs) if _NEXT_HEADING.fullmatch(" ".join(pair))]
+    return [line[a:b] for a, b in zip([0, *at], [*at, len(line)], strict=True)]
+
+
 def _header_phrases(words: list[tuple], breaks: list[float] = ()) -> list[tuple[float, float, float, str]]:
     """The phrases of a header row. Where the dates of neighbouring columns run together, or an inferred column edge
     cuts one ("31 | March, 2024"), every full date is a phrase of its own."""
+    repeated = [line for line in _lines_of(words, within=0.35) if len(_headings_in(line)) > 1]
+    if repeated:
+        rest = [w for w in words if not any(w in line for line in repeated)]
+        return sorted([p for line in repeated for part in _headings_in(line) for p in _phrases(part)]
+                      + (_header_phrases(rest, breaks) if rest else []), key=lambda p: (round(p[0]), p[1]))
     phrases = _phrases(words, breaks)
 
     def dates_in(ps) -> int:
@@ -532,7 +567,8 @@ def _heads(p: tuple, phrases: list[tuple], col_edges: list[float], cells: list[B
                    >= 0.5 * (col_edges[c + 1] - col_edges[c])]
         line = sorted((q for q in phrases if abs(q[0] - yc) < 3 and cell[0] <= (q[1] + q[2]) / 2 <= cell[2]),
                       key=lambda q: q[1])
-        one = all(b[1] - a[2] <= _CLUSTER_GAP for a, b in zip(line, line[1:], strict=False))
+        one = all(b[1] - a[2] <= _CLUSTER_GAP and not re.search(rf"\b(?:{_NEXT_HEADING.pattern})\b", f"{a[3]} {b[3]}", re.I)
+                  for a, b in zip(line, line[1:], strict=False))
         off = abs((line[0][1] + line[-1][2]) / 2 - (cell[0] + cell[2]) / 2) if line else 0.0
         if len(covered) > 1 and 0 not in covered and one and off <= max(6.0, _CENTRED * (cell[2] - cell[0])):
             return covered
@@ -652,7 +688,9 @@ def _back_to_its_label(rows: list[list[list[tuple]]], at: list[float], height: f
         while k < len(lines) and _middle(lines[k]) < at[i] - height * 0.45:
             text, x = _text(lines[k]), min(w[0] for w in lines[k])
             set_in = k + 1 < len(lines) and x > min(w[0] for w in above[-1]) + 6 and min(w[0] for w in lines[k + 1]) < x - 6
-            if not (_starts_lower(text) and not text.startswith(("-", "–", "•")) or _ONLY_FORMULA.match(text) or k == 0 and set_in):
+            if not (
+                _starts_lower(text) and not text.startswith(("-", "–", "•")) or _ONLY_FORMULA.match(text) or k == 0 and set_in
+            ):
                 break
             k += 1
         if k:

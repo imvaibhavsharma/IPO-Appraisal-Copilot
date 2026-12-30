@@ -231,8 +231,10 @@ def test_real_rhp_restated_balance_sheet_columns():
     assert out[3].source == "document"                     # FY2025: no basis word over it, read from the RHP
 
 
-SPLIT = ("“Restated Financial Information” means the restated statement of assets and liabilities as at March 31, 2026 and March 31, "
-         "2025, the restated statement of profit and loss")
+SPLIT = (
+    "“Restated Financial Information” means the restated statement of assets and liabilities as at March 31, 2026 and March 31, "
+    "2025, the restated statement of profit and loss"
+)
 
 
 def test_a_company_that_names_no_consolidated_accounts_reports_its_own():
@@ -256,3 +258,26 @@ def test_a_year_nothing_is_said_of_takes_the_basis_of_the_same_tables_other_year
     assert [(b.basis, b.source) for b in column_bases(table(columns, []), one_sided)] == [(C, "document"), (C, "table")]
     both = [*one_sided, BasisStatement(MARCH_24, S, 300, "")]
     assert [(b.basis, b.source) for b in column_bases(table(columns, []), both)] == [(C, "document"), (None, "unknown")]
+
+
+NEW_GROUP = ("The Restated Consolidated Financial Information as at and for the year ended March 31, 2024 and the Restated "
+             "Standalone Financial Information as at and for the years ended March 31, 2023 and March 31, 2022 comprise")
+
+
+def test_consolidated_for_the_last_year_and_standalone_before_as_krn_names_its_accounts():
+    """No sentence says which year is on which basis; page after page names both sets of accounts, each for its own years."""
+    one, two = find_basis_statements([(20, NEW_GROUP)]), find_basis_statements([(20, NEW_GROUP), (95, NEW_GROUP)])
+    assert not [s for s in one if s.kind == "presented"]                       # one page alone doesn't settle it
+    assert {end: basis for end, (basis, _) in basis_by_period(two).items()} == {
+        date(2024, 3, 31): C, date(2023, 3, 31): S, date(2022, 3, 31): S}
+    both = ("The Restated Consolidated Financial Information as at and for the year ended March 31, 2024 and the Restated "
+            "Standalone Financial Information as at and for the year ended March 31, 2024 comprise")
+    many = find_basis_statements([(20, NEW_GROUP), (95, NEW_GROUP), (30, both), (31, both), (32, both)])
+    assert not [s for s in many if s.kind == "presented"]                      # most pages name both for one year
+
+
+def test_the_basis_printed_over_a_column_decides_where_the_document_has_both():
+    both = [BasisStatement(date(2024, 3, 31), C, 3, "x", "audited"), BasisStatement(date(2024, 3, 31), S, 4, "x", "audited")]
+    t = table([("Particulars",), ("March 31, 2024 (Standalone)",)], [])
+    assert [(b.basis, b.source) for b in column_bases(t, both)] == [(S, "header")]
+    assert [b.basis for b in column_bases(table([("Particulars",), ("March 31, 2024",)], []), both)] == [None]

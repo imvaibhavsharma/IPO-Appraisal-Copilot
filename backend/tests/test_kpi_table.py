@@ -164,7 +164,17 @@ def test_a_listed_peers_indicators_under_nothing_but_its_name_are_left_alone():
         t = table([row("9", "ROCE", "%", "27.41", "14.54", "67.76")])
         t.text_above = above
         return t
-    ours, first = one("Our Operating and Financial Metrics\nMetric"), one("companies comparable to our businesses in size:\nHavells\nMetric")
-    read = read_kpi_tables([ours, first, one("Blue Star\nMetric"), one("Example\nMetric")], STATEMENTS, issuer="Example Electronics Limited")
+
+    ours, first = (
+        one("Our Operating and Financial Metrics\nMetric"),
+        one("companies comparable to our businesses in size:\nHavells\nMetric"),
+    )
+    read = read_kpi_tables(
+        [ours, first, one("Blue Star\nMetric"), one("Example\nMetric")], STATEMENTS, issuer="Example Electronics Limited"
+    )
     assert len(read.candidates) == 6                                                  # the issuer's own, twice
     assert len(read_kpi_tables([one("Blue Star\nMetric")], STATEMENTS, issuer="Example Electronics Limited").candidates) == 3
+    # the end of a sentence is nobody's name (Atomberg)
+    sentence = one("such other duration as required under the SEBI\nICDR Regulations.\nMetric")
+    follows = one("companies comparable to our businesses in size:\nHavells\nMetric")
+    assert len(read_kpi_tables([follows, sentence], STATEMENTS, issuer="Example Electronics Limited").candidates) == 3

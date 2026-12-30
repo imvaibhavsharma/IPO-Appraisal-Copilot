@@ -235,7 +235,9 @@ def test_no_period_or_basis_is_an_issue_not_a_value():
     rows = [row("Weighted average number of equity shares", "5,53,77,400", "5,43,83,000")]
     assert counts(rows, columns=("Company A", "Company B")) == (set(), ["the periods of the columns are not read"])
     alone = BasisStatement(date(2024, 3, 31), ReportingBasis.STANDALONE, 329, "audited standalone financial statements 2024")
-    got, issues = counts(rows, [*STATEMENTS, alone], columns=("For the year ended March 31, 2026", "For the year ended March 31, 2023"))
+    got, issues = counts(
+        rows, [*STATEMENTS, alone], columns=("For the year ended March 31, 2026", "For the year ended March 31, 2023")
+    )
     assert got == {("FY26", D(55377400))} and len(issues) == 1 and "reporting basis of FY23 unknown" in issues[0]
 
 

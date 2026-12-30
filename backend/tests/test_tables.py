@@ -696,10 +696,18 @@ def test_unit_notes_that_name_the_currency_twice_or_carry_an_exception(text, uni
 
 def test_numbers_with_a_few_labels_run_into_them_belong_to_the_labels():
     """KSH International numbers its lines in a column of their own, and "I Revenue" runs into it."""
-    t = built([["", "Particulars", "March 31, 2026", "March 31, 2025"], ["I", "Revenue from operations", "10.00", "20.00"],
-               ["II", "Other income", "1.00", "2.00"], ["III Total", "income", "11.00", "22.00"],
-               ["IV", "Expenses", "", ""], ["VII Total", "expenses", "9.00", "12.00"], ["VI", "Profit before tax", "2.00", "10.00"]],
-              (0, 36.5, 220, 300, 380))
+    t = built(
+        [
+            ["", "Particulars", "March 31, 2026", "March 31, 2025"],
+            ["I", "Revenue from operations", "10.00", "20.00"],
+            ["II", "Other income", "1.00", "2.00"],
+            ["III Total", "income", "11.00", "22.00"],
+            ["IV", "Expenses", "", ""],
+            ["VII Total", "expenses", "9.00", "12.00"],
+            ["VI", "Profit before tax", "2.00", "10.00"],
+        ],
+        (0, 36.5, 220, 300, 380),
+    )
     assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)]
     assert [r.label for r in t.rows if any(r.cells)][2] == "III Total income"
 
@@ -735,3 +743,27 @@ def test_a_page_title_inside_the_frame_above_a_row_of_dates_with_no_particulars(
               (0, 200, 300, 400, 560))
     assert t.header_rows == 2 and t.columns[1:] == [("Note no.",), ("As at March 31, 2025",), ("As at March 31, 2024",)]
     assert t.text_above == "Example International Limited Annexure I Restated Statement of Cash Flows"
+
+
+def test_a_note_that_names_only_the_currency_above_the_headings():
+    """WeWork prints "(in ₹, unless otherwise stated)" in the frame's first row, over the last two columns."""
+    t = built(
+        [
+            ["", "", "(in ₹, unless", "otherwise stated)"],
+            ["Particulars", "As at March 31,", "As at March 31,", "As at March 31,"],
+            ["", "2025", "2024^", "2023"],
+            ["Net worth (₹ million)", "1,996.98", "(4,374.53)", "(2,921.11)"],
+        ],
+        (0, 200, 300, 400, 500),
+    )
+    assert t.columns[1:] == [("As at March 31,", "2025"), ("As at March 31,", "2024^"), ("As at March 31,", "2023")]
+    assert read(t) == [("Net worth (₹ million)", ["1,996.98", "(4,374.53)", "(2,921.11)"])]
+
+
+def test_headings_that_run_together_are_cut_where_the_next_one_starts():
+    """Park Medi: "For the period ended For the year ended" in one merged cell, each over its own column."""
+    t = built([["Particulars", "For the period ended", "For the year ended", "For the year ended"],
+               ["", "June 30, 2025", "March 31, 2025", "March 31, 2024"], ["Total income", "10.00", "20.00", "30.00"]],
+              (0, 200, 282, 356, 430), cells=[(200, 0, 430, 14)])
+    assert t.columns[1:] == [("For the period ended", "June 30, 2025"), ("For the year ended", "March 31, 2025"),
+                             ("For the year ended", "March 31, 2024")]
