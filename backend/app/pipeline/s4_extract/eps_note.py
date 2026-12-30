@@ -33,6 +33,7 @@ Status:   done (see docs/file-ownership.md)
 import re
 from collections.abc import Iterable, Mapping
 from decimal import Decimal
+from functools import partial
 
 from app.core.errors import NormalisationError
 from app.pipeline.s2_parse.tables import Row, Table, find_unit, text_lines
@@ -48,6 +49,7 @@ from app.pipeline.s4_extract.table_reader import (
     another_company,
     canonical_label,
     column_periods,
+    or_issue,
     pro_forma,
     says_loss,
     year_ending,
@@ -62,7 +64,8 @@ PROFIT = "financial.pat_attributable_to_owners"
 _COUNT = re.compile(r"\bweighted\b(?=.*\bshare(?:s|holders)?\b)(?=.*\b(?:numbers?|nos?)\b)|\bnumbers? of (?:equity |ordinary )?"
                     r"shares (?:(?:used|considered) )?(?:for|in|as)\b.*\b(?:basic|earnings? per|eps)\b"
                     r"|\bweighted average (?:equity |ordinary )?shares (?:used|considered|outstanding)\b")
-_A_PART = re.compile(r"^(?:add|less|adjust\w*|effect|impact)\b|\b(?:opening|beginning|options?|vested|rsus?|esops?|potential"
+_A_PART = re.compile(r"^(?:add|less|adjust\w*|effect|impact|calculation)\b|\b(?:(?:up)?on conversion|(?:will|to) be issued)\b"
+                     r"|\b(?:opening|beginning|options?|vested|rsus?|esops?|potential"
                      r"|convertible|warrants?|price|fair value|cost|share based)\b")
 _EPS = re.compile(r"(?:\w{1,3} ){0,2}(?:(?:restated|basic|diluted|and|earnings?|loss|profit) )*"
                   r"(?:per (?:equity |ordinary )?share|eps)\b")      # a line that opens with the EPS, whatever notes follow
@@ -250,7 +253,7 @@ def read_eps_notes(tables: Iterable[Table], statements: Iterable[BasisStatement]
     for t in tables:
         if another_company(t.heading, issuer) or pro_forma(t):
             continue
-        read = read_share_counts(t, statements, units)
+        read = or_issue(partial(read_share_counts, t, statements, units), t, FIELD)
         for c in read.candidates:
             if c.field_name != FIELD:
                 continue

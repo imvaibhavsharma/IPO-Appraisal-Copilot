@@ -683,3 +683,55 @@ def test_a_statement_named_at_the_very_top_of_the_page_is_no_running_header(titl
                bold_rows={0})
     [table] = page_tables(doc[0], 0)
     assert (title in table.text_above) is kept and "derived from" in table.text_above
+
+
+@pytest.mark.parametrize("text, unit", [
+    ("(All amounts in Indian Rupees (₹) millions, unless otherwise stated)", "₹ million"),
+    ("(₹ (in million))", "₹ million"),
+    ("(₹ in lakhs, except where stated otherwise)", "₹ lakh"),
+])
+def test_unit_notes_that_name_the_currency_twice_or_carry_an_exception(text, unit):
+    assert find_unit(text) == unit
+
+
+def test_numbers_with_a_few_labels_run_into_them_belong_to_the_labels():
+    """KSH International numbers its lines in a column of their own, and "I Revenue" runs into it."""
+    t = built([["", "Particulars", "March 31, 2026", "March 31, 2025"], ["I", "Revenue from operations", "10.00", "20.00"],
+               ["II", "Other income", "1.00", "2.00"], ["III Total", "income", "11.00", "22.00"],
+               ["IV", "Expenses", "", ""], ["VII Total", "expenses", "9.00", "12.00"], ["VI", "Profit before tax", "2.00", "10.00"]],
+              (0, 36.5, 220, 300, 380))
+    assert t.columns[1:] == [("March 31, 2026",), ("March 31, 2025",)]
+    assert [r.label for r in t.rows if any(r.cells)][2] == "III Total income"
+
+
+def test_figures_beside_the_first_line_of_a_label_keep_its_next_lines():
+    """Rubicon sets the figures beside the first line of a wrapped label; the lines that go on belong to it."""
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"], ["Total income", "10.00", "20.00"],
+               ["Net cash flow used in operating\nactivities (A)", "39.46", "28.10"], ["Purchase of plant", "4.00", "5.00"]])
+    assert ("Net cash flow used in operating activities (A)", ["39.46", "28.10"]) in read(t)
+
+
+def test_a_bracket_that_closes_on_the_next_line_goes_back_to_the_line_it_opened_on():
+    rows = merge_wrapped([row("Restated profit used in calculating diluted EPS (Rs.", "855.79"),
+                          row("In Mn) Weighted average number of equity shares", "53,539,880"),
+                          row("(a) Inventories", "4"), row("b) Trade receivables", "5")])
+    assert [r.label for r in rows] == ["Restated profit used in calculating diluted EPS (Rs. In Mn)",
+                                       "Weighted average number of equity shares", "(a) Inventories", "b) Trade receivables"]
+
+
+def test_a_unit_note_across_the_dates_is_no_part_of_any_columns_heading():
+    """Euro Pratik prints "(₹ million, except where stated otherwise)" as a line of its own under the dates, across them."""
+    t = built([["Particulars", "For the year ended,", "For the year ended,", "For the year ended,"],
+               ["", "March 31, 2025\n(₹ million,", "March 31, 2024\nexcept where stated", "March 31, 2023\notherwise)"],
+               ["Net profit before tax", "993.68", "850.36", "801.49"]], (0, 200, 290, 380, 470))
+    assert t.unit == "₹ million" and t.columns[1:] == [("For the year ended,", f"March 31, {y}") for y in (2025, 2024, 2023)]
+    assert read(t) == [("Net profit before tax", ["993.68", "850.36", "801.49"])]
+
+
+def test_a_page_title_inside_the_frame_above_a_row_of_dates_with_no_particulars():
+    """KSH International's frame starts at the page's running title, cut up into the columns under it."""
+    t = built([["", "Example International", "Limited Annexure I", "Restated Statement of Cash Flows"],
+               ["", "Note no.", "As at March 31, 2025", "As at March 31, 2024"], ["Inventories", "6", "2,110.19", "1,328.95"]],
+              (0, 200, 300, 400, 560))
+    assert t.header_rows == 2 and t.columns[1:] == [("Note no.",), ("As at March 31, 2025",), ("As at March 31, 2024",)]
+    assert t.text_above == "Example International Limited Annexure I Restated Statement of Cash Flows"

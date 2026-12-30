@@ -37,6 +37,7 @@ Status:   done (see docs/file-ownership.md)
 import re
 from collections.abc import Iterable
 from decimal import Decimal
+from functools import partial
 
 from app.core.errors import NormalisationError
 from app.models.enums import PeriodType
@@ -51,6 +52,7 @@ from app.pipeline.s4_extract.table_reader import (
     another_company,
     column_periods,
     header_text,
+    or_issue,
     pro_forma,
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
@@ -223,14 +225,39 @@ def read_kpi_table(table: Table, statements: Iterable[BasisStatement]) -> ReadRe
     return out
 
 
+# "Comparison of our KPIs with our listed industry peers", then a table for each under nothing but its name.
+_PEERS_FOLLOW = re.compile(r"\bcompar(?:ison|ed|able)\b[^.]*\b(?:peers?|compan(?:y|ies)|businesses)\b", re.I)
+_LABEL_HEADS = frozenset("metric metrics particulars kpi kpis parameter parameters indicator indicators".split())
+_NOT_A_NAME = frozenset("our the company operational operating financial key performance gaap non ind as other business"
+                        " consolidated standalone restated summary segment product details table notes note revenue".split())
+_PEER_REACH = 6                                          # pages the comparison may run over
+
+
+def _peer_named(t: Table, issuer: str | None) -> str | None:
+    """The short name printed alone above a table ("Havells", "Blue Star"), if it cannot be the issuer's."""
+    lines = [x.strip() for x in t.text_above.split("\n") if x.strip()]
+    while lines and lines[-1].lower() in _LABEL_HEADS:
+        lines.pop()
+    words = lines[-1].split() if lines else []
+    if not 1 <= len(words) <= 4 or not all(re.fullmatch(r"[A-Z][\w&.’'-]*|&|of|and", w) for w in words):
+        return None
+    low = {re.sub(r"\W", "", w).lower() for w in words}
+    return None if low & (_NOT_A_NAME | _LABEL_HEADS | set(re.findall(r"\w+", (issuer or "").lower()))) else lines[-1]
+
+
 def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *,
                     issuer: str | None = None) -> ReadResult:
     """Every indicator table of the document. issuer: its legal name, to leave another company's tables alone."""
     statements = list(statements)
     out = ReadResult()
+    compared = None                                        # the last page of the comparison with the peers
     for t in tables:
+        if _PEERS_FOLLOW.search(" ".join(t.text_above.split())):
+            compared = t.page_index
+        if compared is not None and 0 <= t.page_index - compared <= _PEER_REACH and issuer and _peer_named(t, issuer):
+            continue
         if not another_company(t.heading, issuer) and not pro_forma(t):
-            out.extend(read_kpi_table(t, statements))
+            out.extend(or_issue(partial(read_kpi_table, t, statements), t, ROE))
     roe = {(c.period.label, c.basis) for c in out.candidates
            if c.field_name == ROE and "printed as return on net worth" not in c.notes}
     if roe:                                                   # the document prints ROE itself

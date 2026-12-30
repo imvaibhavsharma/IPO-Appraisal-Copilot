@@ -156,3 +156,15 @@ def test_real_rhp_kpi_tables_agree_on_both_pages_with_boxes():
     assert all(c.bbox for c in res.candidates)
     stub = next(c for c in res.candidates if c.field_name == "financial.roe_printed" and c.period.label == "3M ended 30-Jun-2026")
     assert "not annualised" in stub.notes                            # printed "(4.31%)*": a stub, as printed
+
+
+def test_a_listed_peers_indicators_under_nothing_but_its_name_are_left_alone():
+    """LG prints "Havells", "Voltas" and "Blue Star" alone above a table each, after its own indicators."""
+    def one(above):
+        t = table([row("9", "ROCE", "%", "27.41", "14.54", "67.76")])
+        t.text_above = above
+        return t
+    ours, first = one("Our Operating and Financial Metrics\nMetric"), one("companies comparable to our businesses in size:\nHavells\nMetric")
+    read = read_kpi_tables([ours, first, one("Blue Star\nMetric"), one("Example\nMetric")], STATEMENTS, issuer="Example Electronics Limited")
+    assert len(read.candidates) == 6                                                  # the issuer's own, twice
+    assert len(read_kpi_tables([one("Blue Star\nMetric")], STATEMENTS, issuer="Example Electronics Limited").candidates) == 3

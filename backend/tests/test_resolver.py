@@ -419,3 +419,12 @@ def test_dependents_of_a_conflict_are_unsupported_never_computed_from_a_picked_v
     for price in (PriceBasis.LOWER, PriceBasis.UPPER):
         cap = res.one("market_cap_post_issue", price=price)
         assert cap.value is None and cap.status == MS.CONFLICT_IN_INPUT
+
+
+@pytest.mark.parametrize("a, b, same", [
+    (["Babulal D Mehta"], ["Babulal D. Mehta"], True), (["Manish Mimani (HUF)"], ["Manish Mimani HUF"], True),
+    (["Babulal D Mehta"], ["Babulal K Mehta"], False),
+])
+def test_names_agree_whatever_stops_and_brackets_they_are_printed_with(a, b, same):
+    r = resolve_group([cand("issuer.promoters", a, page=0), cand("issuer.promoters", b, page=6)], H)
+    assert r.conflict is not same

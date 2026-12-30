@@ -35,8 +35,8 @@ def table(rows, *, columns=YEARS, above="Earnings per share"):
     return Table(7, 0, [7], (0, 0, 1, 1), [("Particulars",)] + [(c,) for c in columns], 1, [], None, [], rows, text_above=above)
 
 
-def counts(rows, **kw):
-    res = read_share_counts(table(rows, **kw), STATEMENTS)
+def counts(rows, statements=STATEMENTS, **kw):
+    res = read_share_counts(table(rows, **kw), statements)
     return {(c.period.label, c.value) for c in res.candidates if c.field_name == FIELD}, \
         [i.reason for i in res.issues if i.field_name == FIELD]
 
@@ -234,7 +234,8 @@ def test_columns_headed_as_at_the_year_end_are_the_years_ending_then():
 def test_no_period_or_basis_is_an_issue_not_a_value():
     rows = [row("Weighted average number of equity shares", "5,53,77,400", "5,43,83,000")]
     assert counts(rows, columns=("Company A", "Company B")) == (set(), ["the periods of the columns are not read"])
-    got, issues = counts(rows, columns=("For the year ended March 31, 2026", "For the year ended March 31, 2023"))
+    alone = BasisStatement(date(2024, 3, 31), ReportingBasis.STANDALONE, 329, "audited standalone financial statements 2024")
+    got, issues = counts(rows, [*STATEMENTS, alone], columns=("For the year ended March 31, 2026", "For the year ended March 31, 2023"))
     assert got == {("FY26", D(55377400))} and len(issues) == 1 and "reporting basis of FY23 unknown" in issues[0]
 
 
@@ -271,3 +272,11 @@ def test_tonbo_rhp_page_378():
     with pymupdf.open(stream=data, filetype="pdf") as doc:
         for c in res.candidates:
             assert c.field_name == FIELD and c.raw_text in doc[378].get_text(clip=pymupdf.Rect(c.bbox) + (-2, -2, 2, 2))
+
+
+@pytest.mark.parametrize("label", [
+    "Weighted average number of Equity shares that will be issued upon conversion of CCPS outstanding",
+    "# Calculation of Weighted Average Number of Equity Shares (in absolute number) Equity shares outstanding at the start",
+])
+def test_shares_still_to_come_and_the_calculations_own_lines_are_no_count(label):
+    assert counts([row(label, "367,299,864", "308,002,226")])[0] == set()

@@ -1077,3 +1077,38 @@ def test_objects_bulleted_in_a_symbol_font_are_stored_with_a_bullet_every_font_h
             "borrowings \uf0d8 General corporate purposes. (collectively, the “Objects”)")
     got = by_field(extract_document("rhp", [page(text, index=140, section="Objects of the offer")]))
     assert got["issue.objects"].value == "• Repayment of certain borrowings • General corporate purposes"
+
+
+def test_one_joined_letter_is_read_as_its_letters():
+    assert reading_text(words("Oﬀer of ﬁve shares")).text == "Offer of five shares"
+
+
+def test_promoters_listed_by_their_defined_short_names_are_the_covers():
+    """Nephrocare's definitions say "BVP Trust, ... HPL"; the cover prints the names in full. ORIX Corporation Europe N.V. is "OCE"."""
+    cover = ("OUR PROMOTERS: VIKRAM RAO, BESSEMER VENTURE PARTNERS TRUST, ORIX CORPORATION EUROPE N.V. AND HEALTHCARE PARENT LIMITED",
+             "DETAILS OF THE OFFER TO PUBLIC")
+
+    def promoters(short):
+        return [c.value for c in extract_document("rhp", [page(*cover), page(
+            f"“Promoters” The promoters of our Company, being {short}. For details, see “Our Promoters”", index=5, section=None)]).candidates
+            if c.field_name == "issuer.promoters"]
+    first, second = promoters("Vikram Rao, BVP Trust, OCE and HPL")
+    assert first == second and len(first) == 4
+    first, second = promoters("Vikram Rao, BVP Trust, OCE and XYZ")                      # one of them is somebody else
+    assert first != second
+
+
+def test_a_date_after_a_weekday_and_a_listing_row_cut_short():
+    got = by_field(extract_document("rhp", [page(
+        "Finalisation of Basis of Allotment with the Designated Stock Exchange Monday, December 15, 2025",
+        "Initiation of refunds (if any, for Anchor Investors) / unblocking of funds from ASBA Account Tuesday, December 16, 2025",
+        "Commencement of trading Wednesday, December 17, 2025", index=70, section="Terms of the issue")]))
+    assert got["issue.refund_date"].value == date(2025, 12, 16)
+    assert got["issue.listing_date"].value == date(2025, 12, 17)
+
+
+def test_definitions_are_not_looked_for_in_the_articles_at_the_end():
+    """Bharat Coking's articles, on page 480, define "the Company" once more and "CIL"."""
+    late = page("“our Company”, “the Company” or “the Issuer” Example Coal India Limited, a company incorporated under the Companies Act",
+                index=480, section=None)
+    assert "issuer.legal_name" not in by_field(extract_document("rhp", [late]))

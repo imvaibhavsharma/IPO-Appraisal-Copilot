@@ -224,7 +224,8 @@ def _precision(c: Cand) -> Decimal:
 
 
 def _text(s: Any) -> str:
-    s = re.sub(r"\s+", " ", str(s)).strip().rstrip(".").casefold()
+    s = re.sub(r"(?<=[^\W\d])\.(?!\d)|\((?=[^\W\d])|(?<=[^\W\d])\)", " ", str(s))      # "Babulal D. Mehta", "Mimani (HUF)"
+    s = re.sub(r"\s+", " ", s).strip().rstrip(".").casefold()
     return re.sub(r"\bltd\b\.?", "limited", s)
 
 

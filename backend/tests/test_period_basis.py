@@ -229,3 +229,30 @@ def test_real_rhp_restated_balance_sheet_columns():
     assert [(out[c].period_end, out[c].basis) for c in (1, 2, 3, 4)] == [
         (date(2026, 6, 30), C), (date(2026, 3, 31), C), (date(2025, 3, 31), C), (date(2024, 3, 31), S)]
     assert out[3].source == "document"                     # FY2025: no basis word over it, read from the RHP
+
+
+SPLIT = ("“Restated Financial Information” means the restated statement of assets and liabilities as at March 31, 2026 and March 31, "
+         "2025, the restated statement of profit and loss")
+
+
+def test_a_company_that_names_no_consolidated_accounts_reports_its_own():
+    """ICICI Prudential AMC: no basis word anywhere; a company's own accounts are the standalone ones."""
+    def bases(*pages):
+        return {(s.period_end, s.basis) for s in find_basis_statements(list(enumerate((SPLIT, *pages))))}
+    own = {(date(2026, 3, 31), S), (date(2025, 3, 31), S)}
+    assert bases() == own
+    assert bases("copies of the financial statements, including consolidated financial statements, if any, shall be sent") == own
+    assert bases("the audited consolidated financial statements of Example Bank Limited, our Promoter") == own
+    assert bases("the pro forma consolidated financial information") == own
+    assert bases("the audited consolidated financial statements as at March 31, 2026") & own == set()
+    # one stray phrase, in a company that says it has no subsidiary (BMW Ventures)
+    stray = "the restated consolidated statement of changes in equity"
+    assert bases(stray) == set() and bases(stray, "our Company does not have any subsidiary company.") == own
+
+
+def test_a_year_nothing_is_said_of_takes_the_basis_of_the_same_tables_other_years():
+    columns = [("Particulars",), ("As at March 31, 2026",), ("As at March 31, 2025",)]
+    one_sided = [BasisStatement(MARCH_26, C, 300, "")]
+    assert [(b.basis, b.source) for b in column_bases(table(columns, []), one_sided)] == [(C, "document"), (C, "table")]
+    both = [*one_sided, BasisStatement(MARCH_24, S, 300, "")]
+    assert [(b.basis, b.source) for b in column_bases(table(columns, []), both)] == [(C, "document"), (None, "unknown")]

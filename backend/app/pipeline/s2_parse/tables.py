@@ -75,7 +75,8 @@ _NUM = re.compile(r"^\(?\s*[-–—]?\s*(?:₹|rs\.?)?\s*\d+(?:,\d{2,3})*(?:\.\d
 _NIL = {"-", "–", "—", "[●]", "nil", "na", "n.a.", "n.a", "not applicable"}
 _YEAR = re.compile(r"^(?:19|20)\d\d$")
 _CUR = r"(?:₹|`|\brs\.?|\binr\b|\b(?:indian\s+)?rupees?\b)"
-_UNIT = re.compile(rf"(?:\bin\s+(?:{_CUR}\s*)?|{_CUR}\s*(?:in\s+)?)"
+_CURS = rf"{_CUR}(?:\s*\(\s*{_CUR}\s*\))?"                 # "Indian Rupees (₹) millions"
+_UNIT = re.compile(rf"(?:\bin\s+(?:{_CURS}\s*)?|{_CURS}\s*(?:\(?in\s+)?)"
                    r"(millions?|mns?|lakhs?|lacs?|crores?|crs?|billions?|bns?|thousands?)\b"
                    r"(?:\s+of\s+(?:indian\s+)?rupees)?", re.I)
 _SCALE = {"m": "million", "l": "lakh", "c": "crore", "b": "billion", "t": "thousand"}
@@ -88,7 +89,7 @@ _CLUSTER_GAP = 10.0        # pt between the words of one heading in a merged cel
 _MAX_HEADER_ROWS = 12
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
 _TOP_MARGIN = 0.06         # running header band, fraction of page height
-CODE_VERSION = "v5"         # in the cache key: a change to what is parsed invalidates cached tables
+CODE_VERSION = "v11"         # in the cache key: a change to what is parsed invalidates cached tables
 STATEMENT_TITLE = re.compile(
     r"balance sheet|statements? of (?:the )?(?:assets|profit|cash|financial position)|cash flows?\b"
     r"|profit (?:and|&) loss|assets (?:and|&) liabilities", re.I)
@@ -120,7 +121,7 @@ def find_unit(text: str) -> str | None:
 
 
 _UNIT_NOISE = re.compile(
-    r"\b(?:unless|except)\s+(?:as\s+)?(?:otherwise\s+)?(?:stated|indicated|specified|mentioned)(?:\s+otherwise)?\b"
+    r"\b(?:unless|except)\s+(?:(?:as|where|if)\s+)?(?:otherwise\s+)?(?:stated|indicated|specified|mentioned)(?:\s+otherwise)?\b"
     r"|\bexcept\s+(?:for\s+)?(?:the\s+)?(?:share|shares|per\s+share|number\s+of\s+shares|earnings?\s+per\s+(?:equity\s+)?share|eps)\b"
     r"[^()|]*|\b(?:all\s+)?(?:the\s+)?(?:amounts?|figures?)\b(?:\s+(?:are|is))?(?:\s+(?:in|stated\s+in|expressed\s+in))?", re.I)
 
@@ -282,7 +283,8 @@ def _body_edges(cells: list[Box], bands: list[tuple[float, float]], words: list[
 def _label_columns(grid) -> tuple[int, int]:
     """(first, last) column of the row labels: the first column of words, after empty or numbering columns, and the
     columns after it that hold a label only where it has none (labels indented into their own column) or nothing but
-    the item's number ("(a)" beside "Owners of the parent")."""
+    the item's number ("(a)" beside "Owners of the parent"). A column of numbers in which a few labels start, printed
+    across both ("I Revenue" above "Revenue from operations", KSH International), goes with the labels beside it."""
     texts = [[_text(ws) for ws in row] for row in grid]
     n = len(texts[0])
     filled = [[t[c] for t in texts if t[c]] for c in range(n)]
@@ -296,7 +298,9 @@ def _label_columns(grid) -> tuple[int, int]:
     first = 0
     while first < n - 2 and skipped(first):
         first += 1
-    if worded[first] < 2 or worded[first] < len(filled[first]) / 2:
+    numbers = sum(bool(_NUMBERING.match(t)) for t in filled[first])
+    beside = numbers >= 2 and worded[first] + numbers >= 0.9 * len(filled[first])
+    if not beside and (worded[first] < 2 or worded[first] < len(filled[first]) / 2):
         return 0, 0                                     # no such column: the first one, as printed
     last = first
 
@@ -317,7 +321,7 @@ def _label_columns(grid) -> tuple[int, int]:
         if both > 0.1 * len(filled[last + 1]):
             break
         last += 1
-    return first, last
+    return (first, last) if last > first or not beside else (0, 0)
 
 
 def _union(boxes: list[Box]) -> Box | None:
@@ -396,13 +400,36 @@ def _is_heading_row(row: list[str], whole: str = "") -> bool:
 _GROUP_TITLE = re.compile(r"^(?:[a-z&/-]+\s+){1,4}(?:measures?|metrics|kpis?|indicators?|parameters?|ratios?)\s*:?$", re.I)
 
 
+def _unit_lines(grid: list[list[list[tuple]]]) -> str | None:
+    """Takes a unit note printed as a line of its own across the headings ("(₹ million, except where stated otherwise)" below
+    the dates, Euro Pratik) out of the cells it is cut up into. The unit it names."""
+    unit = None
+    for row in grid[:_MAX_HEADER_ROWS]:
+        if any(is_value(_text(ws)) for ws in row[1:]):
+            break
+        lines = _lines_of([w for ws in row for w in ws])
+        for line in lines if len(lines) > 1 else []:
+            named, rest = find_unit(text := _text(line)), _text([w for ws in row for w in ws if w not in line])
+            if named and not without_unit(text) and len(re.findall(r"\b(?:19|20)\d\d\b", rest)) > 1 \
+                    and sum(any(w in ws for w in line) for ws in row) > 1:
+                unit = unit or named
+                for c, ws in enumerate(row):
+                    row[c] = [w for w in ws if w not in line]
+    return unit
+
+
 def _header_extent(texts: list[list[str]], bold: list[bool], wholes: list[str] = ()) -> tuple[int, list[int]]:
     """(header rows, those of them that print a title across the grid above the column headings). A frame drawn round
     the page's running title too ("Anjali LabTech Limited | CIN: ...") has titles above the row headed "Particulars";
     a title over a group of rows ("Financial Measures"), printed below the dates, is no part of the header."""
     end, titles, seen = 0, [], False
     wholes = wholes or [""] * len(texts)
-    headed = next((r for r, row in enumerate(texts[:_MAX_HEADER_ROWS]) if _is_heading_row(row, wholes[r])), 0)
+    headed = next((r for r, row in enumerate(texts[:_MAX_HEADER_ROWS]) if _is_heading_row(row, wholes[r])), None)
+    unheaded = headed is None
+    if unheaded:                                            # or the first row of dates, over labels with no heading
+        headed = next((r for r, row in enumerate(texts[:_MAX_HEADER_ROWS]) if not row[0] and _is_header_text(row[1:])
+                       and sum(bool(re.search(r"\b(?:19|20)\d\d\b", t)) for t in row[1:]) > 1), 0)
+        headed = 0 if any(_HEAD_LABEL.match(t) for row in texts[:headed] for t in row) else headed
     dated: set[int] = set()
     for r, row in enumerate(texts[:_MAX_HEADER_ROWS]):
         joined = " ".join(t for t in row if t)
@@ -415,7 +442,7 @@ def _header_extent(texts: list[list[str]], bold: list[bool], wholes: list[str] =
             end, seen = r + 1, True
             continue
         valued = any(is_value(t) for t in row[1:])
-        if r < headed and row[0] and any(row[1:]) and not valued and not _is_header_text(row[1:]):
+        if r < headed and not (bold[r] if unheaded else not row[0]) and any(row[1:]) and not valued and not _is_header_text(row[1:]):
             titles.append(r)
             continue
         if (find_unit(joined) or find_unit(wholes[r])) and not valued and (
@@ -579,7 +606,8 @@ def _realign(grid, start: int) -> None:
                 grid[r - 1][c], grid[r][c] = grid[r][c], []
 
 
-ITEM = re.compile(r"^\(?(?:[ivx]{1,5}|[a-z]|\d{1,2})\s*[.)]\s*\(?(?=[A-Z])|^[IVX]{1,5}\s*[.)]\s*(?=\S)|^[A-Z][.)]\s+(?=[A-Z])")
+ITEM = re.compile(r"^\(?(?:[ivx]{1,5}|[a-z]|\d{1,2})\s*[.)]\s*\(?(?=[A-Z])|^[IVX]{1,5}\s*[.)]\s*(?=\S)|^[A-Z][.)]\s+(?=[A-Z])"
+                  r"|^\(?(?:[ivx]{1,5}|[a-z])\)\s*(?=[a-z]{3})")             # "ii) total outstanding dues of ..."
 GROUP_HEADING = re.compile(
     r"^(?:\(?[a-z\d]{1,4}[.)]\s*)?(?:(?:non\s?-?\s?)?current (?:assets|liabilities)|financial (?:assets|liabilities)|assets"
     r"|liabilities|equity(?: and liabilities)?|income|expenses|tax expenses?)\s*:?$", re.I)
@@ -606,8 +634,37 @@ def _split_stacked(grid, start: int) -> list[list[list[tuple]]]:
                 yc = (w[1] + w[3]) / 2
                 i = next((i for i, y in enumerate(at) if yc <= y + height * 0.45), len(at) - 1)
                 rows[i][c].append(w)
+        _back_to_its_label(rows, at, height)
         out += rows
     return out
+
+
+def _back_to_its_label(rows: list[list[list[tuple]]], at: list[float], height: float) -> None:
+    """Figures printed beside the first line of a label that runs on ("Net cash flow used in operating 439.46" above
+    "activities (A)", Rubicon): the lines that go on with it belong to it, not to the figures below. A line goes on
+    where it starts in lower case, is only a formula, or is set in from both the line above and the line below it."""
+    for i in range(1, len(rows)):
+        lines = _lines_of(rows[i][0])
+        above = _lines_of(rows[i - 1][0])
+        if not above or abs(_middle(above[-1]) - at[i - 1]) > height * 0.45:
+            continue                                       # the figures above do not stand beside their label's last line
+        k = 0
+        while k < len(lines) and _middle(lines[k]) < at[i] - height * 0.45:
+            text, x = _text(lines[k]), min(w[0] for w in lines[k])
+            set_in = k + 1 < len(lines) and x > min(w[0] for w in above[-1]) + 6 and min(w[0] for w in lines[k + 1]) < x - 6
+            if not (_starts_lower(text) and not text.startswith(("-", "–", "•")) or _ONLY_FORMULA.match(text) or k == 0 and set_in):
+                break
+            k += 1
+        if k:
+            rows[i - 1][0] = rows[i - 1][0] + [w for line in lines[:k] for w in line]
+            rows[i][0] = [w for line in lines[k:] for w in line]
+
+
+_ONLY_FORMULA = re.compile(r"^\(?[A-Z]\)?(?:\s*[+\-]\s*\(?[A-Z]\)?)*\s*$")       # "(A)", "(A)+(B)+(C)"
+
+
+def _middle(line: list[tuple]) -> float:
+    return (min(w[1] for w in line) + max(w[3] for w in line)) / 2
 
 
 def _split_items(grid, start: int) -> list[list[list[tuple]]]:
@@ -692,11 +749,12 @@ def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], wo
         x, y = (w[0] + w[2]) / 2, (w[1] + w[3]) / 2
         return bold is None or any(x0 <= x < x1 and y0 <= y < y1 for x0, y0, x1, y1 in bold)
 
+    noted_unit = _unit_lines(grid)
     head = grid[:_MAX_HEADER_ROWS]
     header_rows, titles = _header_extent([[_text(ws) for ws in row] for row in head],
                                          [all(is_bold(w) for ws in row for w in ws) for row in head],
                                          [_text([w for ws in (row if not row[0] else row[1:]) for w in ws]) for row in head])
-    unit = find_unit(caption)
+    unit = find_unit(caption) or noted_unit
     columns: list[list[str]] = [[] for _ in range(n_cols)]
     heads: list[dict[int, tuple]] = [{} for _ in range(n_cols)]
     gaps: set[int] = set()
@@ -935,9 +993,15 @@ def merge_wrapped(rows: list[Row]) -> list[Row]:
         else:
             out.append(row)
         i += 1
+    for above, row in zip(out, out[1:], strict=False):     # "... diluted EPS (Rs." and "In Mn) Weighted average ..."
+        tail = _BRACKET_TAIL.match(row.label)
+        if tail and above.page_index == row.page_index and above.label.rfind("(") > above.label.rfind(")") \
+                and not ITEM.match(row.label):
+            above.label, row.label = f"{above.label} {tail.group(1)}", row.label[tail.end():]
     return out
 
 
+_BRACKET_TAIL = re.compile(r"([^()]{1,20}\))\s+(?=[A-Z])")
 _STOP = {"cash", "flow", "flows", "from", "for", "of", "the", "and", "in", "used", "generated", "to", "on", "by"}
 
 

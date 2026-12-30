@@ -133,6 +133,20 @@ def parse_toc(lines: list[str]) -> list[TocEntry]:
     return entries
 
 
+def _plain_toc(lines: list[str]) -> list[TocEntry]:
+    """The entries of a contents page printed without any leaders ("THE OFFER 87", Technocraft Ventures): upper-case
+    lines ending in a page number that never goes down. A title's second line follows the number."""
+    entries: list[TocEntry] = []
+    for line in (x.strip() for x in lines):
+        if (m := _TOC_FULL.match(line)) and line == line.upper():
+            if entries and int(m.group(2)) < int(entries[-1].page):
+                return []
+            entries.append(TocEntry(normalize_heading(m.group(1)), str(int(m.group(2)))))
+        elif entries and line == line.upper() and re.search(r"[A-Z]{3}", line):
+            entries[-1] = TocEntry(normalize_heading(f"{entries[-1].title} {line}"), entries[-1].page)
+    return entries
+
+
 def printed_rows(page: pymupdf.Page) -> list[str]:
     """The page's lines as printed, left to right: a justified line may be stored word by word."""
     rows: list[tuple[float, list[tuple]]] = []
@@ -151,11 +165,13 @@ def find_toc(doc: pymupdf.Document) -> tuple[int | None, list[TocEntry]]:
         lines = printed_rows(doc.load_page(i))
         if not any(normalize_heading(line) in ("TABLE OF CONTENTS", "CONTENTS") for line in lines):
             continue
-        entries = parse_toc(lines)
-        if len(entries) < 3:
-            continue
+        read = parse_toc
+        if len(entries := read(lines)) < 3:
+            read = _plain_toc
+            if len(entries := read(lines)) < 12:
+                continue
         j = i + 1
-        while j < doc.page_count and len(more := parse_toc(printed_rows(doc.load_page(j)))) >= 3:
+        while j < doc.page_count and len(more := read(printed_rows(doc.load_page(j)))) >= 3:
             entries += more
             j += 1
         return i, entries
