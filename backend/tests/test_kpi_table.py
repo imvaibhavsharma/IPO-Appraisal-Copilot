@@ -197,3 +197,25 @@ def test_an_indicator_table_without_a_unit_takes_it_from_the_statements_that_pri
     assert not none and "no currency unit" in issues[0].reason
     two_units = {**printed, (ends[4], "600.30"): {"₹ lakh": 90}}
     assert not read(two_units)[0]
+
+
+def test_a_return_printed_in_times_is_that_ratio():
+    """Waterways prints "Return on equity (ROE) | Times | 0.92"; page 305 heads the same figures "RoNW (%)"."""
+    res = read_kpi_table(table([row("1", "Return on equity (ROE)(vi)", "Times", "0.92", "3.94", "2.17"),
+                                row("2", "ROCE", "x", "1.14", "5.03", "0.62")]), STATEMENTS)
+    assert {(c.field_name, c.period.label): (c.value, c.unit_as_printed) for c in res.candidates} == {
+        ("financial.roe_printed", p): (D(v), "times") for p, v in (("FY26", "0.92"), ("FY25", "3.94"), ("FY24", "2.17"))}
+    assert len(res.issues) == 3                                       # "x" beside a return is not a unit we know
+
+
+def test_serial_numbers_between_the_two_lines_of_a_label():
+    """Knack centres the number on a label of two lines: "Return on capital / 9 / employed (RoCE)"."""
+    lines = [row("", "Revenue from 1 Operations", "₹ million", "9", "9", "9"), row("", "Revenue 2 Growth", "%", "9", "9", "9"),
+             row("", "3 Gross Profit", "₹ million", "9", "9", "9"),
+             row("", "Return on capital 4 employed (RoCE)", "%", "46.71", "50.36", "45.42")]
+    for r in lines:
+        r.label, r.cells[0] = r.cells[0], ""
+    got = {c.period.label: c.value for c in read_kpi_table(table(lines), STATEMENTS).candidates if "roce" in c.field_name}
+    assert got == {"FY26": D("0.4671"), "FY25": D("0.5036"), "FY24": D("0.4542")}
+    lines[1].label = "Revenue Growth"                                 # not a count from 1: the numbers stay
+    assert not [c for c in read_kpi_table(table(lines), STATEMENTS).candidates if "roce" in c.field_name]

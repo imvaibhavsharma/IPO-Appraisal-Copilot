@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.3"
+CODE_VERSION = "text_fields.4"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -270,7 +270,8 @@ def _without_alias(name: str) -> str:
     Buildspace Limited, a public limited company" opens the second. "BLS Polymers Limited" keeps its first word."""
     first, *rest = name.split()
     initials = {"".join(w[0] for w in rest if w[0].isupper()), "".join(w[0] for w in rest).upper()}      # SHML, SHOML
-    return " ".join(rest) if len(rest) > 1 and first in initials else name
+    again = rest and first.casefold() == rest[0].casefold()      # "AIL / Ardee", then "Ardee Industries Limited"
+    return " ".join(rest) if len(rest) > 1 and (first in initials or again) else name
 
 
 _EXCHANGES = [(re.compile(r"\bBSE\b|Bombay Stock Exchange", re.I), "BSE"),
@@ -288,7 +289,8 @@ def _exchanges(raw: str) -> list[str]:
     return out
 
 
-_FORMER = re.compile(r"\(\s*(?:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\)", re.I)
+_FORMER = re.compile(r"\(\s*(?:formerly|erstwhile|previously|earlier|(?:as\s+)?(?:a\s+|the\s+)?successor)\b"
+                     r"[^()]*(?:\([^()]*\)[^()]*)*\)", re.I)
 
 
 _REGISTERED_AS = re.compile(r"\bIN[MR]\s?\d{6,}")                      # a SEBI registration number run into the next name
@@ -433,6 +435,8 @@ def name_list(raw: str) -> list[str]:
                 parts = [joint.join(parts)]
             elif len(parts) > 2:
                 parts = [parts[0], joint.join(parts[1:])]
+        elif len(parts) > 2 and not ended and _CORPORATE.search(parts[-2]) and not any(map(_CORPORATE.search, parts[:-2])):
+            parts = [joint.join(parts[:-1]), parts[-1]]     # "GLOBAL SHIPPING AND LEISURE LIMITED AND RAJESH HOTWANI"
         names += parts
     names = [_HONORIFIC.sub("", n.replace("\x00", ",").replace("\x01", joint).strip(" .;:*#^†‡")) for n in names]
     capitals = re.sub(r"\bS\.p\.A\b", "S.P.A", text) == text.upper()
@@ -758,7 +762,7 @@ RULES: tuple[Rule, ...] = (
     # shares | V partly paid | VI DRs | VII total | VIII % of total shares (SCRR)". The field is the promoter and
     # promoter group holding (design §6); a row for promoters alone is a different figure and gives nothing.
     Rule("capital.promoter_group_pct", _OFFER_DOCS, frozenset({"Capital structure"}),
-         _rx(rf"(?P<label>\(A\)\s*{_spaced('Promoter')}\s?s?\s*(?:and|&)\s*{_spaced('Promoter')}\s?s?’?\s*{_spaced('Group')})\.?{_MARKS}\s+"
+         _rx(rf"(?P<label>\(A\)\s*{_spaced('Promoter')}\s?s?\s*(?:and|&)\s*{_spaced('Promoter')}\s?s?’?\s*{_spaced('Group')})\.?%?{_MARKS}\s+"
              rf"\d{{1,4}}{_MARKS}\s+(?P<held>{_SPLIT}){_MARKS}\s+(?:(?:[-–—]{{1,2}}|0|Nil|NIL|N\.?A\.?)\s+){{2}}"
              rf"(?P<total>(?P=held)|{_SPLIT}){_MARKS}\s+"
              r"(?P<pct>\d{1,3}(?:\.\d{1,2})?)(?:\s?%)?(?![\d.,])"),
@@ -1509,6 +1513,33 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
                                         f"{OFFER_RULE}: the cells print different face values"))
 
 
+# "... COMPRISING OF A FRESH ISSUE OF UP TO [●] EQUITY SHARES, AGGREGATING UP TO ₹ 3,800.00 MILLION (THE "FRESH ISSUE")
+# AND AN OFFER FOR SALE OF UP TO 3,500,000 EQUITY SHARES ...", in the cover's offer paragraph.
+_BOTH_PARTS = _rx(r"\bCOMPRIS(?:ING|ES)\s+(?:OF\s+)?(?:AN?\s+|THE\s+)?(?=FRESH\s+(?:ISSUE|OFFER)\s+OF\b)", re.I)
+_SECOND_PART = _rx(r"\bAND\s+(?:AN?\s+|THE\s+)?(?=OFFER\s+FOR\s+SALE\s+OF\b)", re.I)
+PARAGRAPH_RULE = "cover.offer_paragraph"
+
+
+def offer_paragraph(rt: ReadingText, out: TextResult) -> None:
+    """The type and size of an offer of both kinds from the cover's sentence, where its table gave nothing: a table whose
+    columns run into each other (Knack). An offer of one kind does not say so there, and gives nothing."""
+    if any(x.field_name == "issue.type" for x in (*out.candidates, *out.issues)):
+        return
+    for lead in _BOTH_PARTS.finditer(rt.text):
+        fresh = _cell(rt.text, lead.end())
+        then = _SECOND_PART.search(rt.text, fresh.end(), fresh.end() + 80) if fresh else None
+        ofs = _cell(rt.text, then.end()) if then else None
+        if ofs is None:
+            continue
+        _add(out, rt, 0, PARAGRAPH_RULE, "issue.type", "both", rt.text[lead.start():ofs.end()], [fresh.span(), ofs.span()])
+        for cell, of_shares, of_amount in ((fresh, "issue.fresh_issue_shares", "issue.fresh_issue_amount"),
+                                           (ofs, "issue.ofs_shares", "issue.ofs_amount")):
+            for name, p in ((of_shares, _printed(cell, "n")), (of_amount, _printed(cell, "amt"))):
+                if p is not None:
+                    _add(out, rt, 0, PARAGRAPH_RULE, name, p.value, p.shown, [p.span], p.unit, p.base_unit)
+        return
+
+
 # Shares set aside before the category split, in the cover's offer paragraph: "a reservation of up to 14,000 Equity
 # Shares ..., aggregating up to ₹[●] million, for subscription by Eligible Employees (the "Employee Reservation
 # Portion")", as a number of shares or as an amount; a listed parent's shareholders may have a portion of their own.
@@ -1656,6 +1687,7 @@ def extract_document(doc_type: DocumentType | str, pages: Iterable[TextPage], *,
                 _apply(rule, m, cover, 0, out, found if rule.if_missing else set())
         if offer_doc:
             step("issue.type", lambda: offer_table(cover, out))
+            step("issue.type", lambda: offer_paragraph(cover, out))
     rules = [r for r in rules if r.sections != _COVER]
     rules, fallbacks = [r for r in rules if not r.if_missing], [r for r in rules if r.if_missing]
     rating = offer_doc or doc_type == DocumentType.RATING_RATIONALE

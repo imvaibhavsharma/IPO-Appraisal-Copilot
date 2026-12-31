@@ -73,6 +73,17 @@ class Assignment:
     method: ClassificationMethod
 
 
+def _misspelt(title: str, known: str) -> bool:
+    """Whether a title is a known heading with one letter left out, put in or changed: "RESTATED FINANCIAL INFORMAION"."""
+    a, b = title.split(), known.split()
+    odd = [(x, y) for x, y in zip(a, b, strict=False) if x != y]
+    if len(a) != len(b) or len(odd) != 1 or min(map(len, odd[0])) < 6:
+        return False
+    x, y = sorted(odd[0], key=len)
+    at = next((i for i, (p, q) in enumerate(zip(x, y, strict=False)) if p != q), len(x))
+    return x[at:] == y[at + 1:] if len(x) < len(y) else x[at + 1:] == y[at + 1:]
+
+
 @dataclass(frozen=True)
 class SectionCatalogue:
     labels: list[str]
@@ -84,7 +95,8 @@ class SectionCatalogue:
         """The section a normalised title starts: its exact heading, else the one section whose pattern it matches."""
         if title is None or title in self.by_heading:
             return self.by_heading.get(title)
-        hits = {label for pattern, label in self.patterns if pattern.fullmatch(title)}
+        hits = {label for pattern, label in self.patterns if pattern.fullmatch(title)} \
+            or {label for known, label in self.by_heading.items() if _misspelt(title, known)}
         return hits.pop() if len(hits) == 1 else None
 
     def __contains__(self, title: str) -> bool:

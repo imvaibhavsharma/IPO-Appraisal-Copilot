@@ -504,6 +504,8 @@ def test_an_operating_adjustment_is_no_exchange_difference_on_cash():
 @pytest.mark.parametrize("label, taken", [
     ("Opening Cash and cash equivalents of BRL Zambia", True),                      # Gujarat Victory, a subsidiary that left
     ("Cash acquired pursuant to business combination", True),                       # Swara Baby
+    ("Transfer on account of scheme", True),                                        # Lohia, an undertaking transferred to it
+    ("Less: De-recognition of Subsidiary", True),                                   # Laser Power
     ("Opening cash and cash equivalents of the Company", False)])
 def test_the_cash_of_a_business_that_joined_or_left_stands_between_the_flow_and_the_closing_cash(label, taken):
     lines = [row("Net cash used in financing activities (C)", "(5)"),
@@ -612,6 +614,35 @@ def test_cash_from_operations_printed_without_words_is_read_where_it_adds_up():
                              row("", total), row("Cash flow from investing activities"), row("Purchase of property", "(5.00)")],
                             title=CF_TITLE, columns=ONE_YEAR))
     assert flow("80.00")["cfo"] == D("80000000") and "cfo" not in flow("81.00")
+
+
+@pytest.mark.parametrize("total, read_as", [("80.00", D("80000000")), ("81.00", None)])
+def test_the_operating_total_without_the_word_net_is_read_where_it_adds_up(total, read_as):
+    """Laser Power: "Cash generated from Operating Activities (A)" after the tax paid, then the next part's heading with
+    its first line run into it. The same words above the tax paid are another figure."""
+    lines = [row("Operating profit before working capital changes", "110.00"), row("Cash generated from Operations", "100.00"),
+             row("Income Tax Paid (net of refund)", "(20.00)"), row("Cash generated from Operating Activities (A)", total),
+             row("B. Cash Flow from Investing Activities Purchase of property", "(5.00)"), row("Interest received", "1.00")]
+    assert values(table(lines, title=CF_TITLE, columns=ONE_YEAR)).get("cfo") == read_as
+
+
+def test_headings_numbered_two_deep_name_their_section():
+    """Xtranet: "2.1 NON-CURRENT LIABILITIES", "2.2 CURRENT LIABILITIES" say which borrowings are which."""
+    lines = [row("2. LIABILITIES"), row("2.1 NON-CURRENT LIABILITIES"), row("(i) Borrowings", "41"),
+             row("TOTAL NON-CURRENT LIABILITIES", "42"), row("2.2 CURRENT LIABILITIES"), row("(i) Borrowings", "43"),
+             row("TOTAL CURRENT LIABILITIES", "44")]
+    got = values(table(lines, title=BS_TITLE, columns=AT))
+    assert (got["non_current_borrowings"], got["current_borrowings"]) == (D("41000000"), D("43000000"))
+
+
+def test_profit_named_twice_and_an_exceptional_item_above_another_profit_line():
+    """Knack: "Profit for the year/Profit After Tax"; its one exceptional line stands above the joint venture's share."""
+    lines = [row("Profit before exceptional item and tax", "1,270.81"), row("Exceptional Item"),
+             row("Impact of Labour Codes", "10.77"), row("Profit before share of profit of joint venture and tax", "1,260.04"),
+             row("Share of profit/(loss) of joint venture, net of tax", "(9.41)"), row("Profit before tax", "1,250.63"),
+             row("Total tax expenses", "323.39"), row("Profit for the year/Profit After Tax", "927.24")]
+    got = values(table(lines, columns=ONE_YEAR))
+    assert (got["exceptional_items"], got["pat"]) == (D("10770000"), D("927240000"))
 
 
 def test_earnings_per_share_before_the_bonus_shares_are_read_only_where_no_others_are_printed():

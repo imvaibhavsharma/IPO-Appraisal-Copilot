@@ -125,7 +125,8 @@ fields:
                   right_below: {row: "\\btax (?:expenses?|credit|charge)\\b", labels: ["profit/(loss)", "net profit/(loss)"]},
                   fallback: [["~(?:net )?profit (?:(?:after tax|for year|for year after tax|after tax for year) )?from (?:continuing and discontinued|discontinued and continuing|total) operations?(?: (?:after tax|for year))?", "~(?:net )?profit (?:after tax )?for year from operations"],
                              ["profit after tax", "profit after tax for the year", "profit for the year after tax",
-                              "profit (after tax) for the year", "net profit after tax", "net profit after tax for the year"],
+                              "profit (after tax) for the year", "net profit after tax", "net profit after tax for the year",
+                              "~profit for year profit after tax", "~profit after tax profit for year"],
                              ["profit for the year from continuing operations", "profit after tax from continuing operations",
                               "profit from continuing operations after tax", "profit from continuing operations"]]}
   financial.pat_attributable_to_owners: {
@@ -210,12 +211,12 @@ fields:
                             pattern: "(?:net )?(?:increase|decrease|increase decrease|decrease increase|changes?)(?: in)? cash(?: and cash(?: equivalent)?)?(?: (?:during|for) year)?|net cash (?:(?:in |out )?flow|(?:in|out)flow) (?:(?:generated|used|earned) )?(?:during|for) year|net cash (?:(?:generated|used|from|and|or) )+(?:during|for|in) year"}
   financial.cash_fx_difference: {
     statement: cash_flow, lead: true, labels: ["effect of exchange differences on cash and cash equivalents"], unless: "\\bat beg[a-z]*ning\\b",
-    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beg[a-z]*ning\\b)"},
+    between: {from: "\\bcash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beg[a-z]*ning\\b)"},
     pattern: "(?:net )?(?:effects?|impact) of (?:changes? in )?(?:foreign )?(?:currency )?exchange\\b.*|(?:net )?(?:foreign )?(?:currency )?exchange (?:rate )?(?:differences?|fluctuations?|gain|loss)\\b.* cash and cash equivalent.*|.*translation.* cash and cash equivalent.*"}
   financial.cash_acquired: {
     statement: cash_flow, lead: true, labels: ["cash and cash equivalents acquired on business combination"],
-    between: {from: "\\bnet cash\\b.*\\bfinancing activit", to: financial.cash_closing,
-              wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale)\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
+    between: {from: "\\bcash\\b.*\\bfinancing activit", to: financial.cash_closing,
+              wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale|account of scheme|scheme of (?:arrangement|merger|demerger|amalgamation))\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
   financial.cash_closing: {statement: cash_flow, headed_total: true,
                            labels: ["cash and cash equivalents at the end of the year", "cash and cash equivalents (closing)", "cash and cash equivalents (closing balance)"],
                            pattern: "(?:closing (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at end of year)?|(?:net |reconciliation of )?cash and (?:cash equivalent|bank balances?) (?:closing(?: balance)?|(?:(?:as )?(?:at|on) )?(?:end|close|closing)(?:(?: of)? year)?|(?:as )?at year end))"}

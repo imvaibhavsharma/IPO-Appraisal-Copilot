@@ -88,7 +88,7 @@ from app.pipeline.s5_validate.normalise import (
     unit_multiplier,
 )
 
-CODE_VERSION = "table_reader.5"
+CODE_VERSION = "table_reader.6"
 log = logging.getLogger(__name__)
 ACTOR = "system:s4_extract"
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
@@ -144,8 +144,9 @@ def normalise_label(label: str) -> str:
     return re.sub(r"\s*/\s*", "/", text)
 
 
-_NUMBERING = re.compile(r"^(?:\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2}(?:\.\d{1,2})*)\s*[.)]+\s*)+(?:[ivx]{1,5}\s+(?=[a-z]))?"
-                        r"|^\d{1,2}\s+(?=[a-z])")                  # "XIV.", "(a)", "I. I Revenue ..."
+_NUMBERING = re.compile(r"^\d{1,2}(?:\.\d{1,2})+\s+(?=[a-z])"
+                        r"|^(?:\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2}(?:\.\d{1,2})*)\s*[.)]+\s*)+(?:[ivx]{1,5}\s+(?=[a-z]))?"
+                        r"|^\d{1,2}\s+(?=[a-z])")                  # "2.1 Liabilities", "XIV.", "(a)", "I. I Revenue ..."
 _LETTERED = re.compile(r"^(?:[A-Z]|[IVX]{2,5})\s+(?=[A-Z][A-Za-z]{2,})")        # "C Profit Before Tax", "IX Other income"
 # "Current Assets (a) Inventories"; "and small enterprises (b) total outstanding dues of creditors other than ..."
 _ITEM_START = re.compile(r"(?<=[\s:])(?=\(?(?:[ivx]{1,5}|[a-z]|\d{1,2})[.)]\s*(?:[A-Z][a-z]|total outstanding dues))")
@@ -579,7 +580,8 @@ def _placed_lines(rows: list[Row], found: list[dict[str, int]], row_labels: RowL
         total = max((i for i, t in enumerate(texts) if here and _ACTIVITY_TOTAL.search(t)), default=0)
         for keys in found[:total]:
             keys.pop(key, None)
-        starts = [i for i, t in enumerate(texts) if above.search(t)] if here else []
+        starts = [i for i, t in enumerate(texts)
+                  if above.search(t) and (any(rows[i].cells) or t.startswith("net "))] if here else []
         if not starts:
             continue
         end = next((i for i in range(starts[-1] + 1, len(rows)) if below in found[i]), 0)
@@ -641,8 +643,10 @@ def _only_parts(rows: list[Row], fields: dict[int, tuple[str, ...]], row_labels:
     lines with a figure)}. Where none has one, the first dash says nil."""
     out: dict[int, tuple[str, set[int]]] = {}
     for i, key in [(i, k) for i, keys in fields.items() for k in keys if k in row_labels.one_part and not any(rows[i].cells)]:
-        end = next((j for j in range(i + 1, len(rows)) if j in fields), i)
-        parts = [j for j in range(i + 1, end) if any(rows[j].cells)] if row_labels.one_part[key] in fields.get(end, ()) else []
+        profit = {j for j in range(i + 1, len(rows)) if canonical_label(rows[j].label).startswith("profit before ")}
+        end = next((j for j in range(i + 1, len(rows)) if j in fields or j in profit), i)
+        ends = end in profit or row_labels.one_part[key] in fields.get(end, ())
+        parts = [j for j in range(i + 1, end) if any(rows[j].cells)] if ends else []
         for c in range(max((len(rows[j].cells) for j in parts), default=0)):
             printed = [j for j in parts if c < len(rows[j].cells) and is_value(rows[j].cells[c])]
             held = [j for j in printed if re.search(r"[1-9]", rows[j].cells[c])]
@@ -662,6 +666,10 @@ def _closes_section(rows: list[Row], i: int) -> bool:
         return False
     after = next((row for row in rows[i + 1:] if row.label), None)
     return after is None or not any(after.cells) or bool(re.match(r"(?:sub[\s-]?)?total\b", canonical_label(after.label)))
+
+
+_OPERATING_TOTAL = re.compile(r"cash (?:(?:(?:in|out)?flow|generated|provided|used|from|in|by|and|or|to) )+"
+                              r"operating activit(?:y|ies)")
 
 
 def _wordless_totals(rows: list[Row], found: list[dict[str, int]], row_labels: RowLabels, statement: str) -> None:
@@ -685,9 +693,11 @@ def _wordless_totals(rows: list[Row], found: list[dict[str, int]], row_labels: R
         if statement not in row_labels.statement_of[key] or any(key in keys for keys in found):
             continue
         texts = [canonical_label(row.label) for row in rows]
-        end = next((i for i, row in enumerate(rows) if not any(row.cells) and heading.search(texts[i])), 0)
+        end = next((i for i, row in enumerate(rows) if (m := heading.search(texts[i])) and (
+            not any(row.cells) or re.match(r"\w* (?!net\b)[a-z]{3}", texts[i][m.end():]))), 0)     # or its first line run into it
         start = max((i for i in range(end) if any(rows[i].cells) and since.search(texts[i])), default=end)
-        if end - start > 2 and not rows[end - 1].label and any(rows[end - 1].cells) \
+        if end - start > 2 and (not rows[end - 1].label or _OPERATING_TOTAL.fullmatch(split_label(texts[end - 1])[0])) \
+                and any(rows[end - 1].cells) \
                 and adds_up(rows[start:end - 1], rows[end - 1]):
             found[end - 1][key] = 0
     for key, (heading, over) in row_labels.sum_below.items():

@@ -356,3 +356,11 @@ def test_contents_without_any_leaders():
     assert index == 0 and len(entries) == 13
     assert entries[3] == TocEntry("THE OFFER", "87")
     assert entries[11] == TocEntry("MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION", "360")
+
+
+@pytest.mark.parametrize("title, label", [
+    ("RESTATED FINANCIAL INFORMAION", "Restated financial information"),                # Ardee
+    ("CAPITAL STRUCTRE", "Capital structure"), ("RISK FACTOR", "Risk factors"),
+    ("RISK FACTIONS", None), ("DIVIDEND POLICY", None)])
+def test_a_heading_with_one_letter_wrong_is_that_heading(title, label):
+    assert CAT.label(title) == label

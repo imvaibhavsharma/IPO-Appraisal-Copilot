@@ -778,7 +778,8 @@ def test_the_definitions_settle_the_name_and_give_the_office_the_cover_does_not(
     assert (got["issuer.legal_name"].value, got["issuer.legal_name"].page_index) == ("Example Foods Limited", 3)
     assert got["issuer.cin"].value == CIN
     # the last short form of the first column runs into the name of the second; a name's own first word stays
-    for before, name in (("EFL Example Foods Limited", "Example Foods Limited"), ("BLS Foods Limited", "BLS Foods Limited")):
+    for before, name in (("EFL Example Foods Limited", "Example Foods Limited"), ("BLS Foods Limited", "BLS Foods Limited"),
+                         ("Example Example Foods Limited", "Example Foods Limited")):
         runs_in = page(f"“our Company” / the Issuer / {before}, a public limited company incorporated under the Companies Act",
                        index=3, section=None)
         got = by_field(extract_document("rhp", [page(f"CORPORATE IDENTITY NUMBER: {CIN}"), runs_in]))
@@ -889,6 +890,7 @@ def test_pre_issue_shares_in_each_printed_form(text, shares):
 
 @pytest.mark.parametrize("row, held, pct", [
     ("(A) Promoters & Promoter Group 12 1,298,109,44 5 - - 1,298,109,44 5 74.67", "1298109445", "0.7467"),
+    ("(A) Promoter & Promoter Group% 20 101,021,0 30 - - 101,021,03 0 95.61%", "101021030", "0.9561"),        # Lohia
     ("(A) Promoter s and Promoter Group(1) 7 6,618,363,000 Nil Nil 6,618,363,000 100.00", "6618363000", "1"),
     ("(A) Promoter and Promoters’ Group 9* 41,00,000 0 0 41,00,000 82.00% 41,00,000", "4100000", "0.82"),
     ("(A) Promoter and Promoter Group 3 19,28 0, 000 - - 19,280, 000 28.26", "19280000", "0.2826"),
@@ -1332,3 +1334,31 @@ def test_a_foreign_companys_form_in_a_list_in_capitals():
               "Type Offer for Sale size")
     [names] = [c.value for c in r.candidates if c.field_name == "issuer.promoters"]
     assert len(names) == 3 and names[0] == "Asha Rao"
+
+
+def test_an_and_inside_the_first_companys_name():
+    """Waterways: only the list's last "and" separates names, also where a person comes last."""
+    assert name_list("GLOBAL SHIPPING AND LEISURE LIMITED AND RAJESH HOTWANI") == ["Global Shipping and Leisure Limited",
+                                                                                  "Rajesh Hotwani"]
+    assert name_list("ALPHA LIMITED AND ASHA RAO") == ["Alpha Limited", "Asha Rao"]
+    assert len(name_list("ASHA RAO AND VIKRAM SHAH AND RAJESH HOTWANI")) == 3
+
+
+def test_the_business_a_lead_manager_took_over_is_not_a_second_manager():
+    from app.pipeline.s4_extract.text_fields import _lead_managers
+    assert _lead_managers("Centrum Broking Limited (as successor to the Merchant Banking Business of Centrum Capital Limited)"
+                          ) == ["Centrum Broking Limited"]
+
+
+def test_the_offer_paragraph_is_read_where_the_table_cannot_be():
+    """Knack's offer table runs its columns into each other; the sentence on the next page says the same."""
+    said = ("INITIAL PUBLIC OFFERING OF UP TO [●] EQUITY SHARES OF FACE VALUE OF ₹ 10 EACH COMPRISING OF A FRESH ISSUE OF",
+            "UP TO [●] EQUITY SHARES, AGGREGATING UP TO ₹ 3,800.00 MILLION (THE “FRESH ISSUE”) AND AN OFFER FOR SALE OF",
+            "UP TO",
+            "3,500,000 EQUITY SHARES, AGGREGATING UP TO ₹ [●] MILLION BY THE SELLING SHAREHOLDERS")
+    got = {k: v.value for k, v in by_field(cover(*said)).items() if k.startswith("issue.")}
+    assert got == {"issue.type": "both", "issue.fresh_issue_amount": D("3800000000"), "issue.ofs_shares": D("3500000")}
+    table = _offer("Fresh Issue and Offer for Sale", "Up to 100 Equity Shares of face value of ₹10 each",
+                   "Up to 50 Equity Shares of face value of ₹10 each", "Up to 150 Equity Shares of face value of ₹10 each")
+    r = extract_document("rhp", [table, page(*said, index=1)])       # the table comes first, and nothing is read twice
+    assert [c.rule for c in r.candidates if c.field_name == "issue.type"] == ["cover.offer_row"]

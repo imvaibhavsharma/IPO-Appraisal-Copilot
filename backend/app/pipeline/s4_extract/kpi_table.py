@@ -17,10 +17,10 @@ values per period and reporting basis.
   end to end: "Adjusted EBITDA", "EBITDA margin", "Tangible net worth" and "Average net worth" are other lines.
 - ROE and return on net worth are two definitions. Where the document prints both, ROE is the one read as ROE; return on
   net worth is read as ROE only where no ROE is printed.
-- Unit: a ratio needs a percent sign in its cell, its unit cell or its label, and is stored as a ratio ("14.54" under
-  "%" is 0.1454; "(4.31%)*" is -0.0431, as printed: a stub is not annualised, and the "*" note is kept). An amount needs
-  a currency unit in its unit cell, its label or the table's own note, or statements in one unit that print at least
-  three of the table's figures for the same dates. Never assumed.
+- Unit: a ratio needs a percent sign, or the word "times", in its cell, its unit cell or its label, and is stored as a
+  ratio ("14.54" under "%" is 0.1454; "0.92" under "Times" is 0.92; "(4.31%)*" is -0.0431, as printed: a stub is not
+  annualised, and the "*" note is kept). An amount needs a currency unit in its unit cell, its label or the table's own
+  note, or statements in one unit that print at least three of the table's figures for the same dates. Never assumed.
 - Column: the period from the header (table_reader.column_periods) and the reporting basis from the document's own
   statements (period_basis.column_bases; Tonbo: FY2024 standalone, later periods consolidated). A column headed by a
   date alone ("June 30, 2026") or "as of" a date is that date for net worth and the period ending on it, counted from
@@ -44,7 +44,7 @@ from functools import partial
 
 from app.core.errors import NormalisationError
 from app.models.enums import PeriodType
-from app.pipeline.s2_parse.tables import HEADER_WORDS, Table, find_unit, without_unit
+from app.pipeline.s2_parse.tables import HEADER_WORDS, Row, Table, find_unit, without_unit
 from app.pipeline.s4_extract.period_basis import BasisStatement, column_bases
 from app.pipeline.s4_extract.statement_pages import printed_lines
 from app.pipeline.s4_extract.table_reader import (
@@ -62,7 +62,7 @@ from app.pipeline.s4_extract.table_reader import (
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
 
-CODE_VERSION = "kpi_table.4"
+CODE_VERSION = "kpi_table.5"
 SECTIONS = frozenset({"Offer document summary", "Basis for offer price", "Other financial information", "Our business",
                       "Regulatory disclosures"})
 ROE, ROCE = "financial.roe_printed", "financial.roce_printed"
@@ -143,6 +143,21 @@ def _is_units_column(header: Iterable[str]) -> bool:
     return _UNITS_HEADER.fullmatch(" ".join(re.findall(r"[a-z]+", " ".join(header).lower()))) is not None
 
 
+def _without_serials(rows: list[Row]) -> list[Row]:
+    """The rows without the serial number that stands between the two lines of a wrapped label ("Return on capital 9
+    employed", Knack): only where every row with figures so far carries the next number, from 1, four rows at least."""
+    out, n = [], 1
+    for row in rows:
+        words = row.label.split()
+        if any(row.cells):
+            if str(n) not in words:
+                break
+            words.remove(str(n))
+            row, n = replace(row, label=" ".join(words)), n + 1
+        out.append(row)
+    return [*out, *rows[len(out):]] if n > 4 else rows
+
+
 def _own_columns(table: Table, statements: list[BasisStatement], kind: str) -> tuple[dict, dict]:
     """The issuer's period columns and their bases, or nothing where the table compares it with others. `kind` says how
     a date printed alone reads: "stock" (as at that date) or "flow" (the period ending on it)."""
@@ -169,7 +184,7 @@ def read_kpi_table(table: Table, statements: Iterable[BasisStatement]) -> ReadRe
         return out
     units_col = next((c for c, h in enumerate(table.columns) if c and _is_units_column(h)), None)
     first = min(columns["flow"][0])
-    for row in table.rows:
+    for row in _without_serials(table.rows):
         cells = [row.label, *row.cells]                       # column 0 is the label column
         printed = [x for c, x in enumerate(cells[:first]) if c != units_col]
         key = _field_for(_label_text(printed))
@@ -179,6 +194,7 @@ def read_kpi_table(table: Table, statements: Iterable[BasisStatement]) -> ReadRe
         unit_text = cells[units_col] if units_col is not None and units_col < len(cells) else ""
         label = " ".join(p for p in printed if p)
         percent = "%" in unit_text or "%" in label
+        times = not percent and re.search(r"\btimes\b", f"{unit_text} {label}", re.I) is not None
         unit = find_unit(unit_text) or find_unit(label) or (None if percent else table.unit)
         field = ROE if key == "ronw" else key
         for c, period in sorted(periods.items()):
@@ -212,11 +228,12 @@ def read_kpi_table(table: Table, statements: Iterable[BasisStatement]) -> ReadRe
                     continue
                 value, printed_unit, base = n.value * multiplier, unit, "INR"
             else:
-                if n.kind != NumberKind.PERCENT and not percent:
+                if n.kind != NumberKind.PERCENT and not percent and not times:
                     issue(f"{label!r}: {raw!r} is not printed as a percentage")
                     continue
-                value = n.value if n.kind == NumberKind.PERCENT else n.value * Decimal("0.01")
-                printed_unit, base = "%", "ratio"
+                whole = n.kind == NumberKind.PERCENT or times
+                value = n.value if whole else n.value * Decimal("0.01")
+                printed_unit, base = "times" if times and n.kind != NumberKind.PERCENT else "%", "ratio"
             if (field in _AT_A_DATE) != (period.type == PeriodType.AS_ON):
                 try:
                     period = parse_period(f"{period.end:%d %B %Y}", statement="stock" if field in _AT_A_DATE else "flow")
