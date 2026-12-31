@@ -4,7 +4,8 @@ Reads the offer document's printed key performance indicators: ROE and ROCE, whi
 values per period and reporting basis.
 
 - Tables: the KPI tables of the sections that print them under SEBI ICDR (Basis for offer price; Other financial
-  information, with management's discussion; Our business), and the eligibility table of the regulatory disclosures,
+  information, with management's discussion; Our business), the selected figures of the offer document's summary, which
+  print the net worth of every period, and the eligibility table of the regulatory disclosures,
   which prints the net worth of the last three full years as restated (ICDR regulation 6(1): a source of its own,
   beside the KPI table). Only the issuer's own table is read: every column must be a period, a unit, a note or a
   spacer. A column that names anything else is a comparison with listed peers, and so is a table that prints one period
@@ -18,7 +19,8 @@ values per period and reporting basis.
   net worth is read as ROE only where no ROE is printed.
 - Unit: a ratio needs a percent sign in its cell, its unit cell or its label, and is stored as a ratio ("14.54" under
   "%" is 0.1454; "(4.31%)*" is -0.0431, as printed: a stub is not annualised, and the "*" note is kept). An amount needs
-  a currency unit in its unit cell, its label or the table's own note. Never assumed.
+  a currency unit in its unit cell, its label or the table's own note, or statements in one unit that print at least
+  three of the table's figures for the same dates. Never assumed.
 - Column: the period from the header (table_reader.column_periods) and the reporting basis from the document's own
   statements (period_basis.column_bases; Tonbo: FY2024 standalone, later periods consolidated). A column headed by a
   date alone ("June 30, 2026") or "as of" a date is that date for net worth and the period ending on it, counted from
@@ -36,6 +38,7 @@ Status:   done (see docs/file-ownership.md)
 
 import re
 from collections.abc import Iterable
+from dataclasses import replace
 from decimal import Decimal
 from functools import partial
 
@@ -48,17 +51,20 @@ from app.pipeline.s4_extract.table_reader import (
     ReadIssue,
     ReadResult,
     TableCandidate,
+    Units,
     another_basis,
     another_company,
     column_periods,
     header_text,
     or_issue,
     pro_forma,
+    unit_elsewhere,
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
 
-CODE_VERSION = "kpi_table.3"
-SECTIONS = frozenset({"Basis for offer price", "Other financial information", "Our business", "Regulatory disclosures"})
+CODE_VERSION = "kpi_table.4"
+SECTIONS = frozenset({"Offer document summary", "Basis for offer price", "Other financial information", "Our business",
+                      "Regulatory disclosures"})
 ROE, ROCE = "financial.roe_printed", "financial.roce_printed"
 _EBITDA = r"(?:ebitda|ebidta|earnings before interest tax depreciation and amorti[sz]ation(?: expenses?)?)"
 _REVENUE = r"(?:total )?revenue(?: from operations)?"
@@ -248,8 +254,10 @@ def _peer_named(t: Table, issuer: str | None) -> str | None:
 
 
 def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *,
-                    issuer: str | None = None) -> ReadResult:
-    """Every indicator table of the document. issuer: its legal name, to leave another company's tables alone."""
+                    issuer: str | None = None, units: Units | None = None) -> ReadResult:
+    """Every indicator table of the document. issuer: its legal name, to leave another company's tables alone. units:
+    what the statements said of their figures (ReadResult.units): a table printed without a unit takes the one of the
+    statements that print at least three of its figures for the same dates, and says so."""
     statements = list(statements)
     out = ReadResult()
     compared = None                                        # the last page of the comparison with the peers
@@ -259,7 +267,13 @@ def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement
         if compared is not None and 0 <= t.page_index - compared <= _PEER_REACH and issuer and _peer_named(t, issuer):
             continue
         if not another_company(t.heading, issuer) and not pro_forma(t):
-            out.extend(or_issue(partial(read_kpi_table, t, statements), t, ROE))
+            shown = unit_elsewhere(t, units) if units and not t.unit else None
+            read = or_issue(partial(read_kpi_table, replace(t, unit=shown[0]) if shown else t, statements), t, ROE)
+            if shown:
+                note = f"unit not printed here: the same figures stand in {shown[0]} on PDF page {shown[1] + 1}"
+                read.candidates = [replace(c, notes=(*c.notes, note)) if c.unit_as_printed == shown[0] else c
+                                   for c in read.candidates]
+            out.extend(read)
     roe = {(c.period.label, c.basis) for c in out.candidates
            if c.field_name == ROE and "printed as return on net worth" not in c.notes}
     if roe:                                                   # the document prints ROE itself

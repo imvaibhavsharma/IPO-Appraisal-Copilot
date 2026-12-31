@@ -68,6 +68,7 @@ def parse_number(raw: str) -> ParsedNumber:
     if s.lower() in _NA:                                   # e.g. "₹[●]" on an RHP cover
         return ParsedNumber(raw, NumberKind.NOT_AVAILABLE, None, tuple(notes))
 
+    s = re.sub(r"(?<=\d)([*#^†‡]+)(%\)?)$", r"\2\1", s)         # "17.75*%": the symbol before the sign
     m = re.search(r"\s*([*#^†‡]+|(?<=[\d%)])[*#^†‡$@]+)$", s)      # trailing footnote symbols: "9.69%$"
     if m:
         notes.append(m.group(1))
@@ -217,7 +218,7 @@ def _as_on(end: date) -> Period:
     return Period(PeriodType.AS_ON, None, end, None, f"As at {end:%d-%b-%Y}")
 
 
-_WORD_MONTHS = {"three": 3, "six": 6, "nine": 9, "twelve": 12}
+_WORD_MONTHS = {w: n for n, w in enumerate("one two three four five six seven eight nine ten eleven twelve".split(), 1)}
 _FY = re.compile(r"^(?:fy|f\.y\.|fiscal(?: year)?|financial year)\s*(\d{4}|\d{2})(?:\s*[-–/]\s*(\d{4}|\d{2}))?$")
 
 
@@ -241,7 +242,7 @@ def parse_period(raw: str, statement: Literal["flow", "stock"] | None = None, fy
         end = parse_date(m.group(1))
         return fiscal_year(end.year, end.month)
 
-    m = re.match(r"^(three|six|nine|twelve|\d{1,2})[- ]months?(?: period)? ended (.+)$", s)
+    m = re.match(rf"^({'|'.join(_WORD_MONTHS)}|\d{{1,2}})[- ]months?(?: period)? ended (.+)$", s)
     if m:
         months = _WORD_MONTHS.get(m.group(1)) or int(m.group(1))
         return _stub(parse_date(m.group(2)), months)

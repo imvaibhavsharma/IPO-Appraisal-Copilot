@@ -229,21 +229,57 @@ companies:
 # only if the readers are changed after heldout3. Each sealed set is run once, on frozen code, and that first run is the
 # number reported. RHPs of 2025 are read without keys, to find layouts the readers miss.
 sealed:
-  - {slug: ardee-industries, position: 2, split: heldout3, filed: 2026-07-28, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/ardee-industries-limited-rhp_103086.html"}
-  - {slug: mv-electrosystems, position: 4, split: heldout3, filed: 2026-07-24, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/mv-electrosystems-limited-rhp_103053.html"}
-  - {slug: xtranet-technologies, position: 6, split: heldout3, filed: 2026-07-20, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/xtranet-technologies-limited-rhp_102940.html"}
-  - {slug: lohia-corp, position: 8, split: heldout3, filed: 2026-07-17, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/lohia-corp-limited-rhp_102936.html"}
-  - {slug: laser-power, position: 10, split: heldout3, filed: 2026-07-10, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/laser-power-and-infra-limited-rhp_102750.html"}
-  - {slug: sbi-funds, position: 12, split: heldout3, filed: 2026-07-08, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/sbi-funds-management-limited-rhp_102746.html"}
-  - {slug: knack-packaging, position: 14, split: heldout3, filed: 2026-06-24, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/knack-packaging-limited-rhp_102348.html"}
-  - {slug: waterways-leisure, position: 16, split: heldout3, filed: 2026-06-19, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/waterways-leisure-tourism-limited-rhp_102226.html"}
-  - {slug: turtlemint-fintech, position: 18, split: heldout3, filed: 2026-06-15, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/turtlemint-fintech-solutions-limited-rhp_102389.html"}
-  - {slug: hexagon-nutrition, position: 20, split: reserve3, filed: 2026-06-04, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/hexagon-nutrition-limited-rhp_101824.html"}
-  - {slug: powerica, position: 22, split: reserve3, filed: 2026-03-17, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/powerica-limited-rhp_100434.html"}
-  - {slug: central-mine, position: 24, split: reserve3, filed: 2026-03-12, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/central-mine-planning-and-design-institute-limited-rhp_100326.html"}
-  - {slug: innovision, position: 26, split: reserve3, filed: 2026-03-04, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/innovision-limited-rhp_100105.html"}
-  - {slug: sedemac-mechatronics, position: 28, split: reserve3, filed: 2026-02-25, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/sedemac-mechatronics-limited-rhp_100355.html"}
-  - {slug: clean-max, position: 30, split: reserve3, filed: 2026-02-16, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/clean-max-enviro-energy-solutions-limited-rhp_99785.html"}
-  - {slug: pngs-reva, position: 32, split: reserve3, filed: 2026-02-10, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/pngs-reva-diamond-jewellery-limited-rhp_99676.html"}
-  - {slug: shadowfax-technologies, position: 34, split: reserve3, filed: 2026-01-13, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/shadowfax-technologies-limited-rhp_99123.html"}
-  - {slug: amagi-media, position: 36, split: reserve3, filed: 2026-01-07, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/amagi-media-labs-limited_100074.html"}
+  - {slug: ardee-industries, position: 2, split: heldout3, filed: 2026-07-28, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/ardee-industries-limited-rhp_103086.html",
+     company: "Ardee Industries Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785298785882.pdf",
+     sha256: 4145e4e8e645d426563c67fd5508f4374a79aa1446c76c69ba3f33ee42ea8bc7}
+  - {slug: mv-electrosystems, position: 4, split: heldout3, filed: 2026-07-24, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/mv-electrosystems-limited-rhp_103053.html",
+     company: "MV Electrosystems Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785220036107.pdf",
+     sha256: f2e4e416c6ce809a4594004787f65342bdc5a61defcae0d13886bb9ece1eb159}
+  - {slug: xtranet-technologies, position: 6, split: heldout3, filed: 2026-07-20, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/xtranet-technologies-limited-rhp_102940.html",
+     company: "Xtranet Technologies Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784525652234.pdf",
+     sha256: d332d574be4ab662ad4fb0ec83a86ce0f9a186dbfc7b45c0a9b9583a171fc1ea}
+  - {slug: lohia-corp, position: 8, split: heldout3, filed: 2026-07-17, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/lohia-corp-limited-rhp_102936.html",
+     company: "Lohia Corp Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784522939812.pdf",
+     sha256: 64330473dbe4c36cc3812537006f375a2d56987a856db6ccaf97b395d06ae97f}
+  - {slug: laser-power, position: 10, split: heldout3, filed: 2026-07-10, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/laser-power-and-infra-limited-rhp_102750.html",
+     company: "Laser Power & Infra Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783666887627.pdf",
+     sha256: 7afe3c4cad1588fa0ac381c54ed4d41a0dfc6ec1ce1e833299d026e1da8d69f8}
+  - {slug: sbi-funds, position: 12, split: heldout3, filed: 2026-07-08, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/sbi-funds-management-limited-rhp_102746.html",
+     company: "SBI Funds Management Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783660646377.pdf",
+     sha256: 1e41a7e632eaac29ac8e64e4fa006d8da01568c5f26ec9fd7f1452477beb1b99}
+  - {slug: knack-packaging, position: 14, split: heldout3, filed: 2026-06-24, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/knack-packaging-limited-rhp_102348.html",
+     company: "Knack Packaging Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782280802990.pdf",
+     sha256: 81cb50085187ae330f698e959942741fd8433802b68d3cab1830dd0e6b195044}
+  - {slug: waterways-leisure, position: 16, split: heldout3, filed: 2026-06-19, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/waterways-leisure-tourism-limited-rhp_102226.html",
+     company: "Waterways Leisure Tourism Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1781847582286.pdf",
+     sha256: a1aaeee1fac9c69e0cf92f358c0acc6df49d2b18f8c5408d25b65be8f3ecda8c}
+  - {slug: turtlemint-fintech, position: 18, split: heldout3, filed: 2026-06-15, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/turtlemint-fintech-solutions-limited-rhp_102389.html",
+     company: "Turtlemint Fintech Solutions Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782360046043.pdf",
+     sha256: f65a41e576375d21056f77fd78f52e9b81831307f94bec447be15777edeb6ef1}
+  - {slug: hexagon-nutrition, position: 20, split: reserve3, filed: 2026-06-04, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/hexagon-nutrition-limited-rhp_101824.html",
+     company: "Hexagon Nutrition Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1780547829190.pdf",
+     sha256: df580b1c78cf534fdc4a5c18313561c24fe633bf89fb842af44a01ef4a3aebaa}
+  - {slug: powerica, position: 22, split: reserve3, filed: 2026-03-17, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/powerica-limited-rhp_100434.html",
+     company: "Powerica Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773810485107.PDF",
+     sha256: d357838f19500e6d351e52952144223848c4c7f6eeeaad28b1f194a5eef6f3a1}
+  - {slug: central-mine, position: 24, split: reserve3, filed: 2026-03-12, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/central-mine-planning-and-design-institute-limited-rhp_100326.html",
+     company: "Central Mine Planning & Design Institute Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773394311147.pdf",
+     sha256: d667d9f54525ca39ff025d17315b3481aeca829932411d50ad7a5727265dc049}
+  - {slug: innovision, position: 26, split: reserve3, filed: 2026-03-04, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/innovision-limited-rhp_100105.html",
+     company: "Innovision Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772604652364.pdf",
+     sha256: fd688afaf17a65ab6112a752ea2c7d6201df34b0422c2d3465d36b6986aa4bec}
+  - {slug: sedemac-mechatronics, position: 28, split: reserve3, filed: 2026-02-25, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/sedemac-mechatronics-limited-rhp_100355.html",
+     company: "SEDEMAC Mechatronics Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773656117962.PDF",
+     sha256: 4ec25df6a5052b39aea0be71a24d518c5aec62ef7f642e578476ac41d5a3e256}
+  - {slug: clean-max, position: 30, split: reserve3, filed: 2026-02-16, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/clean-max-enviro-energy-solutions-limited-rhp_99785.html",
+     company: "Clean Max Enviro Energy Solutions Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1771319140347.pdf",
+     sha256: 2a7c8f4e4dcb6631e0dce2ee481b3813b701ecc6d066898e6cc5c82a44d8ec12}
+  - {slug: pngs-reva, position: 32, split: reserve3, filed: 2026-02-10, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/pngs-reva-diamond-jewellery-limited-rhp_99676.html",
+     company: "PNGS Reva Diamond Jewellery Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1770784868359.pdf",
+     sha256: 6ecf4276d9eeca5584d0f1998b4cfacedbfdd3386cf2137dc80befcb676af2f1}
+  - {slug: shadowfax-technologies, position: 34, split: reserve3, filed: 2026-01-13, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/shadowfax-technologies-limited-rhp_99123.html",
+     company: "Shadowfax Technologies Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1768800907928.pdf",
+     sha256: c4436866125db2095b80ae96419e4e1b44cbe9a64b12d5164bcf97e5d6cda002}
+  - {slug: amagi-media, position: 36, split: reserve3, filed: 2026-01-07, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/amagi-media-labs-limited_100074.html",
+     company: "Amagi Media Labs Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772446749552.pdf",
+     sha256: e2de93dd8a70d9d1ae9306a4653b21fbd9c9d50b7883202b3ec8330514a79a47}

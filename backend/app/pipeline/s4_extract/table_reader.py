@@ -88,7 +88,7 @@ from app.pipeline.s5_validate.normalise import (
     unit_multiplier,
 )
 
-CODE_VERSION = "table_reader.4"
+CODE_VERSION = "table_reader.5"
 log = logging.getLogger(__name__)
 ACTOR = "system:s4_extract"
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
@@ -169,6 +169,8 @@ _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
     (r"\bperiod\b|\b(?:financial|fiscal)\s+year\b", "year"),
     (r"\bincome[\s-]*tax(?:es)?\b|\btax(?:es|ation)\b", "tax"),
     (r"\btax expenses\b", "tax expense"),
+    (r"^(profit before tax(?: \([^()]*\))?) tax expense$", r"\1"),      # the heading of the next lines, run into it
+    (r"\bcash\s*/\s*cash equivalent", "cash and cash equivalent"),
     (r"^(total expenses?) profit .*$", r"\1"),                         # the next line's label, run into it (NTPC Green)
     (r"\bcontinued operation", "continuing operation"),
     (r"\bsub[\s-]*total \((equity|(?:non-)?current liabilities|(?:non-)?current assets)\)", r"total \1"),
@@ -444,7 +446,7 @@ def _eps_lines(rows: list[Row], found: list[dict[str, int]], row_labels: RowLabe
         text = _flat(canonical_label(row.label))
         own = bool(_EPS_LINE.search(text))
         if not own and not (block and _EPS_WORDS.fullmatch(text)):
-            if any(row.cells):
+            if any(row.cells) or _EPS_OTHER.search(text):  # "Weighted average number of equity shares": Basic, Diluted
                 scope, block = None, False
             continue
         if _EPS_OTHER.search(text):
@@ -653,9 +655,10 @@ _PLAIN_TOTAL = re.compile(r"(?:sub[\s-]?)?total")
 
 
 def _closes_section(rows: list[Row], i: int) -> bool:
-    """Whether a row that says only "Sub total (D)" or "Total" ends its section: what follows is a heading, another
-    total or nothing, never one more line of it."""
-    if not _PLAIN_TOTAL.fullmatch(split_label(canonical_label(rows[i].label))[0]):
+    """Whether a row that says only "Sub total (D)", "Total" or "(B)" (Concord) ends its section: what follows is a
+    heading, another total or nothing, never one more line of it."""
+    if not _PLAIN_TOTAL.fullmatch(split_label(canonical_label(rows[i].label))[0]) \
+            and not re.fullmatch(r"\([A-Z]\)", rows[i].label.strip()):
         return False
     after = next((row for row in rows[i + 1:] if row.label), None)
     return after is None or not any(after.cells) or bool(re.match(r"(?:sub[\s-]?)?total\b", canonical_label(after.label)))
@@ -915,6 +918,7 @@ def load_field_types(path: Path | None = None) -> dict[str, str]:
 _D = DATE_PATTERN
 _FY = r"(?:fiscals?(?:\s+years?)?|f\.?\s?y\.?|financial\s+years?)"
 _WORD_LENGTHS = {"quarter": 3, "half": 6}
+_MONTHS_IN_WORDS = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
 
 
 def _fiscal(first: str, last: str | None) -> str:
@@ -941,12 +945,12 @@ _PERIOD_PHRASES = [  # (pattern, how the match becomes a parse_period input)
     (re.compile(r"\byears?\s*,?\s*ended\s*,?\s+((?:19|20)\d{2})(?![\d,])"), lambda m: ("fy" + m.group(1), None)),
     (
         re.compile(
-            rf"\b(three|six|nine|twelve|\d{{1,2}})[\s-]*months?(?:['’]s?)?(?:[\s-]+periods?)?\s*,?\s*(?:end(?:ed|ing)\s*,?\s*(?:on\s+)?)?({_D})"
+            rf"\b({_MONTHS_IN_WORDS}|\d{{1,2}})[\s-]*months?(?:['’]s?)?(?:[\s-]+periods?)?\s*,?\s*(?:end(?:ed|ing)\s*,?\s*(?:on\s+)?)?({_D})"
         ),
         lambda m: (f"{m.group(1)} months ended {m.group(2)}", None),
     ),
     (
-        re.compile(rf"\b(quarter|half)(?:[\s-]+year)?(?:ly)?(?:\s+period)?\s+ended\s*,?\s*(?:on\s+)?({_D})"),
+        re.compile(rf"\b(quarter|half)s?(?:[\s-]+year)?(?:ly)?(?:\s+period)?\s+ended\s*,?\s*(?:on\s+)?({_D})"),
         lambda m: (f"{_WORD_LENGTHS[m.group(1)]} months ended {m.group(2)}", None),
     ),
     (re.compile(rf"\b(?:from\s+)?({_D})\s+(?:to|till|until)\s+({_D})"), lambda m: (m.group(0), "range")),
@@ -1000,6 +1004,9 @@ _FILLER = HEADER_WORDS | {
     "statement",
     "statements",
     "pertaining",
+    "or",
+    "quarters",
+    *_MONTHS_IN_WORDS.split("|"),
 }
 # A column of another set of figures: after the offer, pro forma, a growth rate, or the unit of measure.
 _ANOTHER_BASIS = re.compile(r"\bas\s+adjusted\b|\bpost[\s-]*(?:offer|issue|ipo)\b|\bpro\s?-?\s?forma\b|\bcagr\b"
@@ -1244,6 +1251,25 @@ def _plain_total(table: Table) -> dict[int, tuple[Row, int]]:
     return out
 
 
+def _headings_apart(rows: list[Row], row_labels: RowLabels, statement: str) -> list[Row]:
+    """The heading of the next section run into the total above it ("Total non-current liabilities Current liabilities",
+    Swara Baby) as a line of its own again: without it the next section's lines would belong to the one before."""
+    headings = list(row_labels.sections.get(statement, {}).values())
+    labels = {k: v for k, v in row_labels.labels.items() if statement in row_labels.statement_of[k]}
+    out = []
+    for row in rows:
+        words = row.label.split() if any(row.cells) and re.match(r"(?:sub[\s-]?)?total\b", canonical_label(row.label)) else []
+        for k in range(2, len(words)):
+            total, heading = " ".join(words[:k]), split_label(canonical_label(" ".join(words[k:])))[0]
+            if any(h.fullmatch(heading) for h in headings) and match_fields(total, labels, row_labels.suffixes):
+                out += [replace(row, label=total), replace(row, label=" ".join(words[k:]), cells=[""] * len(row.cells),
+                                                           boxes=[None] * len(row.boxes))]
+                break
+        else:
+            out.append(row)
+    return out
+
+
 def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels: RowLabels | None = None,
                field_types: dict[str, str] | None = None, only: Iterable[str] | None = None,
                statement: str | None = None) -> ReadResult:
@@ -1266,6 +1292,7 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                         f"{row.label!r}: the table's statement (balance sheet, P&L, cash flow or other financial "
                         "information) is not known from its title or rows; not read"))
         return out
+    table = replace(table, rows=_headings_apart(table.rows, row_labels, statement))
     kind_of_date = {"balance_sheet": "stock", "profit_and_loss": "flow", "cash_flow": "flow"}.get(statement)
     periods = column_periods(table.columns, statement=kind_of_date)
     ends = {c: p.end for c, p in periods.items() if p is not None}
@@ -1362,9 +1389,14 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                 out.candidates.append(TableCandidate(
                     key, value, raw, unit, _BASE_UNIT[kind], period, cb.basis, row.page_index, box,
                     (*row.groups, row.label, *header), cb.source, tuple(cb.evidence_pages), (*number.notes, *noted)))
+    made = {(c.period, c.basis) for c in out.candidates if c.field_name == "financial.pat" and c.value}
+    out.candidates = [c for c in out.candidates
+                      if not (c.field_name == "financial.pat_attributable_to_owners" and (c.period, c.basis) in made
+                              and c.raw_text.strip() in _DASHES)]
     return out
 
 
+_DASHES = frozenset("-–—")                             # under a profit, "-" for the owners says it was not split (Jinkushal)
 _LOOKS_LIKE = 3                                        # different lines of one statement an untitled table must print
 
 
@@ -1417,11 +1449,22 @@ def _name_words(name: str) -> set[str]:
     return {w for w in re.findall(r"[^\W_]{2,}", name.lower())} - _COMMON_NAME_WORDS
 
 
+# "Summary of selected Financial Information of Pace Renewable Energies Private Limited" (Pace Digitek, on a subsidiary)
+_FIGURES_OF = re.compile(
+    r"\bfinancial (?:information|statements?|data|results|performance) of "
+    r"(?:our (?:[\w-]+ ){0,4}?subsidiar(?:y|ies),? )?"
+    r"((?:(?!(?:and|of|for|as|our|the)\b)[^\W_][\w&.’'()-]* ){1,7}?)(?:private |pvt\.? )?(?:limited|ltd)\b", re.I)
+
+
 def another_company(text_above: str, issuer: str | None) -> str | None:
     """The company named in the lines above a table when it is not the issuer: a prospectus may also print the accounts
     of a subsidiary, or a listed peer's indicators. Only a line that is nothing but one company's name counts, not a
-    sentence that mentions one, and only a name that shares no word of its own with the issuer's."""
+    sentence that mentions one, and only a name that shares no word of its own with the issuer's; or the company whose
+    financial information the lines say it is, whatever words the two names share."""
     own = _name_words(issuer or "")
+    of = [m.group(1).strip() for m in _FIGURES_OF.finditer(" ".join(text_above.split()))]
+    if own and of and (named := _name_words(of[-1])) and named - own and own - named:
+        return of[-1]
     names = [m.group(1) for line in text_above.split("\n") if (m := _COMPANY_LINE.match(line.strip()))
              and all(_NAME_WORD.match(w) for w in m.group(1).split())
              and not re.search(r"\b(?:limited|ltd)\b", m.group(1), re.I)]
@@ -1449,6 +1492,15 @@ def _printed_units(todo: list[tuple[Table, str | None]], known: Units) -> Units:
     return printed
 
 
+def unit_elsewhere(table: Table, printed: Units) -> tuple[str, int] | None:
+    """The unit, and the page that names it, of the statements that print the same figures for the same dates. None
+    with fewer than three figures in common, or figures in common with statements in two units."""
+    shared = [units for f in _figures(table) if (units := printed.get(f))]
+    if len(shared) < _SAME_FIGURES or len({u for units in shared for u in units}) != 1:
+        return None
+    return next(iter(shared[0].items()))
+
+
 def _units_shown_elsewhere(todo: list[tuple[Table, str | None]], printed: Units) -> list[tuple[Table, str | None, str | None]]:
     """A statement printed without a unit note takes the unit of the statements that print the same figures for the
     same dates (the profit a cash flow starts from is the profit and loss account's), or of the page it runs on from.
@@ -1458,10 +1510,9 @@ def _units_shown_elsewhere(todo: list[tuple[Table, str | None]], printed: Units)
     for t, kind in todo:
         source = None
         if (kind is None or kind in _STATEMENTS) and not t.unit:
-            shared = [units for f in _figures(t) if (units := printed.get(f))]
             prev = out[-1] if out else None
-            if len(shared) >= _SAME_FIGURES and len({u for units in shared for u in units}) == 1:
-                unit, page = next(iter(shared[0].items()))
+            if shown := unit_elsewhere(t, printed):
+                unit, page = shown
                 t, source = (
                     replace(t, unit=unit),
                     f"unit not printed here: the same figures stand in {unit} on PDF page {page + 1}",

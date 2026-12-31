@@ -178,3 +178,22 @@ def test_a_listed_peers_indicators_under_nothing_but_its_name_are_left_alone():
     sentence = one("such other duration as required under the SEBI\nICDR Regulations.\nMetric")
     follows = one("companies comparable to our businesses in size:\nHavells\nMetric")
     assert len(read_kpi_tables([follows, sentence], STATEMENTS, issuer="Example Electronics Limited").candidates) == 3
+
+
+def test_an_indicator_table_without_a_unit_takes_it_from_the_statements_that_print_its_figures():
+    ends = {2: date(2026, 3, 31), 3: date(2025, 3, 31), 4: date(2024, 3, 31)}
+    rows = [row("1", "Revenue from operations", "", "1,000.10", "800.20", "600.30"),
+            row("2", "EBITDA", "", "90.10", "80.20", "70.30")]
+    printed = {(end, x): {"₹ million": 82} for end, x in zip(ends.values(), ("1,000.10", "800.20", "600.30"), strict=True)}
+
+    def read(units):
+        res = read_kpi_tables([table(rows)], STATEMENTS, units=units)
+        return [(c.value, c.notes) for c in res.candidates if c.field_name == "financial.ebitda"], res.issues
+
+    got, _ = read(printed)
+    assert [v for v, _ in got] == [90100000, 80200000, 70300000]
+    assert all("the same figures stand in ₹ million on PDF page 83" in " ".join(notes) for _, notes in got)
+    none, issues = read({k: v for k, v in list(printed.items())[:2]})        # two figures prove nothing
+    assert not none and "no currency unit" in issues[0].reason
+    two_units = {**printed, (ends[4], "600.30"): {"₹ lakh": 90}}
+    assert not read(two_units)[0]

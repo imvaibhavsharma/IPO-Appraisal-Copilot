@@ -1291,3 +1291,44 @@ def test_ratings_on_both_sides_of_the_last_date_are_left_to_the_reviewer():
 def test_what_the_issuer_says_it_is(said, industry):
     got = by_field(extract_document("rhp", [page(said, index=200, section="Our business")]))
     assert got["issuer.industry"].value == industry
+
+
+def test_an_offer_table_without_a_column_for_the_fresh_issue():
+    """Carraro sells only existing shares and prints no column for new ones."""
+    cells = "Up to [●] Equity Shares of face value of ₹10 each aggregating up to ₹12,500.00 million"
+    r = cover("DETAILS OF THE OFFER", "TYPE OFFER FOR SALE SIZE TOTAL OFFER SIZE ELIGIBILITY AND SHARE RESERVATION",
+              "Offer for Sale", cells, cells)
+    got = {k: v.value for k, v in by_field(r).items() if k.startswith("issue.")}
+    assert got == {"issue.type": "ofs", "issue.ofs_amount": D("12500000000"), "issue.face_value": D("10")}
+
+
+def test_offer_cells_of_other_issuers():
+    """Enviro Infra breaks a count over two lines; Western Carriers writes "of our Company" before the definition."""
+    each = "Equity Shares of face value of ₹10 each"
+    r = extract_document("rhp", [_offer("Fresh Issue and Offer for Sale", f"Up to 3,86,80,0 00 {each}", f"Up to 52,68,000 {each}",
+                                        f"Up to 4,39,48,000 {each}")])
+    got = {k: v.value for k, v in by_field(r).items()}
+    assert (got["issue.fresh_issue_shares"], got["issue.ofs_shares"]) == (D("38680000"), D("5268000"))
+    r = extract_document("rhp", [_offer(
+        "Fresh Issue and Offer for Sale",
+        "Up to [●] equity shares of face value of ₹5 each of our Company (“Equity Shares”) aggregating up to ₹4,000 million",
+        "Up to 5,400,000 Equity Shares of face value of ₹5 each aggregating up to ₹[●] million",
+        "Up to [●] Equity Shares of face value of ₹5 each aggregating up to ₹[●] million")])
+    got = {k: v.value for k, v in by_field(r).items()}
+    want = {"issue.type": "both", "issue.fresh_issue_amount": D("4000000000"), "issue.ofs_shares": D("5400000")}
+    assert {k: got[k] for k in want} == want
+
+
+def test_promoters_named_before_the_words_that_say_so():
+    """Unicommerce: "... AND ROHIT KUMAR BANSAL ARE THE PROMOTERS OF OUR COMPANY"."""
+    r = cover("Telephone: +91 9311 www.example.com ALPHA LIMITED (FORMERLY KNOWN AS BETA LIMITED), GAMMA I PTE. LTD., ASHA RAO",
+              "AND VIKRAM KUMAR SHAH ARE THE PROMOTERS OF OUR COMPANY DETAILS OF THE OFFER OF EQUITY SHARES")
+    [names] = [c.value for c in r.candidates if c.field_name == "issuer.promoters"]
+    assert names[-2:] == ["Asha Rao", "Vikram Kumar Shah"] and len(names) == 4
+
+
+def test_a_foreign_companys_form_in_a_list_in_capitals():
+    r = cover("OUR PROMOTERS: ASHA RAO, ALPHA S.p.A. AND ALPHA INTERNATIONAL S.E. DETAILS OF THE OFFER",
+              "Type Offer for Sale size")
+    [names] = [c.value for c in r.candidates if c.field_name == "issuer.promoters"]
+    assert len(names) == 3 and names[0] == "Asha Rao"

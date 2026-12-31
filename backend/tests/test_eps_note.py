@@ -282,3 +282,22 @@ def test_tonbo_rhp_page_378():
 ])
 def test_shares_still_to_come_and_the_calculations_own_lines_are_no_count(label):
     assert counts([row(label, "367,299,864", "308,002,226")])[0] == set()
+
+
+USED = "Profit attributable to the equity holders of the Group used in calculating {} earnings per share"
+
+
+def test_the_owners_profit_from_the_pair_used_for_the_two_earnings_per_share():
+    """Inventurus prints no plain line: only where nothing was adjusted for dilution is the figure the owners' profit."""
+    rows = [row(USED.format("basic"), "1,016.12", "879.03"), row(USED.format("diluted"), "1,016.12", "908.31"),
+            COUNT, row("Basic earnings per share", "0.70", "0.61")]
+    res = read_share_counts(table(rows), STATEMENTS, {7: "₹ million"})
+    assert {(c.period.label, c.value) for c in res.candidates if c.field_name == PROFIT} == {("FY26", D("1016120000"))}
+    assert [i.field_name for i in res.issues] == [PROFIT]
+
+
+@pytest.mark.parametrize("label", ["Less: Profit attributable to restricted shareholders",
+                                   "Profit attributable to holders of restricted shares"])
+def test_the_part_of_some_shareholders_is_not_the_owners_profit(label):
+    rows = [row(label, "508.80", "727.57"), COUNT, row("Basic earnings per share", "9.19", "13.38")]
+    assert owners_profit(rows, 1) is None

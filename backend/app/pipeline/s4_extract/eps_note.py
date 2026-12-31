@@ -56,7 +56,7 @@ from app.pipeline.s4_extract.table_reader import (
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, unit_multiplier
 
-CODE_VERSION = "eps_note.2"
+CODE_VERSION = "eps_note.3"
 SECTION = "Restated financial information"
 FIELD = "financial.weighted_average_shares_basic"
 PROFIT = "financial.pat_attributable_to_owners"
@@ -72,7 +72,10 @@ _EPS = re.compile(r"(?:\w{1,3} ){0,2}(?:(?:restated|basic|diluted|and|earnings?|
 _BOTH = re.compile(r"\bearnings? per (?:equity |ordinary )?share and dilut")
 _BASIC_LINE = re.compile(r"(?:[a-z] )?(?:for )?basic(?: and diluted)?(?: eps)?")
 _OWNERS = re.compile(r"\b(?:profit|loss|earnings?)\b.*\battributable to\b.*\b(?:owners?|share ?holders?|holders?)\b")
-_NOT_ALL = re.compile(r"\b(?:dis)?continu\w*|\b(?:dilut\w*|adjust\w*|preference|comprehensive|non ?controlling|before|per)\b")
+_NOT_ALL = re.compile(r"\b(?:dis)?continu\w*|\b(?:dilut\w*|adjust\w*|preference|comprehensive|non ?controlling|before|per)\b"
+                      r"|^less\b|\brestricted (?:share|stock)")   # "Less: Profit attributable to restricted shareholders"
+_USED_FOR = re.compile(r"\b(?:used|considered) (?:in|for) (?:the )?(?:calculat\w+|comput\w+|determin\w+) (?:of )?"
+                       r"(basic|diluted) (?:earnings? per (?:equity )?share|eps)\b")
 _ALL_AMOUNTS = re.compile(r"\b(?:amounts?|figures?)\b.*\bin\b|\b(?:unless|except|if)\b.*\b(?:stated|data)\b", re.I)
 _BEFORE = "printed without the adjustment for the bonus issue"
 _SCALE = re.compile(r"\bin (?:absolute )?(?:nos?\.? in )?(?P<unit>millions?|mn|lakhs?|lacs?|crores?)\b")
@@ -158,6 +161,15 @@ def owners_profit(rows: list[Row], at: int) -> int | None:
                  and not _NOT_ALL.search(texts[k]) and not _is_count(texts[k])), None)
 
 
+def _profit_of_both(rows: list[Row], at: int) -> tuple[int, int] | None:
+    """The two lines "Profit attributable to ... used in calculating basic / diluted earnings per share" of the block
+    (Inventurus): where they are equal nothing was adjusted, and the figure is the owners' profit."""
+    texts = [_text(r.label) for r in rows]
+    lines = {side: k for k in range(at - 1, max(at - 8, -1), -1) if any(rows[k].cells) and _OWNERS.search(texts[k])
+             and (m := _USED_FOR.search(texts[k])) and not _NOT_ALL.search(texts[k][:m.start()]) and (side := m.group(1))}
+    return (lines["basic"], lines["diluted"]) if len(lines) == 2 else None
+
+
 def page_units(pages: Iterable[tuple[int, Iterable[tuple]]]) -> dict[int, str]:
     """The unit a page's note for all amounts names ("(All amounts are in INR million, unless otherwise stated)"), where
     its notes name one unit only."""
@@ -185,12 +197,18 @@ def read_share_counts(table: Table, statements: Iterable[BasisStatement], units:
     printed = column_periods(table.columns, statement="flow")
     periods = {c: period for c, p in printed.items() if p and (period := year_ending(p))}
     bases = {cb.col: cb for cb in column_bases(table, list(statements), {c: p.end for c, p in periods.items()})}
-    for k in dict.fromkeys(k for at, _ in counts if (k := owners_profit(table.rows, at)) is not None):
+    profits = {k: k for at, _ in counts if (k := owners_profit(table.rows, at)) is not None}
+    profits = profits or {b: d for at, _ in counts if (both := _profit_of_both(table.rows, at)) for b, d in [both]}
+    for k, twin in profits.items():
         row = table.rows[k]
         unit = find_unit(row.label) or table.unit or (units or {}).get(row.page_index)
         for c, period in sorted(periods.items()):
             raw = row.cells[c - 1].strip() if 0 < c <= len(row.cells) else ""
             box = tuple(row.boxes[c - 1]) if 0 < c <= len(row.boxes) and row.boxes[c - 1] else None
+            if twin != k and raw != "".join(table.rows[twin].cells[c - 1:c]).strip():
+                out.issues.append(ReadIssue(PROFIT, row.page_index, box, raw, f"{row.label!r}: another profit is used for the "
+                                            "diluted earnings per share: which of them is the owners' is not printed"))
+                continue
             try:
                 n = parse_number(raw) if raw else None
             except NormalisationError:

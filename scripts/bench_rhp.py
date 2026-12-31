@@ -4,9 +4,11 @@ Measures the readers on many companies' RHPs, not only Tonbo's: how much is read
 - Companies: data/bench/manifest.yaml, every non-lender Mainboard RHP on SEBI's site filed from 29 Nov to 23 Dec 2026
   (18, none chosen by hand). The split is mechanical, by position in filing order: odd = dev (the readers are
   developed on these), even = heldout (sealed until the readers were frozen, run once to measure, and improved on only
-  after that). heldout2 is five more, filed in September, sealed until the readers were frozen again. The PDFs are
-  public filings and are not in git: `--download` fetches the missing ones from SEBI, one at a time, and checks each
-  file's SHA-256.
+  after that). heldout2 is five more, filed in September, sealed until the readers were frozen again. heldout3 and
+  reserve3 are nine each of the 36 filed from January to July 2026, drawn by position before any was opened: heldout3
+  is the test of the widened readers, reserve3 is kept back in case they change after it. The PDFs are public
+  filings and are not in git: `--download` fetches the missing ones from SEBI, one at a time, and checks each file's
+  SHA-256.
 - Run: the product's own stages 2-5 (orchestrator.run_extraction) on the RHP alone, one throwaway SQLite database
   per company, a few companies at a time. No LLM: LLM_PROVIDER=none, so the numbers are the rule-based readers' own.
   `--cached` replays the PDF library's own output (words, fonts, ruled grids) from data/raw/bench/.cache, which is
@@ -52,6 +54,11 @@ sys.path.insert(0, str(REPO / "backend"))
 
 def manifest() -> list[dict]:
     return yaml.safe_load((BENCH / "manifest.yaml").read_text(encoding="utf-8"))["companies"]
+
+
+def sealed() -> list[dict]:
+    """The companies of a test still to come: read only when their set is named, never with "all" or by company."""
+    return yaml.safe_load((BENCH / "manifest.yaml").read_text(encoding="utf-8")).get("sealed") or []
 
 
 def gold(slug: str) -> dict | None:
@@ -337,7 +344,7 @@ def report(results: dict[str, dict], entries: list[dict], *, detail: bool = Fals
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "all"), default="dev")
+    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "all"), default="dev")
     ap.add_argument("--only", help="comma-separated company slugs")
     ap.add_argument("--tag", default="latest", help="name of the saved run")
     ap.add_argument("--jobs", type=int, default=4)
@@ -346,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--detail", action="store_true", help="list every value that is not correct")
     ap.add_argument("--download", action="store_true", help="fetch missing RHPs from SEBI and check every file")
     a = ap.parse_args(argv)
-    entries = [e for e in manifest() if a.split in ("all", e["split"])]
+    entries = [e for e in manifest() if a.split in ("all", e["split"])] + [e for e in sealed() if a.split == e["split"]]
     if a.only:
         entries = [e for e in manifest() if e["slug"] in a.only.split(",")]
     if a.download:

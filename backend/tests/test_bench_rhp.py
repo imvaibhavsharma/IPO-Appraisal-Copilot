@@ -138,3 +138,15 @@ def test_the_report_counts_wrong_values_in_the_open(monkeypatch):
     text = bench.report({"x": {"records": bad, "seconds": 1.0}}, [{"slug": "x", "company": "X", "split": "dev"}], detail=True)
     assert "| X | dev | 8 | 7 | 1 | 0 | 0 | 88% | 1.0 |" in text
     assert "wrong    financial.revenue_from_operations Cons FY26: expected '1062600000.00', got '1' (page 1)" in text
+
+
+def test_a_sealed_set_is_read_only_when_it_is_named(monkeypatch):
+    """Its companies are in none of the other sets, have no answer key before their run, and "all" leaves them out."""
+    asked = []
+    monkeypatch.setattr(bench, "download", asked.append)
+    bench.main(["--split", "all", "--download"])
+    assert {e["slug"] for e in asked[0]} == {c["slug"] for c in bench.manifest()}
+    assert not {e["slug"] for e in bench.sealed()} & {c["slug"] for c in bench.manifest()}
+    for split in {e["split"] for e in bench.sealed()}:
+        bench.main(["--split", split, "--download"])
+        assert {e["split"] for e in asked[-1]} == {split} and all(e["pdf"] and len(e["sha256"]) == 64 for e in asked[-1])

@@ -89,7 +89,7 @@ _CLUSTER_GAP = 10.0        # pt between the words of one heading in a merged cel
 _MAX_HEADER_ROWS = 12
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
 _TOP_MARGIN = 0.06         # running header band, fraction of page height
-CODE_VERSION = "v14"         # in the cache key: a change to what is parsed invalidates cached tables
+CODE_VERSION = "v15"         # in the cache key: a change to what is parsed invalidates cached tables
 STATEMENT_TITLE = re.compile(
     r"balance sheet|statements? of (?:the )?(?:assets|profit|cash|financial position)|cash flows?\b"
     r"|profit (?:and|&) loss|assets (?:and|&) liabilities", re.I)
@@ -299,7 +299,7 @@ def _label_columns(grid) -> tuple[int, int]:
     while first < n - 2 and skipped(first):
         first += 1
     numbers = sum(bool(_NUMBERING.match(t)) for t in filled[first])
-    beside = numbers >= 2 and worded[first] + numbers >= 0.9 * len(filled[first])
+    beside = numbers >= max(2, worded[first]) and worded[first] + numbers >= 0.9 * len(filled[first])
     if not beside and (worded[first] < 2 or worded[first] < len(filled[first]) / 2):
         return 0, 0                                     # no such column: the first one, as printed
     last = first
@@ -622,9 +622,37 @@ def _missing_edges(grid, col_edges) -> list[float]:
                 spans.append([x0, x1])
         apart = all(len({i for i, sp in enumerate(spans) if sp[0] - 1 <= (t[1] + t[2]) / 2 <= sp[1] + 1}) == 1
                     for line in lines for t in line)
-        if len(spans) == max(len(line) for line in lines) and apart:
+        usual, times = Counter(len(line) for line in lines).most_common(1)[0]        # "(0 00)" is one figure in two pieces
+        if len(spans) == usual and times >= 0.8 * len(lines) and apart:
             extra += [round((p[1] + q[0]) / 2, 1) for p, q in zip(spans, spans[1:], strict=False)]
     return extra
+
+
+_SPLIT_FIGURE = re.compile(r"(?<=\d)\s+(?=,\d{2,3}(?:[,.)]|$))")       # "9 ,907.93" (Sagility)
+_GROUPED = r"\(?-?\d{1,3}(?:,\d{2,3})*"
+
+
+def _join_wrapped_figures(grid, start: int) -> None:
+    """A figure too wide for its column runs over ("1,32,674.9" above "5", Afcons): one figure again, where the two lines
+    together are well formed with the decimals this table prints and the first alone is not. Every cell of the row that
+    holds more than one line must be such a figure, else the lines are rows of their own."""
+    lines = {(r, c): _lines_of(grid[r][c]) for r in range(start, len(grid)) for c in range(1, len(grid[r]))}
+    single = [_text(ls[0]) for ls in lines.values() if len(ls) == 1 and is_value(_text(ls[0]))]
+    decimals = Counter(len(m.group(1)) for t in single if (m := re.search(r"\.(\d+)\)?$", t)))
+    usual, times = max(decimals.items(), key=lambda kv: kv[1], default=(0, 0))
+    if times < 5 or times < 0.8 * sum(decimals.values()):
+        return
+    whole = re.compile(rf"{_GROUPED}\.\d{{{usual}}}\)?")
+
+    def closed(text: str) -> bool:
+        return whole.fullmatch(text) is not None and text.startswith("(") == text.endswith(")")
+
+    for r in range(start, len(grid)):
+        wrapped = {c: ls for c in range(1, len(grid[r])) if len(ls := lines[r, c]) > 1}
+        if wrapped and all(len(ls) == 2 and len(ls[0]) == len(ls[1]) == 1 and closed(ls[0][0][4] + ls[1][0][4])
+                           and not closed(ls[0][0][4]) and "," in ls[0][0][4] for ls in wrapped.values()):
+            for c, ((top,), (tail,)) in wrapped.items():
+                grid[r][c] = [(*top[:3], top[3], top[4] + tail[4], *top[5:])]
 
 
 def _realign(grid, start: int) -> None:
@@ -832,12 +860,13 @@ def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], wo
         unit = find_unit(" ".join(_text(ws) for row in grid[:header_rows] for ws in row))
 
     notes = n_cols > 0 and any("note" in h.lower() for h in columns[0])
+    _join_wrapped_figures(grid, header_rows)
     _realign(grid, header_rows)
     grid = _split_items(_split_stacked(grid, header_rows), header_rows)
     rows: list[Row] = []
     for r in range(header_rows, len(grid)):
         row = grid[r]
-        texts = [_text(ws) for ws in row]
+        texts = [_text(row[0]), *(_SPLIT_FIGURE.sub("", _text(ws)) for ws in row[1:])]
         if not any(texts):
             continue
         label, note = texts[0], None
@@ -861,6 +890,11 @@ def build_table(row_bands: list[tuple[float, float]], col_edges: list[float], wo
             if len(beside) == 1:
                 columns[beside[0]], columns[c] = columns[c], []
                 gaps.discard(beside[0])
+            elif not beside and not re.search(r"\b(?:19|20)\d\d\b", " ".join(columns[c])):
+                years = [k for k in (c - 1, c + 1) if 0 < k < n_cols and len(columns[k]) == 1 and _YEAR.match(columns[k][0])
+                         and _holds_amounts(rows, k)]      # "As at March 31," | "2022"
+                if len(years) == 1:
+                    columns[years[0]], columns[c] = [*columns[c], *columns[years[0]]], []
     gaps &= used                                        # empty spacer columns are not unlabelled data columns
     assign_groups(rows)
     return Table(page_index=page_index, table_no=table_no, pages=[page_index],
@@ -874,7 +908,7 @@ def _holds_amounts(rows: list[Row], c: int) -> bool:
     """Whether a column prints amounts rather than note numbers ("3.1", "12, 13"): thousands or two decimals."""
     held = [row.cells[c - 1] for row in rows if row.cells[c - 1] and any(ch.isdigit() for ch in row.cells[c - 1])]
     amounts = sum(bool(re.search(r"\d,\d{3}\b|\d\d\.\d\d\b", t)) for t in held)
-    return amounts >= 2 and amounts >= len(held) / 4
+    return amounts >= 2 and amounts >= len(held) / 4 or len(held) > 1 and all(re.fullmatch(r"\(?\d+\.\d\d\)?", t) for t in held)
 
 
 def text_lines(words: list[tuple]) -> list[tuple[float, float, str]]:

@@ -767,3 +767,21 @@ def test_headings_that_run_together_are_cut_where_the_next_one_starts():
               (0, 200, 282, 356, 430), cells=[(200, 0, 430, 14)])
     assert t.columns[1:] == [("For the period ended", "June 30, 2025"), ("For the year ended", "March 31, 2025"),
                              ("For the year ended", "March 31, 2024")]
+
+
+def test_a_figure_that_runs_over_its_column_is_one_figure_again():
+    """Afcons prints "1,32,674.9" above "5"; two figures on two lines stay two."""
+    lines = [["Particulars", "March 31, 2024", "March 31, 2023"], ["Revenue", "1,32,674.9\n5", "1,26,373.8\n2"],
+             *[[f"Line {k}", "10.25", "20.50"] for k in range(4)]]
+    assert read(built(lines, (0, 200, 280, 360)))[0] == ("Revenue", ["1,32,674.95", "1,26,373.82"])
+    whole = [lines[0], ["Revenue\nOther income", "1,32,674.95\n5.10", "1,26,373.82\n6.20"], *lines[2:]]
+    assert read(built(whole, (0, 200, 280, 360)))[:2] == [("Revenue", ["1,32,674.95", "1,26,373.82"]),
+                                                          ("Other income", ["5.10", "6.20"])]
+
+
+def test_a_date_whose_year_stands_in_the_next_column_heads_that_column():
+    """Carraro cuts "As at March 31, 2022" by a rule: the year alone stands over the figures."""
+    t = built([["Particulars", "As at March 31,", "As at March 31,", "As at March 31,", ""], ["", "2024", "2023", "", "2022"],
+               ["Inventories", "10.00", "15.00", "", "20.00"], ["Trade receivables", "30.00", "35.00", "", "40.00"]],
+              (0, 200, 280, 360, 440, 520))
+    assert [r.cells[-1] for r in t.rows] == ["20.00", "40.00"] and t.columns[-1] == ("As at March 31,", "2022")

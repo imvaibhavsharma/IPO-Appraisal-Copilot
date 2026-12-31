@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.2"
+CODE_VERSION = "text_fields.3"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -435,8 +435,10 @@ def name_list(raw: str) -> list[str]:
                 parts = [parts[0], joint.join(parts[1:])]
         names += parts
     names = [_HONORIFIC.sub("", n.replace("\x00", ",").replace("\x01", joint).strip(" .;:*#^†‡")) for n in names]
+    capitals = re.sub(r"\bS\.p\.A\b", "S.P.A", text) == text.upper()
+
     def initials(n: str) -> bool:                          # "IPEF II" in a list printed in ordinary letters
-        return text != text.upper() and all(len(w) <= 4 for w in n.split())
+        return not capitals and all(len(w) <= 4 for w in n.split())
 
     return [_SMALL_WORDS.sub(lambda m: m.group().lower(), n.title()) if n == n.upper() and not initials(n) else n
             for n in names if n]
@@ -471,7 +473,7 @@ def _short_for(short: str, full: str) -> bool:
 def _promoters_by_short_name(out: TextResult) -> None:
     """The definitions may list the promoters by their defined short names ("BVP Trust, ..., HPL, IPEF II and IGOF",
     Nephrocare), which name the same people as the cover: the second reading is given in the cover's words."""
-    cover = next((c for c in out.candidates if c.rule == "cover.promoters"), None)
+    cover = next((c for c in out.candidates if c.rule in ("cover.promoters", "cover.promoters_are")), None)
     for k, c in enumerate(out.candidates):
         if cover and c.rule == "definitions.promoters" and c.value != cover.value and len(c.value) == len(cover.value):
             full = [next((f for f in cover.value if _short_for(s, f)), None) for s in c.value]
@@ -642,8 +644,14 @@ RULES: tuple[Rule, ...] = (
          (Output("issuer.registered_office", "office", _address),), if_missing=True),
     Rule("cover.promoters", _OFFER_DOCS, _COVER,
          _rx(r"(?:(?:OUR|THE)\s+)?PROMOTERS?(?:(?:\s+OF\s+(?:OUR|THE)\s+COMPANY)?\s*(?::|\b(?:ARE|IS)\b\s*:?)|\s+OF\s+OUR\s+COMPANY)\s*"
-             rf"(?P<names>[A-Z][A-Z0-9 .,’'&()/-]+?)\s+(?:DETAILS\s+OF\s+(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}"
+             rf"(?P<names>[A-Z](?:[A-Z0-9 .,’'&()/-]|(?<=S\.)p(?=\.A\b))+?)\s+(?:DETAILS\s+OF\s+(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}"
              r"|INITIAL\s+PUBLIC\s+OFFER)"),
+         (Output("issuer.promoters", "names", _promoters),)),
+    # "ACEVECTOR LIMITED (FORMERLY KNOWN AS SNAPDEAL LIMITED), ... AND ROHIT KUMAR BANSAL ARE THE PROMOTERS OF OUR
+    # COMPANY", after the website or the company's number (Unicommerce).
+    Rule("cover.promoters_are", _OFFER_DOCS, _COVER,
+         _rx(r"(?:\bwww\.[\w.-]+|\b[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})\s+(?P<names>[A-Z][A-Z0-9 .,’'&()/-]+?)\s+(?:ARE|IS)\s+"
+             r"THE\s+PROMOTERS?\s+OF\s+(?:OUR|THE)\s+COMPANY\b"),
          (Output("issuer.promoters", "names", _promoters),)),
     # The opening sentence of Objects of the Offer, as printed (an offer for sale: "to achieve the benefits of
     # listing ... and for the Offer for Sale ..."). A fresh issue's objects table is the LLM extractor's.
@@ -1387,10 +1395,12 @@ _KIND = _rx(r"(?:Fresh\s+(?:Issue|Offer)\s+(?:and|&|cum)\s+(?:an\s+)?Offer\s+for
             r"|Fresh\s+Offer)\b", re.I)
 _UNIT = rf"(?:{_spaced('million')}s?|{_spaced('lakh')}s?|{_spaced('crore')}s?)"
 _AMOUNT = rf"(?:up\s?to\s+)?(?P<money>(?:{_RUPEE}\s?)?(?P<amt>\d[\d,]*(?:\.\d+)?|{_BLANK}){_MARKS}\s*(?P<unit>{_UNIT})){_MARKS}"
-_DEFINED_AS = r"(?:\s*\(\s?[“\"]Equity\s+Shares?[”\"]\s?\))?"
+_DEFINED_AS = r"(?:(?:\s*of\s+our\s+Company)?\s*\(\s?[“\"]Equity\s+Shares?[”\"]\s?\))?"
 _NIL_CELL = _rx(r"[\s.,;]*(?P<nil>Not\s+Applicable|N\.?\s?A\.?|Nil|[-–—])(?=\s|$)", re.I)
+_WRAPPED_COUNT = (r"\d{1,3}(?:,\d{2,3})*,(?:\d\s\d{2}|\d{2}\s\d)"
+                  rf"(?=\s+{_spaced('Equity')})")                        # "3,86,80,0 / 00 Equity Shares" (Enviro Infra)
 _SIZE_CELL = _rx(
-    rf"[\s.,;]*(?:(?:Fresh\s+(?:Issue|Offer)|Offer\s+for\s+Sale|(?:Initial\s+Public\s+)?{_OFFER})\s+of\s+)?(?:up\s?to\s+)?(?P<n>\d[\d,]*|{_BLANK}){_MARKS}\s+"
+    rf"[\s.,;]*(?:(?:Fresh\s+(?:Issue|Offer)|Offer\s+for\s+Sale|(?:Initial\s+Public\s+)?{_OFFER})\s+of\s+)?(?:up\s?to\s+)?(?P<n>{_WRAPPED_COUNT}|\d[\d,]*|{_BLANK}){_MARKS}\s+"
     rf"{_spaced('Equity')}\s+{_spaced('Shares')}(?:\s+(?:of|bearing|having))?(?:\s+(?P<fv_phrase>(?:face\s+value\s+(?:of\s+(?:up\s?to\s+)?)?|"
     rf"(?={_RUPEE}\s?\d+(?:\.\d+)?(?:\s?/-)?\s+each\b))(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?)))?(?:\s?/-)?{_DEFINED_AS}(?:\s*{_spaced('each')}(?:\s+Shares)?)?"
     rf"(?:\s+for\s+cash\s+at\s+a\s+price\s+of\s+{_RUPEE}\s?(?:\d[\d,]*(?:\.\d+)?|{_BLANK})\s+(?:each|per\s+Equity\s+Share)"
@@ -1428,7 +1438,7 @@ def _printed(cell: re.Match | None, group: str) -> _Printed | None:
 
 def _figure(m: re.Match, group: str) -> str | None:
     """The cell's printed count or amount; None for "Not applicable", a blank [●] or a form without one."""
-    got = m.groupdict().get(group)
+    got = re.sub(r"\s", "", m.groupdict().get(group) or "")
     return got if got and got[0].isdigit() else None
 
 
@@ -1453,6 +1463,8 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
         return
     if not re.search(r"OFFER\s+FOR\s+SALE", before, re.I) and len(cells) == 2:
         cells = [cells[0], None, cells[1]]                 # no offer for sale column: type, fresh issue, total
+    elif not re.search(r"FRESH\s+(?:ISSUE|OFFER)", before, re.I) and len(cells) == 2 and "fresh" not in kind.group().lower():
+        cells = [None, *cells]                             # no fresh issue column: type, offer for sale, total (Carraro)
     elif (o := re.search(r"OFFER\s+FOR\s+SALE", before, re.I)) and (f := re.search(r"FRESH\s+(?:ISSUE|OFFER)", before, re.I)) \
             and o.start() < f.start():
         cells[0], cells[1] = cells[1], cells[0]
@@ -1460,7 +1472,7 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
     shown = " ".join(kind.group().split())
     printed = {k: " ".join(c.group().split()) if c else "nothing" for k, c in (("fresh", fresh), ("ofs", ofs))}
     row, whole = "issue.type", [(kind.start(), pos)]
-    has = {"fresh": "nil" not in fresh.groupdict(), "ofs": ofs is not None and "nil" not in ofs.groupdict()}
+    has = {"fresh": fresh is not None and "nil" not in fresh.groupdict(), "ofs": ofs is not None and "nil" not in ofs.groupdict()}
     says = {"fresh": "fresh" in shown.lower(), "ofs": "sale" in shown.lower()}
     names = {"fresh": "fresh issue", "ofs": "offer for sale"}
     if wrong := [k for k in ("fresh", "ofs") if has[k] != says[k]]:
@@ -1469,7 +1481,7 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
             out.issues.append(TextIssue(field_name, at, box, rt.text[kind.start():pos], "; ".join(
                 f"TYPE cell reads {shown!r} but the {names[k]} cell prints {printed[k]!r}" for k in wrong)))
         return
-    _add(out, rt, 0, OFFER_RULE, row, _issue_type(shown), kind.group(), [kind.span(), fresh.span()])
+    _add(out, rt, 0, OFFER_RULE, row, _issue_type(shown), kind.group(), [kind.span(), (fresh or ofs).span()])
     for group, fresh_field, ofs_field, what in (
             ("n", "issue.fresh_issue_shares", "issue.ofs_shares", "shares"),
             ("amt", "issue.fresh_issue_amount", "issue.ofs_amount", "amounts")):

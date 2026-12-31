@@ -191,3 +191,9 @@ def test_growth_needs_consecutive_full_years():
     assert comparable_for_growth(fiscal_year(2025), fiscal_year(2026))
     assert not comparable_for_growth(fiscal_year(2024), fiscal_year(2026))
     assert not comparable_for_growth(parse_period("six months ended September 30, 2025"), fiscal_year(2026))
+
+
+@pytest.mark.parametrize("raw, value", [("17.75*%", "0.1775"), ("(4.31*%)", "-0.0431"), ("12.36%*", "0.1236")])
+def test_a_footnote_mark_before_the_percent_sign(raw, value):
+    n = parse_number(raw)
+    assert (n.kind, n.value) == (NumberKind.PERCENT, Decimal(value))
