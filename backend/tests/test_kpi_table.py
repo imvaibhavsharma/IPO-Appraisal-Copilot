@@ -219,3 +219,23 @@ def test_serial_numbers_between_the_two_lines_of_a_label():
     assert got == {"FY26": D("0.4671"), "FY25": D("0.5036"), "FY24": D("0.4542")}
     lines[1].label = "Revenue Growth"                                 # not a count from 1: the numbers stay
     assert not [c for c in read_kpi_table(table(lines), STATEMENTS).candidates if "roce" in c.field_name]
+
+
+def test_indicators_beside_a_revenue_that_is_not_the_issuers_are_another_companys():
+    """Indiqube prints Awfis' indicators under a name that stands at the foot of the page before."""
+    from dataclasses import replace
+    mine = table([row("1", "Revenue from operations", "₹ million", "1,000.10", "800.20", "600.30"),
+                  row("2", "ROCE", "%", "27.41", "14.54", "9.76")])
+    first = read_kpi_tables([mine], STATEMENTS).candidates[0]
+    own = [replace(first, field_name="financial.revenue_from_operations", period=p, value=D(v)) for p, v in zip(
+        [c.period for c in read_kpi_tables([mine], STATEMENTS).candidates if "roce" in c.field_name],
+        ("1000100000", "800200000", "600300000"), strict=True)]
+
+    def roce(*revenue):
+        t = table([row("1", "Revenue from operations", "₹ million", *revenue), row("2", "ROCE", "%", "11.11", "12.12", "13.13")])
+        return len([c for c in read_kpi_tables([t], STATEMENTS, own=own).candidates if "roce" in c.field_name])
+
+    assert roce("1,000.10", "800.20", "600.30") == 3
+    assert roce("100.01", "80.02", "60.03") == 3                          # the same revenue in crore
+    assert roce("5,453.00", "4,111.00", "2,787.00") == 0                 # nobody's but the peer's
+    assert roce("5,453.00", "800.20", "2,787.00") == 3                   # one year is the issuer's: left to the reviewer

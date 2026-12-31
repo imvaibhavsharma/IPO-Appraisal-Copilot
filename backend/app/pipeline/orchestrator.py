@@ -195,17 +195,19 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
                 statements, basis_doc = found, doc
             read_pages: dict[int, tuple[str, ...]] = {}
             units: table_reader.Units = {}
+            own: list[table_reader.TableCandidate] = []
             for section, only in TABLE_SECTIONS.items():
                 wanted = statement_pages(((p.page_index, p.words) for p in text_pages if p.section == section), only)
                 read = table_reader.read_tables(extract_tables(data, wanted.pages), found, only=only,
                                                 notes_before=wanted.notes_before, issuer=issuer, units=units)
                 units = read.units
+                own += read.candidates
                 out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
                 read_pages.update({c.page_index: only for c in read.candidates})
             kpi_pages = kpi_table.kpi_pages((p.page_index, p.words) for p in text_pages if p.section in kpi_table.SECTIONS)
             if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
-                read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found, issuer=issuer, units=units)
+                read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found, issuer=issuer, units=units, own=own)
                 out.table_candidates += len(table_reader.store_candidates(
                     session, case_id, doc, read, code_version=kpi_table.CODE_VERSION, action="document.kpis_read"))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]

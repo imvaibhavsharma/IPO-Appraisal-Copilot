@@ -154,7 +154,12 @@ _GROUP_LEAD = re.compile(r"^(?:(?:(?:non\s?-?\s?)?current|financial)\s+assets\s+
 _FORMULA_TAIL = re.compile(r"(?:\s+\(?(?:[a-z]|[ivx]{1,5})\)?)?\s*=\s*[ivxlca-h\d\s+()–-]+$"
                            r"|\s[-–—]\s*\(?[a-z]\)?$")                  # "(a) = i+ii+iii", "c=(a+b)", "Total Equity – D"
 _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
+    (r"\*[\s*]*adjusted for (?:the )?effects? of .*$", " "),           # the footnote, run into the line (Indiqube)
     (r"[*#^†‡~]+", " "),
+    (r"^di(?=(?:profit|share)\b)", ""),                               # an ornament read as letters (Travel Food)
+    (r"\bdecease\b", "decrease"),
+    (r"\(including (?:bank )?(?:balance )?(?:bank )?overdrafts?\)", " "),
+    (r"\b(?:three|six|nine|twelve|\d{1,2})[\s-]*months?(?: periods?)?(?: ended)?\s*/\s*(?:financial )?(?:period|year)\b", "year"),
     (r"\)(?=[a-z])", ") "),                                           # "Profit/(Loss)for the year"
     (r"&", " and "),
     (r"\(\s*(?:see|refer)\s+(?:to\s+)?notes?\b[^()]*(?:\([a-z\d]{1,3}\)[^()]*)*\)", " "),      # "(see Note (c) below)"
@@ -187,7 +192,7 @@ _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
 _CURRENCY_TAIL = re.compile(r"[\s,–-]*(?:\bin\s+)?(?:₹|`|\brs\b\.?|\binr\b|\brupees?\b)$")
 # what a bracket after a label may not say: it would be another line
 _OTHER_LINE = re.compile(r"\b(?:before|pre(?!-?\s?tax)|excluding|excl|attributable|discontinu\w+|non-?\s?controlling|share of"
-                         r"|owners|pro\s?-?forma|opening|average)\b")
+                         r"|owners|pro\s?-?forma|opening|average|operational)\b")
 _LOSS = re.compile(r"^(?:net )?loss(?:es)? (?=(?:before|after|for|from|attributable)\b)")   # "Loss before tax": the same line
 _LEAD = re.compile(r"^(?:(?:add|less|adj(?:ustments?)?|and|or)\b[\s.:/()–-]*)+(?:for\s+)?")      # "Add / (Less): Share of ..."
 
@@ -358,6 +363,9 @@ def _flat(text: str) -> str:
     return _SPACES.sub(" ", re.sub(r"[()\[\]/,–-]", " ", text)).strip()
 
 
+_CASH_BALANCES = {"financial.cash_opening", "financial.cash_closing"}      # "Cash and Cash Equivalents (beginning of year)"
+
+
 def _tier(label: str, key: str, row_labels: RowLabels) -> int | None:
     """The place of a label among a field's fallback wordings (1, 2, ...), or None."""
     text = canonical_label(label)
@@ -365,7 +373,8 @@ def _tier(label: str, key: str, row_labels: RowLabels) -> int | None:
     for n, options in enumerate(row_labels.fallback.get(key, ()), start=1):
         if _is(label, [o for o in options if not o.startswith("~")], row_labels.suffixes):
             return n
-        if not _OTHER_LINE.search(tail) and any(re.fullmatch(o[1:], _flat(head)) for o in options if o.startswith("~")):
+        words = _flat(text) if key in _CASH_BALANCES else "" if _OTHER_LINE.search(tail) else _flat(head)
+        if any(re.fullmatch(o[1:], words) for o in options if o.startswith("~")):
             return n
     return None
 
@@ -522,6 +531,10 @@ def _heading_text(rows: list[Row], k: int, sharers: set[str]) -> str:
     return text
 
 
+# a total whose figures stand elsewhere, and the next heading: "Total non-current liabilities Current liabilities" (Highway)
+_RUN_TOGETHER = re.compile(r"^total (?:non-current|current) (?:liabilities|assets) (?=(?:non-)?current (?:liabilities|assets)$)")
+
+
 def _section_above(rows: list[Row], i: int, row_labels: RowLabels, statement: str, *, within: bool = False) -> str | None:
     """The nearest of the statement's own headings above a row, by name; `within`: the nearest heading inside it
     ("Trade payables" below "Current liabilities"), if one stands between them. "Attributable to" of anything else than
@@ -532,6 +545,8 @@ def _section_above(rows: list[Row], i: int, row_labels: RowLabels, statement: st
         text = _heading_text(rows, k, sharers)
         lead = _ITEM_START.split(rows[k].label)[0]         # "Profit for the year attributable to (1) Owners"
         texts = [text] if k < i and _is_heading(rows[k], text) else []
+        if texts and not any(rows[k].cells) and (own := _RUN_TOGETHER.sub("", text)) != text:
+            texts = [own]
         if lead != rows[k].label and lead.strip():
             texts.append(split_label(canonical_label(lead))[0])
         for text in texts:
@@ -644,9 +659,14 @@ def _only_parts(rows: list[Row], fields: dict[int, tuple[str, ...]], row_labels:
     out: dict[int, tuple[str, set[int]]] = {}
     for i, key in [(i, k) for i, keys in fields.items() for k in keys if k in row_labels.one_part and not any(rows[i].cells)]:
         profit = {j for j in range(i + 1, len(rows)) if canonical_label(rows[j].label).startswith("profit before ")}
-        end = next((j for j in range(i + 1, len(rows)) if j in fields or j in profit), i)
+        above = {k for j in range(i) if any(rows[j].cells) for k in fields.get(j, ())}
+        inner = [j for j in range(i + 1, len(rows)) if j in fields and above.issuperset(fields[j])]
+        end = next((j for j in range(i + 1, len(rows)) if j in fields and j not in inner or j in profit), i)
         ends = end in profit or row_labels.one_part[key] in fields.get(end, ())
         parts = [j for j in range(i + 1, end) if any(rows[j].cells)] if ends else []
+        for j in inner:
+            if (ends or key in fields.get(end, ())) and j < end:
+                del fields[j]                              # "Share of loss in joint venture" again, as one of them (Aditya)
         for c in range(max((len(rows[j].cells) for j in parts), default=0)):
             printed = [j for j in parts if c < len(rows[j].cells) and is_value(rows[j].cells[c])]
             held = [j for j in printed if re.search(r"[1-9]", rows[j].cells[c])]
@@ -723,6 +743,18 @@ def _printed_blank(rows: list[Row], found: list[dict[str, int]], held: list[bool
                 del keys[k]
 
 
+def _not_the_whole(rows: list[Row], found: list[dict[str, int]], held: list[bool]) -> None:
+    """"TOTAL LIABILITIES" with the figures of the total assets is the total of equity and liabilities (Shanti Gold)."""
+    def printed(key: str) -> list[list[str]]:
+        return [[c for c in row.cells if any(ch.isdigit() for ch in c)]
+                for row, keys, has in zip(rows, found, held, strict=True) if has and key in keys]
+
+    whole = printed("financial.total_assets")
+    if any(x in whole for x in printed("financial.total_liabilities")):
+        for keys in found:
+            keys.pop("financial.total_liabilities", None)
+
+
 _TAX_PAID = re.compile(r"\btax(?:es)?\b.*\b(?:paid|refund\w*)\b|\b(?:paid|refund\w*)\b.*\btax(?:es)?\b")
 
 
@@ -779,6 +811,7 @@ def row_fields(rows: list[Row], row_labels: RowLabels, statement: str, note_colu
         if at[key] and at[limit] and (at[key][0] < at[limit][0] or key in row_labels.one_part):
             for keys in found[at[limit][0]:]:
                 keys.pop(key, None)
+    _not_the_whole(rows, found, held)
     first: dict[str, int] = {}
     for i, keys in enumerate(found):
         for k, n in keys.items():
@@ -1026,6 +1059,7 @@ _ANOTHER_BASIS = re.compile(r"\bas\s+adjusted\b|\bpost[\s-]*(?:offer|issue|ipo)\
 def header_text(header: Iterable[str]) -> str:
     """The header path as one lower-case line, without unit notes; "June 2026" reads as the month's last day."""
     text = _SPACES.sub(" ", " ".join(x for h in header if (x := without_unit(h)))).lower()
+    text = re.sub(r"\basat\b", "as at", text)               # "Asat March 31, 2022" (Belrise)
 
     def last_day(m: re.Match) -> str:
         if re.search(r"\d(?:st|nd|rd|th)?\s*$", text[:m.start()]):
@@ -1455,6 +1489,22 @@ def pro_forma(table: Table) -> bool:
     return False
 
 
+_FOREIGN = re.compile(                                      # "(U.S. dollars in millions, except percentages)" (Hexaware)
+    r"(?:\bdollars?|\$|\busd|\beuros?|€|£|\bgbp|\baed)\s*\)?\s*(?:\(?in\s+)?(?:millions?|mn|billions?|bn|thousands?|lakhs?|crores?)\b"
+    r"|\bin\s+(?:millions?|thousands?|billions?)\s+of\s+(?:u\.?\s?s\.?\s*)?(?:dollars|euros)\b", re.I)
+
+
+def foreign_currency(table: Table) -> bool:
+    """Whether the nearest line that names the table's unit names dollars or another currency: the issuer's figures
+    translated for the reader's convenience, never amounts in rupees."""
+    for line in (" ".join(" ".join(h) for h in table.columns), *reversed(table.heading.split("\n"))):
+        if _FOREIGN.search(line):
+            return True
+        if find_unit(line):
+            return False
+    return False
+
+
 def _name_words(name: str) -> set[str]:
     return {w for w in re.findall(r"[^\W_]{2,}", name.lower())} - _COMMON_NAME_WORDS
 
@@ -1568,7 +1618,7 @@ def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *
         elif before != "notes" and last_page is not None and t.page_index - last_page > 2:
             before = None                                  # another part of the document
         last_page = t.pages[-1]
-        if pro_forma(t):
+        if pro_forma(t) or foreign_currency(t):
             continue
         if another_company(t.heading, issuer):
             before = "notes"                               # nor is an untitled table after it the issuer's statement

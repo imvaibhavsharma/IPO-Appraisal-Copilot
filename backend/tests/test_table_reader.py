@@ -1197,3 +1197,57 @@ def test_a_total_whose_own_words_name_a_section_stays_one_line():
     rows = [row("Total equity and liabilities", "1.00"), row("Total current liabilities", "2.00"),
             row("Total liabilities", "3.00")]
     assert table_reader._headings_apart(rows, LABELS, "balance_sheet") == rows
+
+
+@pytest.mark.parametrize("label, statement, fields", [
+    ("Earnings per share - Basic (₹) * * adjusted for effect of bonus issue", "profit_and_loss", {"financial.basic_eps"}),
+    ("EBITDA (Operational)", "profit_and_loss", set()),
+    ("Net decease in cash and cash equivalents", "cash_flow", {"financial.net_cash_flow"}),       # Ajax
+    ("Cash and Cash Equivalents (beginning of the year)", "cash_flow", {"financial.cash_opening"}),
+    ("Cash and cash equivalents as at 1st April (Opening Balance)", "cash_flow", {"financial.cash_opening"}),
+    ("Cash and cash equivalents as at 31st March (Closing Balance)", "cash_flow", {"financial.cash_closing"}),
+    ("Cash and cash equivalents of a subsidiary acquired during the year", "cash_flow", set()),
+    ("Net cash utilised in operating activities", "cash_flow", {"financial.cfo"})])       # Anthem
+def test_wordings_of_the_2025_rhps(label, statement, fields):
+    assert {k for k in ranked_fields(label, LABELS, statement)} == fields
+
+
+def test_total_liabilities_with_the_figures_of_the_total_assets_is_the_other_side_of_the_sheet():
+    """Shanti Gold calls the total of equity and liabilities "TOTAL LIABILITIES"."""
+    assets, other = row("TOTAL ASSETS", "4,196.60"), row("TOTAL LIABILITIES", "4,196.60")
+    assert "total_liabilities" not in values(table([assets, other], title=BS_TITLE, columns=AT))
+    own = values(table([assets, row("TOTAL LIABILITIES", "2,672.10")], title=BS_TITLE, columns=AT))
+    assert own["total_liabilities"] == D("2672100000")
+
+
+def test_a_share_of_associates_inside_the_other_comprehensive_income_is_another_figure():
+    lines = [row("Share of profit of associates", "10.00"), row("Profit before tax", "100.00"), row("Total tax expense", "25.00"),
+             row("Profit for the year", "75.00"), row("Other Comprehensive Income", ""),
+             row("Items that will not be reclassified to profit or loss", ""), row("Share of profit of associates", "0.40")]
+    assert values(table(lines, columns=ONE_YEAR))["share_of_associates"] == D("10000000")
+
+
+def test_a_line_again_among_the_exceptional_items_is_one_of_them():
+    """Aditya prints the joint venture's loss above, and once more under "Exceptional items"."""
+    lines = [row("Share of loss in joint venture", "(5.00)"), row("Exceptional items", ""),
+             row("Share of loss in joint venture", "(3.00)"), row("Gain on fair valuation", "250.00"),
+             row("Total exceptional items", "247.00"), row("Profit before tax", "900.00")]
+    got = values(table(lines, columns=ONE_YEAR))
+    assert (got.get("share_of_associates"), got.get("exceptional_items")) == (D("-5000000"), D("247000000"))
+
+
+@pytest.mark.parametrize("above, dollars", [
+    ("(U.S. dollars in millions, except percentages)", True), ("(in USD million)", True), ("(₹ in million)", False),
+    ("Revenue in dollars was high.\n(₹ in million)", False), ("(in millions of Euros)", True)])
+def test_figures_translated_into_dollars_are_not_rupees(above, dollars):
+    """Hexaware prints a table in US dollars whose columns say nothing of it."""
+    t = table([row("Revenue from operations", "1,428.90", "1,253.60", "1,176.80")], unit=None,
+              title=f"Restated consolidated statement of profit and loss\n{above}")
+    assert table_reader.foreign_currency(t) is dollars
+    if dollars:
+        assert not read_tables([t], STATEMENTS, only=PNL_ONLY).candidates
+
+
+def test_as_at_run_into_one_word():
+    [period] = [p for p in column_periods([("Particulars",), ("Asat March 31, 2025",)], statement="balance").values() if p]
+    assert period.label == "As at 31-Mar-2025"                       # Belrise

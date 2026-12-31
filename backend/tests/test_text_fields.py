@@ -892,6 +892,7 @@ def test_pre_issue_shares_in_each_printed_form(text, shares):
     ("(A) Promoters & Promoter Group 12 1,298,109,44 5 - - 1,298,109,44 5 74.67", "1298109445", "0.7467"),
     ("(A) Promoter & Promoter Group% 20 101,021,0 30 - - 101,021,03 0 95.61%", "101021030", "0.9561"),        # Lohia
     ("(A) Promoter s and Promoter Group(1) 7 6,618,363,000 Nil Nil 6,618,363,000 100.00", "6618363000", "1"),
+    ("(A) Promoter and promoter group 10 47,259,68 8 - - 47,259,68 8 96.87 47,259,68 8", "47259688", "0.9687"),    # Indogulf
     ("(A) Promoter and Promoters’ Group 9* 41,00,000 0 0 41,00,000 82.00% 41,00,000", "4100000", "0.82"),
     ("(A) Promoter and Promoter Group 3 19,28 0, 000 - - 19,280, 000 28.26", "19280000", "0.2826"),
     ("(A) Promoter and Promoter Group 9 243, 578, 096 - - 243,57 8,096 100", "243578096", "1")])
@@ -1362,3 +1363,73 @@ def test_the_offer_paragraph_is_read_where_the_table_cannot_be():
                    "Up to 50 Equity Shares of face value of ₹10 each", "Up to 150 Equity Shares of face value of ₹10 each")
     r = extract_document("rhp", [table, page(*said, index=1)])       # the table comes first, and nothing is read twice
     assert [c.rule for c in r.candidates if c.field_name == "issue.type"] == ["cover.offer_row"]
+
+
+EACH = "Equity Shares of face value of ₹ 10 each"
+
+
+@pytest.mark.parametrize("cells, want", [
+    (("Issue", f"Up to [●] {EACH} aggregating up to ₹ 2,200.00 million", "Not Applicable",          # Scoda
+      f"Up to [●] {EACH} aggregating up to ₹ 2,200.00 million"), {"type": "fresh", "fresh_issue_amount": D("2200000000")}),
+    (("Fresh Issue", f"16,298,000 {EACH} aggregating up to ₹ [●] million", "Not Applicabl e",                 # Shreeji
+      f"16,298,000 {EACH} aggregating up to ₹ [●] million"), {"type": "fresh", "fresh_issue_shares": D("16298000")}),
+    (("Fresh Issue and Offer of Sale", f"Fresh issue of up to [●] {EACH} aggregating up to ₹ 7,210 million",   # Vikran
+      f"Offer for Sale of up to [●] {EACH} aggregating up to ₹ 510 million",
+      f"Up to [●] {EACH} aggregating up to ₹ 7,720 million"),
+     {"type": "both", "fresh_issue_amount": D("7210000000"), "ofs_amount": D("510000000")})])
+def test_offer_kinds_as_three_issuers_of_2025_word_them(cells, want):
+    got = {k[6:]: v.value for k, v in by_field(extract_document("rhp", [_offer(*cells)])).items() if k.startswith("issue.")}
+    kinds = ("type", "fresh_issue_amount", "fresh_issue_shares", "ofs_amount", "ofs_shares")
+    assert {k: got[k] for k in kinds if k in got} == want
+
+
+def test_the_shares_outstanding_in_the_offers_own_lines_where_the_capital_structure_gives_none():
+    said = ("Equity Shares outstanding prior to the Offer (as at the date of this Red Herring Prospectus)",
+            "6,14,66,514 Equity Shares of face value of ₹. 10 each",
+            "Equity Shares outstanding after the Offer 7,93,25,254 Equity Shares")
+    got = by_field(extract_document("rhp", [page(*said, index=67, section="Offer document summary")]))
+    assert (got["shareholding.pre_issue_shares"].value, got["shareholding.pre_issue_shares"].rule) == (
+        D("61466514"), "offer.outstanding_shares")
+    both = [page(*said, index=67, section="Offer document summary"),
+            page("ISSUED, SUBSCRIBED AND PAID-UP CAPITAL BEFORE THE OFFER 6,14,66,514 Equity Shares", index=79,
+                 section="Capital structure")]
+    rules = [c.rule for c in extract_document("rhp", both).candidates if c.field_name == "shareholding.pre_issue_shares"]
+    assert rules == ["capital.pre_issue_shares"]
+
+
+@pytest.mark.parametrize("text, listed", [
+    ("are proposed to be utilized towards the following objects. a. Funding Working Capital Requirements b. General Corporate "
+     "Purposes. (collectively, the “Objects”)", "a. Funding Working Capital Requirements b. General Corporate Purposes"),
+    ("are proposed to be utilized in the following manner: 1) Funding working capital requirements; 2) General Corporate "
+     "Purposes (Collectively", "1) Funding working capital requirements; 2) General Corporate Purposes")])
+def test_lists_of_objects_after_a_full_stop_or_numbered_with_a_bracket(text, listed):
+    got = by_field(extract_document("rhp", [page(text, index=89, section="Objects of the offer")]))
+    assert got["issue.objects"].value == listed
+
+
+def test_a_bank_without_limited_in_its_name_is_a_lead_manager_and_a_missing_name_is_never_silent():
+    """Aegis Vopak, Carraro and ICICI Prudential: BNP Paribas was left out of the list without a word."""
+    from app.pipeline.s4_extract.text_fields import Refused, _lead_managers
+    table = ("ICICI Securities Limited Ramesh Rao Email: a.ipo@icici.com Telephone: +91 22 6807 7100 BNP Paribas Asha Shah "
+             "Email: dl.a.ipo@bnp.com Telephone: +91 22 3370 4000 HDFC Bank Limited Bharti Rao "
+             "Email: a.ipo@hdfc.com Tel: 33958233")
+    assert _lead_managers(table) == ["ICICI Securities Limited", "BNP Paribas", "HDFC Bank Limited"]
+    with pytest.raises(Refused, match="3 e-mail addresses but 2 names"):
+        _lead_managers(table.replace("BNP Paribas", "Example Bank"))
+
+
+def test_a_former_name_in_brackets_is_no_part_of_a_company_name_however_limited_is_spelt():
+    """Laxmi Dental's cover: "MUFG INTIME INDIA PRIVATE LIMTIED (FORMERLY KNOWN AS LINK INTIME ... LIMITED)"."""
+    from app.pipeline.s4_extract.text_fields import companies
+    raw = "SAMPLE INDIA PRIVATE LIMTIED (FORMERLY KNOWN AS OTHER INDIA PRIVATE LIMITED"
+    assert not [raw[a:b] for a, b in companies(raw) if raw[a:b].startswith("SAMPLE")]
+
+
+@pytest.mark.parametrize("raw, names", [
+    ("SHAZAD RUSTOMJI, MANIHSA SHAZAD RUSTOMJI & ROHAN SHAZAD RUSTOMJI",                                      # Stallion
+     ["Shazad Rustomji", "Manihsa Shazad Rustomji", "Rohan Shazad Rustomji"]),
+    ("ASHA RAO, BATLIVALA & KARANI SECURITIES INDIA PRIVATE LIMITED",
+     ["Asha Rao", "Batlivala & Karani Securities India Private Limited"]),
+    ("ASHA RAO, R K JAIN & SONS HUF", ["Asha Rao", "R K Jain & Sons Huf"])])
+def test_an_ampersand_between_two_people_separates_them(raw, names):
+    assert name_list(raw) == names

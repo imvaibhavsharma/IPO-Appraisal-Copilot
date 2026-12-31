@@ -360,6 +360,7 @@ def test_contents_without_any_leaders():
 
 @pytest.mark.parametrize("title, label", [
     ("RESTATED FINANCIAL INFORMAION", "Restated financial information"),                # Ardee
+    ("RESTATED CONSOLIDATED SUMMARY STATEMENTS", "Restated financial information"),     # Vikram Solar, another name for it
     ("CAPITAL STRUCTRE", "Capital structure"), ("RISK FACTOR", "Risk factors"),
     ("RISK FACTIONS", None), ("DIVIDEND POLICY", None)])
 def test_a_heading_with_one_letter_wrong_is_that_heading(title, label):

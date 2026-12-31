@@ -97,8 +97,10 @@ _BLANK = r"\[\s?[^\]\w\s]{0,2}\s?\]"                             # the placehold
 # "BEELINE CAPITAL ADVISORS PRIVATE LIMITED". A run of capitalised words that ends in Limited; a table's or the
 # cover's own words ("Contact Person", "Book Built Offer") are never part of it.
 _CAPWORD = (r"(?!(?i:OFFER|ISSUE|DATE|DAY|PERIOD|PROSPECTUS|REGISTRARS?|MANAGERS?|BOOK|BUILT|NAMES?|LOGOS?|CONTACT|PERSONS?|"
-            r"TELEPHONE|TEL|E-?MAIL|WEBSITE|FAX|SEBI)\b)\(?[A-Z][\w&.'’-]*\)?")
+            r"TELEPHONE|TEL|E-?MAIL|WEBSITE|FAX|SEBI|\((?:FORMERLY|ERSTWHILE|PREVIOUSLY|EARLIER))\b)\(?[A-Z][\w&.'’-]*\)?")
 COMPANY = rf"(?<![\w@.(]){_CAPWORD}\s+(?:(?:{_CAPWORD}|&|and)\s+)*?(?:Limited|LIMITED|Ltd\.?|LTD\.?)(?![\w])"
+# Banks that act as lead managers under a name without "Limited".
+_BANK = r"(?<![\w@.(])(?:BNP\s+(?i:Paribas)|(?i:Barclays\s+Bank\s+PLC))(?![\w@.])"
 _ISSUER = COMPANY.replace("|&|and)", "|&|and|of|the|for|in)")          # "Rays of Belief Limited", where only a name can stand
 
 
@@ -300,7 +302,7 @@ def companies(raw: str) -> list[tuple[int, int]]:
     """Spans of the company names in the text, in printed order; a former name ("(formerly known as ...)") is not
     one. A name left with nothing before its suffix ("India Private Limited") is the tail of a wrapped one: refused."""
     text = _REGISTERED_AS.sub(lambda m: " " * len(m.group()), _FORMER.sub(lambda m: " " * len(m.group()), raw))
-    spans = [m.span() for m in re.finditer(COMPANY, text)]
+    spans = [m.span() for m in re.finditer(rf"{COMPANY}|{_BANK}", text)]
     for a, b in spans:
         core = [w for w in re.sub(r"[().,]", " ", text[a:b]).split()
                 if w.casefold() not in {"private", "limited", "ltd", "india", "the"}]
@@ -326,7 +328,8 @@ _TITLE_NEXT = re.compile(r"\s*(?:\(Formerly[^()]*\)\s*)?(?:DRAFT\s+)?(?:RED\s+HE
 
 def _lead_managers(raw: str) -> list[str]:
     """The names in the cover's table of lead managers. Where the table runs over a page, the next page's own title
-    stands inside it ("JARO INSTITUTE ... LIMITED RED HERRING PROSPECTUS"): that name is the issuer's."""
+    stands inside it ("JARO INSTITUTE ... LIMITED RED HERRING PROSPECTUS"): that name is the issuer's. Each manager has
+    an e-mail address: with more addresses than names, a name was not read and the list is not given."""
     out: list[str] = []
     for a, b in companies(raw):
         name = _CIN_FIRST.sub("", re.sub(r"\s+", " ", raw[a:b]).strip())
@@ -334,6 +337,8 @@ def _lead_managers(raw: str) -> list[str]:
             out.append(name)
     if not out:
         raise Refused(f"no company name in {raw!r}")
+    if raw.count("@") > len(out):
+        raise Refused(f"{raw.count('@')} e-mail addresses but {len(out)} names: a lead manager's name was not read")
     return out
 
 
@@ -382,9 +387,9 @@ def _rx(pattern: str, flags: int = 0) -> re.Pattern:
 
 def _issue_type(raw: str) -> str:
     low = re.sub(r"\s+", " ", raw).lower()
-    if "fresh" in low and "offer for sale" in low:
+    if "fresh" in low and re.search(r"offer (?:for|of) sale", low):
         return "both"
-    return "fresh" if "fresh" in low else "ofs"
+    return "fresh" if "fresh" in low or low == "issue" else "ofs"
 
 
 def _rupee(m: re.Match) -> str | None:
@@ -422,6 +427,9 @@ def name_list(raw: str) -> list[str]:
     joint = " AND " if text == text.upper() else " and "
     text = _STATE.sub(lambda m: _AND.sub("\x01", m.group().replace(",", "\x00")), text)
     segments, names = re.split(r"\s*,\s*", text.strip(" ,")), []
+    if (two := re.fullmatch(r"(\S+(?: \S+)+) & (\S+(?: \S+)+)", segments[-1])) and not re.search(
+            r"\b(?:Limited|Ltd|LLP|Trust|Corporation|Inc|HUF|Sons|Brothers)\b", segments[-1], re.I):
+        segments[-1:] = two.groups()                       # "MANIHSA SHAZAD RUSTOMJI & ROHAN SHAZAD RUSTOMJI": two people
     for k, seg in enumerate(segments):
         parts: list[str] = []
         for part in _AND.split(re.sub(r"^and\s+", "", seg, flags=re.I)):
@@ -524,7 +532,7 @@ _CAPS_NAME = (r"(?:(?!(?:OFFER|ISSUE|PROSPECTUS|DATED|BUILT|BOOK)\b)[A-Z0-9(&][A
 _CIN = r"(?P<cin>[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})\b"
 _CIN_LABEL = r"(?i:CORPORATE\s+IDENTI(?:TY|FICATION)\s+NUMBER|CIN)(?i:\s*\(?\s*CIN\s*\)?)?\s*:?\s*"
 _FORMER_NAME = r"(?:\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\)\s*)?"
-_CO = rf"{COMPANY}(?:\s*\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\))?"
+_CO = rf"(?:{COMPANY}|{_BANK})(?:\s*\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\))?"
 # "Contact Person | E-mail and Telephone": the last headings of the cover's lead manager and registrar tables.
 _REACH = r"(?:E-?\s?MAIL|TELEPHONE|TEL\.?)(?:\s+(?:ID|NO\.?|NUMBER))?"
 _CONTACT = rf"CONTACT(?:\s+PERSONS?(?:\s?\(S\))?)?\s+{_REACH}(?:\s*(?:AND|&|/)?\s*{_REACH})?"
@@ -737,8 +745,15 @@ RULES: tuple[Rule, ...] = (
     # The same row without "before the Offer", where the next row is the present offer (Jain Resource, Park Medi).
     Rule("capital.issued_shares", _OFFER_DOCS, frozenset({"Capital structure"}),
          _rx(rf"ISSUED,?\s+SUBSCRIBED,?\s+(?:AND|&)\s+(?:FULLY\s+)?PAID[-\s]?UP\s+(?:EQUITY\s+)?(?:SHARE\s+)?CAPITAL{_MARKS}\s+"
-             rf"(?P<shares>\d[\d,]{{4,}}){_MARKS}\s+(?:fully\s+paid[-\s]?up\s+)?Equity\s+Shares.{{0,90}}?\s[A-Z][.)]?\s+"
+             rf"(?P<shares>\d[\d,]{{4,}}){_MARKS}\s+(?:fully\s+paid[-\s]?up\s+)?Equity\s+Shares.{{0,260}}?\s[A-Z][.)]?\s+"
              rf"PRESENT\s+(?:{_OFFER}|ISSUE)\b", re.I),
+         (Output("shareholding.pre_issue_shares", "shares", _number, base_unit="shares"),), if_missing=True),
+    # "Equity Shares outstanding prior to the Offer (as at the date of this Red Herring Prospectus) 6,14,66,514 Equity
+    # Shares", in the lines of the offer, where the capital structure gives none (Stallion).
+    Rule("offer.outstanding_shares", _OFFER_DOCS, frozenset({"Offer document summary"}),
+         _rx(rf"Equity\s+Shares\s+outstanding\s+(?:prior\s+to|before)\s+the\s+{_OFFER}(?:\s*\(?\s?as\s+(?:at|on|of)\s+the\s+date\s+of"
+             rf"\s+this\s+(?:Draft\s+)?(?:Red\s+Herring\s+)?Prospectus\s?\)?)?{_MARKS}\s+(?P<shares>\d[\d,]{{4,}}){_MARKS}\s+"
+             rf"(?:fully\s+paid[-\s]?up\s+)?Equity\s+Shares", re.I),
          (Output("shareholding.pre_issue_shares", "shares", _number, base_unit="shares"),), if_missing=True),
     # The issuer's own words for its industry: "Our Company operates in the defence electronics sector". Lower-case
     # words only (a sector name, not a sentence), in the issuer's own sections; the Industry overview is a third
@@ -762,7 +777,7 @@ RULES: tuple[Rule, ...] = (
     # shares | V partly paid | VI DRs | VII total | VIII % of total shares (SCRR)". The field is the promoter and
     # promoter group holding (design §6); a row for promoters alone is a different figure and gives nothing.
     Rule("capital.promoter_group_pct", _OFFER_DOCS, frozenset({"Capital structure"}),
-         _rx(rf"(?P<label>\(A\)\s*{_spaced('Promoter')}\s?s?\s*(?:and|&)\s*{_spaced('Promoter')}\s?s?’?\s*{_spaced('Group')})\.?%?{_MARKS}\s+"
+         _rx(rf"(?P<label>\(A\)\s*(?i:{_spaced('Promoter')}\s?s?\s*(?:and|&)\s*{_spaced('Promoter')}\s?s?’?\s*{_spaced('Group')}))\.?%?{_MARKS}\s+"
              rf"\d{{1,4}}{_MARKS}\s+(?P<held>{_SPLIT}){_MARKS}\s+(?:(?:[-–—]{{1,2}}|0|Nil|NIL|N\.?A\.?)\s+){{2}}"
              rf"(?P<total>(?P=held)|{_SPLIT}){_MARKS}\s+"
              r"(?P<pct>\d{1,3}(?:\.\d{1,2})?)(?:\s?%)?(?![\d.,])"),
@@ -1184,8 +1199,8 @@ def marked_ratings(texts: Iterable[tuple[int, ReadingText]], out: TextResult, is
 # purposes"): SEBI allows general corporate purposes as the last object, so the list ends there.
 _OBJECT_LIST = re.compile(
     r"\b(?:following\s+(?:objects?|purposes?)|towards\s+the\s+following|in\s+the\s+following\s+manner|details\s+set\s+forth\s+below)\b"
-    r"(?:[^:]{0,160}?)\s*:\s*(?:\([^()]{1,30}\)\s*)?(?:S(?:r|l)?\.?\s*No\.?\s+(?:Particulars?|Objects?)\b.{0,80}?)?"
-    r"(?P<objects>(?:1\s?\.|[•➢▪●◦‣✓\uf0b7\uf0a7\uf0d8\uf0fc]|\(?[ai][.)]|\(1\))\s*.{15,3000}?"
+    r"(?:[^:]{0,160}?)\s*[:.]\s*(?:\([^()]{1,30}\)\s*)?(?:S(?:r|l)?\.?\s*No\.?\s+(?:Particulars?|Objects?)\b.{0,80}?)?"
+    r"(?P<objects>(?:1\s?[.)]|[•➢▪●◦‣✓\uf0b7\uf0a7\uf0d8\uf0fc]|\(?[ai][.)]|\(1\))\s*.{15,3000}?"
     r"\bgeneral\s+corporate\s+purposes?)\b", re.I | re.S)
 OBJECTS_RULE = "objects.list"
 _PROCEEDS = re.compile(r"\bGross\s+Proceeds\b", re.I)              # the list ran on into the table of the proceeds
@@ -1395,12 +1410,12 @@ def _add(out: TextResult, rt: ReadingText, page_index: int, rule: str, field_nam
 # million".
 _OFFER_TABLE = _rx(rf"DETAILS\s+OF\s+(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}(?:\s+TO\s+(?:THE\s+)?PUBLIC)?\s"
                    rf"|\bTYPE\s+(?=FRESH\s+ISSUE\s*(?:AND|&)\s+OFFER\s+FOR\s+SALE\s+TOTAL\s+{_OFFER}\s+SIZE)", re.I)
-_KIND = _rx(r"(?:Fresh\s+(?:Issue|Offer)\s+(?:and|&|cum)\s+(?:an\s+)?Offer\s+for\s+Sale|Offer\s+for\s+Sale|Fresh\s+Issue"
-            r"|Fresh\s+Offer)\b", re.I)
+_KIND = _rx(r"(?:Fresh\s+(?:Issue|Offer)\s+(?:and|&|cum)\s+(?:an\s+)?Offer\s+(?:for|of)\s+Sale|Offer\s+for\s+Sale|Fresh\s+Issue"
+            r"|Fresh\s+Offer|(?<!Fresh\s)Issue(?=\s+(?:up\s?to\s+)?(?:\d|\[)))\b", re.I)     # "Issue" alone: Scoda Tubes
 _UNIT = rf"(?:{_spaced('million')}s?|{_spaced('lakh')}s?|{_spaced('crore')}s?)"
 _AMOUNT = rf"(?:up\s?to\s+)?(?P<money>(?:{_RUPEE}\s?)?(?P<amt>\d[\d,]*(?:\.\d+)?|{_BLANK}){_MARKS}\s*(?P<unit>{_UNIT})){_MARKS}"
 _DEFINED_AS = r"(?:(?:\s*of\s+our\s+Company)?\s*\(\s?[“\"]Equity\s+Shares?[”\"]\s?\))?"
-_NIL_CELL = _rx(r"[\s.,;]*(?P<nil>Not\s+Applicable|N\.?\s?A\.?|Nil|[-–—])(?=\s|$)", re.I)
+_NIL_CELL = _rx(rf"[\s.,;]*(?P<nil>Not\s+{_spaced('Applicable')}|N\.?\s?A\.?|Nil|[-–—])(?=\s|$)", re.I)
 _WRAPPED_COUNT = (r"\d{1,3}(?:,\d{2,3})*,(?:\d\s\d{2}|\d{2}\s\d)"
                   rf"(?=\s+{_spaced('Equity')})")                        # "3,86,80,0 / 00 Equity Shares" (Enviro Infra)
 _SIZE_CELL = _rx(
@@ -1477,7 +1492,7 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
     printed = {k: " ".join(c.group().split()) if c else "nothing" for k, c in (("fresh", fresh), ("ofs", ofs))}
     row, whole = "issue.type", [(kind.start(), pos)]
     has = {"fresh": fresh is not None and "nil" not in fresh.groupdict(), "ofs": ofs is not None and "nil" not in ofs.groupdict()}
-    says = {"fresh": "fresh" in shown.lower(), "ofs": "sale" in shown.lower()}
+    says = {"fresh": "fresh" in shown.lower() or shown.lower() == "issue", "ofs": "sale" in shown.lower()}
     names = {"fresh": "fresh issue", "ofs": "offer for sale"}
     if wrong := [k for k in ("fresh", "ofs") if has[k] != says[k]]:
         at, box = rt.cite(whole)
@@ -1516,7 +1531,7 @@ def offer_table(rt: ReadingText, out: TextResult) -> None:
 # "... COMPRISING OF A FRESH ISSUE OF UP TO [●] EQUITY SHARES, AGGREGATING UP TO ₹ 3,800.00 MILLION (THE "FRESH ISSUE")
 # AND AN OFFER FOR SALE OF UP TO 3,500,000 EQUITY SHARES ...", in the cover's offer paragraph.
 _BOTH_PARTS = _rx(r"\bCOMPRIS(?:ING|ES)\s+(?:OF\s+)?(?:AN?\s+|THE\s+)?(?=FRESH\s+(?:ISSUE|OFFER)\s+OF\b)", re.I)
-_SECOND_PART = _rx(r"\bAND\s+(?:AN?\s+|THE\s+)?(?=OFFER\s+FOR\s+SALE\s+OF\b)", re.I)
+_SECOND_PART = _rx(r"\bAND\s+(?:AN?\s+|THE\s+)?OFFER\s+FOR\s+SALE\s+(?:BY\s+(?:(?!\bOF\b)[^.]){2,90}?\s+)?OF\s+", re.I)
 PARAGRAPH_RULE = "cover.offer_paragraph"
 
 

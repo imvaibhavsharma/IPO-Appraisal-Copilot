@@ -54,7 +54,7 @@ suffixes: ["of face value", "of nominal value", "of par value",          # words
            "computed on the basis of profit for the year attributable"]
 statements:
   balance_sheet:
-    titles: ["statement of assets and liabilities", "statement of asset and liabilities", "balance sheet", "statement of financial position"]
+    titles: ["statement of assets and liabilities", "statement of asset and liabilities", "statement of assets and liability", "balance sheet", "statement of financial position"]
     markers: ["total assets", "total equity and liabilities"]
     sections:
       non_current_liabilities: "non-current liabilities"
@@ -71,6 +71,8 @@ statements:
     sections:
       profit_to: "(?:of total comprehensive income above,? )?(?:net )?(?:profit|income) (?:(?:for year|after tax|for year after tax|after tax for year) )?(?:is )?attribut(?:able|ed|e)(?: to)?"
       other: ".*comprehensive (?:income|loss|profit).*attribut.*"
+    subsections:
+      comprehensive_income: "other comprehensive (?:income|loss|profit).*|(?:items|.*items) that (?:will|may) (?:not )?be (?:subsequently )?reclassified.*"
   cash_flow:
     titles: ["statement of cash flows", "cash flow statement", "cash flow"]
     markers: ["cash flow from operating activities"]
@@ -140,7 +142,7 @@ fields:
                  "equity shareholders", "shareholders of company", "shareholders of parent", "shareholders of holding company",
                  "equity owners of parent", "parent", "holding company"]}}
   financial.share_of_associates: {
-    statement: profit_and_loss, lead: true, labels: ["share of profit of associates"],
+    statement: profit_and_loss, lead: true, not_in: [comprehensive_income], labels: ["share of profit of associates"],
     pattern: "share (?:of|in) (?:net )?(?:profit|loss|results?) (?:(?:after tax|net of tax|for year) )*(?:of|in|from) (?!other comprehensive).{0,60}?(?:associates?|joint ventures?|jointly controlled|equity method|equity accounted).*|(?:profit|loss) (?:on account of|on|from) consolidation of (?:associates?|joint ventures?)"}
   financial.profit_discontinued_operations: {
     statement: profit_and_loss, labels: ["profit from discontinued operations", "profit from discontinued operations after tax"],
@@ -182,29 +184,30 @@ fields:
   financial.current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
                                  unless: "including (?:the )?(?:current|interest|accrued)|opening",
                                  labels: ["current borrowings"],
-                                 in_section: {section: current_liabilities, labels: ["borrowings", "short-term borrowings"]}}
+                                 in_section: {section: current_liabilities, labels: ["borrowings", "borrowing", "short-term borrowings"]}}
   financial.non_current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
                                      unless: "including (?:the )?(?:current|interest|accrued)|opening",
                                      labels: ["non-current borrowings"],
                                      in_section: {section: non_current_liabilities,
-                                                  labels: ["borrowings", "long-term borrowings"]}}
+                                                  labels: ["borrowings", "borrowing", "long-term borrowings"]}}
   # Schedule III prints two lines and no total; the sum is calculated (calculations.yaml trade_payables_derived)
   financial.trade_payables: {statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["trade payables", "trade payable", "total trade payables"]}
   financial.trade_payables_msme: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of micro enterprises and small enterprises"],
-    pattern: "(?:trade payables?:?(?: ?[-–])? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:of|to) )?(?:msmes?|(?:small (?:enterprises? )?and )?micro(?: enterprises?| and| small| medium)*)(?:\\s?;? and)?"}
+    pattern: "(?:trade payables?:?(?: ?[-–])? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:of|to) (?:creditors? (?:of|to|being) )?)?(?:msmes?|(?:small (?:enterprises? )?and )?micro(?: enterprises?| and| small| medium)*)(?:\\s?;? and)?"}
   financial.trade_payables_others: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
     right_below: {row: "^(?:(?:[a-z]|[ivx]+) )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others"]},
-    pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
+    pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
   # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
   # says only "used in" is refused
   financial.cfo: {statement: cash_flow, labels: ["net cash from operating activities"],
                   fallback: [["cash flows from operating activities"]],         # the section's title again, beside its total
-                  pattern: "net cash (?:(?:(?:in|out)?flow|generated|provided|used|from|in|by|for|and|or|to) )+operating activit(?:y|ies)",
+                  pattern: "net cash (?:(?:(?:in|out)?flow|generated|provided|used|utili[sz]ed|from|in|by|for|and|or|to) )+operating activit(?:y|ies)",
                   sum_above: {since: "\\bcash (?:generated|used|flow|inflow|outflow)\\b.*\\boperations?\\b", heading: "^(?:net )?cash (?:in|out)?flow .*\\binvesting activit"}}
   financial.cash_opening: {statement: cash_flow, lead: true, headed_total: true, above: financial.cash_acquired,
                            labels: ["cash and cash equivalents at the beginning of the year", "cash and cash equivalents (opening)", "cash and cash equivalents (opening balance)"],
+                           fallback: [["~(?:net )?cash and (?:cash equivalent|bank balances?)(?!.*\\b(?:acqui\\w+|exchange|translation|subsidiar\\w+|end(?:ing)?|clos\\w+|other than)\\b).* (?:beg[a-z]*ning|opening|commencement|(?:as )?(?:at|on) (?:0?1|1st) april)\\b.*"]],
                            pattern: "(?:effects? of .{0,60}\\bcash and cash equivalent )?(?:opening (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at beg[a-z]*ning of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:opening(?: balance)?|(?:(?:as )?(?:at|on|in) )?(?:beg[a-z]*ning|start|commencement|opening)(?: of)? year))"}
   financial.net_cash_flow: {statement: cash_flow, above: financial.cash_fx_difference, below: "\\b(?:operating|investing|financing) activit",
                             labels: ["net increase/(decrease) in cash and cash equivalents"],
@@ -219,4 +222,5 @@ fields:
               wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale|account of scheme|scheme of (?:arrangement|merger|demerger|amalgamation))\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
   financial.cash_closing: {statement: cash_flow, headed_total: true,
                            labels: ["cash and cash equivalents at the end of the year", "cash and cash equivalents (closing)", "cash and cash equivalents (closing balance)"],
-                           pattern: "(?:closing (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at end of year)?|(?:net |reconciliation of )?cash and (?:cash equivalent|bank balances?) (?:closing(?: balance)?|(?:(?:as )?(?:at|on) )?(?:end|close|closing)(?:(?: of)? year)?|(?:as )?at year end))"}
+                           fallback: [["~(?:net )?cash and (?:cash equivalent|bank balances?)(?!.*\\b(?:acqui\\w+|exchange|translation|subsidiar\\w+|beg[a-z]*ning|opening|other than)\\b).* (?:end(?:ing)?|clos(?:e|ing)|(?:as )?(?:at|on) 31(?:st)? march)\\b.*"]],
+                           pattern: "(?:bank overdraft )?(?:closing (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at end of year)?|(?:net |reconciliation of )?cash and (?:cash equivalent|bank balances?) (?:closing(?: balance)?|(?:(?:as )?(?:at|on) )?(?:end|close|closing)(?:(?: of)? year)?|(?:as )?at year end))"}

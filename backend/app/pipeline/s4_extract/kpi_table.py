@@ -10,7 +10,7 @@ values per period and reporting basis.
   beside the KPI table). Only the issuer's own table is read: every column must be a period, a unit, a note or a
   spacer. A column that names anything else is a comparison with listed peers, and so is a table that prints one period
   twice on one basis; neither is read, whatever its other columns say, nor is a table headed with another company's
-  name, nor pro forma figures.
+  name, nor one whose revenue is not the issuer's in any period, nor pro forma figures or figures in dollars.
 - Row label: the printed label, which the parser may split over the serial-number column and the label cells
   ("9 | ROCE | %(9)") or print out of order ("%(9) ROCE"). Footnote markers ("ROCE7", "(9)"), serial numbers, formula
   letters ("(D = A + B - C)"), "as restated" and units are dropped and what remains must be the indicator's name from
@@ -44,7 +44,7 @@ from functools import partial
 
 from app.core.errors import NormalisationError
 from app.models.enums import PeriodType
-from app.pipeline.s2_parse.tables import HEADER_WORDS, Row, Table, find_unit, without_unit
+from app.pipeline.s2_parse.tables import HEADER_WORDS, Row, Table, find_unit, is_value, without_unit
 from app.pipeline.s4_extract.period_basis import BasisStatement, column_bases
 from app.pipeline.s4_extract.statement_pages import printed_lines
 from app.pipeline.s4_extract.table_reader import (
@@ -54,10 +54,13 @@ from app.pipeline.s4_extract.table_reader import (
     Units,
     another_basis,
     another_company,
+    canonical_label,
     column_periods,
+    foreign_currency,
     header_text,
     or_issue,
     pro_forma,
+    split_label,
     unit_elsewhere,
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
@@ -270,12 +273,48 @@ def _peer_named(t: Table, issuer: str | None) -> str | None:
     return None if low & (_NOT_A_NAME | _LABEL_HEADS | set(re.findall(r"\w+", (issuer or "").lower()))) else lines[-1]
 
 
+REVENUE = "financial.revenue_from_operations"
+_REVENUE_LINE = re.compile(r"(?:total )?revenue from operations?(?:, net)?")
+
+
+def _another_companys_revenue(t: Table, own: dict[str, set[Decimal]]) -> bool:
+    """Whether the table prints a revenue from operations for at least two of the periods the issuer's statements cover
+    and it is the issuer's in none of them, whatever scale either is printed in: a peer's indicators under a name that
+    stands on the page before (Indiqube, "Awfis Space Solutions Limited"), or that shares a word with the issuer's."""
+    periods = {c: p for c, p in column_periods(t.columns, statement="flow").items() if p}
+    units_col = next((c for c, h in enumerate(t.columns) if c and _is_units_column(h)), None)
+    for row in _without_serials(t.rows) if periods else ():
+        cells = [row.label, *row.cells]                       # column 0 is the label column
+        label = _label_text(x for c, x in enumerate(cells[:min(periods)]) if c != units_col)
+        if not _REVENUE_LINE.fullmatch(split_label(canonical_label(label))[0]):
+            continue
+        same = []
+        for c, period in periods.items():
+            raw = cells[c] if c < len(cells) else ""
+            known = own.get(period.label)
+            try:
+                value = parse_number(raw).value if known and is_value(raw) else None
+            except NormalisationError:
+                value = None
+            if known and value:
+                same.append(any(abs(value.scaleb(k) / x - 1) < Decimal("0.006") for x in known if x for k in range(-1, 11)))
+        if len(same) >= 2:
+            return not any(same)
+    return False
+
+
 def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *,
-                    issuer: str | None = None, units: Units | None = None) -> ReadResult:
+                    issuer: str | None = None, units: Units | None = None,
+                    own: Iterable[TableCandidate] = ()) -> ReadResult:
     """Every indicator table of the document. issuer: its legal name, to leave another company's tables alone. units:
     what the statements said of their figures (ReadResult.units): a table printed without a unit takes the one of the
-    statements that print at least three of its figures for the same dates, and says so."""
+    statements that print at least three of its figures for the same dates, and says so. own: the values read from the
+    issuer's statements: a table with another revenue is another company's."""
     statements = list(statements)
+    revenue: dict[str, set[Decimal]] = {}
+    for c in own:
+        if c.field_name == REVENUE:
+            revenue.setdefault(c.period.label, set()).add(c.value)
     out = ReadResult()
     compared = None                                        # the last page of the comparison with the peers
     for t in tables:
@@ -283,7 +322,8 @@ def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement
             compared = t.page_index
         if compared is not None and 0 <= t.page_index - compared <= _PEER_REACH and issuer and _peer_named(t, issuer):
             continue
-        if not another_company(t.heading, issuer) and not pro_forma(t):
+        if not another_company(t.heading, issuer) and not pro_forma(t) and not foreign_currency(t) \
+                and not _another_companys_revenue(t, revenue):
             shown = unit_elsewhere(t, units) if units and not t.unit else None
             read = or_issue(partial(read_kpi_table, replace(t, unit=shown[0]) if shown else t, statements), t, ROE)
             if shown:
