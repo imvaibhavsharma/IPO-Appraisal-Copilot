@@ -25,9 +25,12 @@ fields:
   shareholding.promoter_pre_pct: "0.1941"
   shareholding.promoter_pre_shares: "96586287"
 statements:
-  # pages 72-74, consolidated; total tax page 266 and owners' profit page 280 (notes: the statement of profit and loss prints neither); indicators pages 25 and 298 (page 297 prints two of them with a digit missing). The EBITDA printed is the one without other income; return on net worth is the only return printed. No total of liabilities is printed.
+  # Corrected after the first run: the statements are titled consolidated, but September 2024, FY24 and FY23 are the
+  # company's own accounts (page 311: "Audited Financial Statements of the Company"; page 251, note 1(c): the subsidiary
+  # is counted from FY25), keyed standalone as in shriram-food and sagar-defence. The figures did not change.
+  # pages 72-74; total tax page 266 and owners' profit page 280 (notes: the statement of profit and loss prints neither); indicators pages 25 and 298 (page 297 prints two of them with a digit missing). The EBITDA printed is the one without other income; return on net worth is the only return printed. No total of liabilities is printed.
   - unit: million
-    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    basis: [consolidated, standalone, consolidated, standalone, standalone]
     periods:
       - {flow: 6M ended 30-Sep-2025, as_at: As at 30-Sep-2025}
       - {flow: 6M ended 30-Sep-2024, as_at: As at 30-Sep-2024}
