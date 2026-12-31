@@ -652,7 +652,8 @@ Public sources show useful test material: the offer size changed between the DRH
 - **Other issuers' RHPs: how the readers were widened and tested (28 Dec 2026).** Until 20 Dec the readers were written on
   one RHP. They were widened on nine Mainboard RHPs of December 2026 with hand-made answer keys and checked, once, on nine
   others that stayed unopened until the code was frozen; the split is by position in SEBI's list
-  (`data/bench/manifest.yaml`, `scripts/bench_rhp.py`). Five more were read once on code frozen again. Another 38 RHPs
+  (`data/bench/manifest.yaml`, `scripts/bench_rhp.py`). Five more were read once on code frozen again, and on 31 Dec
+  eighteen more, in two tests of nine, each on code frozen before they were opened. Another 38 RHPs
   (August to November) have no key and were used to find layouts and faults: every accounting identity is tested on
   them, and industry, peers, directors and headings were read by eye. Results: `docs/evaluation-report.md` §5.1.
 - **Definitions widened for other offers (28 Dec 2026, kept by the team lead).** Sixteen fields and six calculations were

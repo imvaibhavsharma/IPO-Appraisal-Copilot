@@ -105,7 +105,7 @@ export function Banner({ tone = "info", title, children, action, className, role
 export function ScopeNote() {
   return (
     <Banner tone="info" title="Prototype scope.">
-      On nine Mainboard RHPs the readers had never seen, 95.4% of the printed values were read correctly and 0.4%
+      On 18 Mainboard RHPs the readers had never seen, 95.5% of the printed values were read correctly and 0.7%
       wrongly. Expect some fields marked Not available and more exceptions to review: the system flags what it cannot
       read instead of guessing. SME issues, banks and lenders are not tested. The two AI-written IC Note sections
       (Competitive strengths, Key risks) are written only when a live AI model is configured, and only from Public

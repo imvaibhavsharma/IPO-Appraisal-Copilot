@@ -151,31 +151,53 @@ financial figure. The readers were then widened, and measured on RHPs they had n
 the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
 The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
 
-**Latest result.** On 31 Dec the readers of commit `18bb9fd` were frozen and run once on nine more Mainboard RHPs they
-had never read (Ardee, MV, Xtranet, Lohia, Laser Power, SBI Funds, Knack, Waterways, Turtlemint):
+**Latest result.** Twice on 31 Dec the readers were frozen and run once on nine Mainboard RHPs they had never read. Test 1
+used the code of commit `18bb9fd` (Ardee, MV, Xtranet, Lohia, Laser Power, SBI Funds, Knack, Waterways, Turtlemint).
+Test 2 used the code of commit `263343a`, with the fixes that test 1 and 43 more RHPs led to (Hexagon, Powerica, Central
+Mine, Innovision, SEDEMAC, Clean Max, PNGS Reva, Shadowfax, Amagi):
 
 | Nine unopened RHPs, first run | Right | Wrong | Flagged as conflicts | Not found |
 | --- | --- | --- | --- | --- |
-| **31 Dec 2026** | **1,081 / 1,133 (95.4%)** | 4 (0.4%) | 7 | 41 |
+| **31 Dec 2026, test 2** | **1,417 / 1,483 (95.5%)** | 14 (0.9%) | 9 | 47 |
+| **31 Dec 2026, test 1** | **1,081 / 1,133 (95.4%)** | 4 (0.4%) | 7 | 41 |
+| Both tests, 18 companies | 2,498 / 2,616 (95.5%) | 18 (0.7%) | 16 | 88 |
 | 28 Dec 2026, nine other companies (below) | 1,258 / 1,421 (88.5%) | 6 (0.4%) | 11 | 146 |
 
-- **Our own keys had slips again.** Six values typed for the keys were wrong or missing and were corrected from the
-  printed pages after the run. With the keys as first typed, the run scores 1,075 of 1,126 (95.5%) with 10 wrong.
-- **The four wrong values are all Waterways':** a promoter's name split at the "and" inside it, and its return on net
-  worth for three years, printed in times under a heading that says "%".
-- **After fixing what the run showed,** the same nine score 1,127 of 1,133 (4 flagged, 2 not found, none wrong). That is
-  no evidence for a new company: the code has now seen them.
-- **What was changed between the two tests:** the readers were widened on 80 other RHPs of 2024 to 2026. After the
-  second test they were also run on 43 RHPs of January to August 2025, and the faults those showed are fixed. No blind
-  test has been run on the code since; nine more RHPs are kept unopened for it (`sealed` in `data/bench/manifest.yaml`).
-- The Tonbo demo was not reloaded with this code: its fingerprint in the documents is from the code of 28 Dec.
+Four of the 14 wrong values of test 2 are figures stored where the RHP prints none, so its row adds up to 1,487.
 
-The rest of this section describes the first test, of 28 Dec.
+- **These scores are after correcting our own keys.** In test 2 our key called three of Shadowfax's five periods
+  consolidated. Its RHP says they come from the accounts of the company alone, which is how the app had filed them. That
+  one label moves 84 values: with the keys as first made, test 2 scores 1,333 of 1,483 (89.9%) with 98 wrong. No figure
+  was changed. In test 1 seven values were wrong or missing in the keys; as first made, they give 1,075 of 1,126 (95.5%)
+  with 10 wrong.
+- **The 14 wrong values of test 2:** Clean Max's return on equity for four periods (the return on net worth beside it was
+  taken), PNGS Reva's EPS for two years (four dashes read as zero), SEDEMAC's other equity for two dates (one part of it
+  taken for the whole), two registered offices without the PIN code printed after "India", a promoter's "Prof." left out,
+  and one operating cash flow that PDF page 92 of the RHP prints 0.01 million apart from page 307. The four of test 1 are
+  all Waterways': a promoter's name split at the "and" inside it, and its return on net worth for three years.
+- **Of the 9 flagged values of test 2,** six are contradictions printed in the RHP itself, and three were lists our
+  readers cut short or ran on.
+- **Values without a key:** 117 of test 2 (industry, peers, directors, headings and the like) were read against the page
+  by eye. Five were faulty: four industry phrases cut short, and one list of strategies taken from the next section.
+- **After fixing what each run showed,** the nine of test 2 score 1,431 of 1,483 (2 wrong, 6 flagged, 44 not found), and
+  the nine of test 1 1,127 of 1,133 (none wrong). That is no evidence for a new company: the code has now seen them. The
+  two still wrong are the "Prof." and the cash flow printed two ways.
+- **The code in this repository is newer than test 2.** It has the fixes above, which no blind test has measured, and no
+  unopened RHP is left (`data/bench/manifest.yaml`): the next blind test needs RHPs from outside these lists.
+- **The Tonbo demo was reloaded with this code** on 1 Jan 2027 (once, on SQLite): the same fingerprint
+  `80cc87fa18de8724`, and all 418 fields, 233 metrics, 13 policy checks and 25 open exceptions as in the load of 28 Dec.
+
+The rest of this section describes the earlier test, of 28 Dec.
 
 **How it was measured.** Eighteen Mainboard RHPs from SEBI's list (29 Nov to 23 Dec 2026, lenders left out) were split
 by their position in the list: nine to work on, nine to stay unopened until the code was frozen. Each has an answer key
-typed from its printed pages, about 160 values: offer terms, dates, shareholding and the restated statements of every
+made from its printed pages, about 160 values: offer terms, dates, shareholding and the restated statements of every
 period (`data/bench/gold/`). `scripts/bench_rhp.py` downloads the RHPs, runs the readers and scores them.
+
+**How the keys were made.** Offer terms, names, dates and shareholding were typed from the page. For the keys of every
+blind test, the figures of the statements were copied by a small tool from printed lines picked by hand, by page and
+line; it uses none of the readers' code. The code and the keys have the same author, and nobody else has checked the
+keys.
 
 | Set | Code of 18 Dec | New code |
 | --- | --- | --- |

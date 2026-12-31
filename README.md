@@ -58,7 +58,7 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 | Policy compliance (15%) | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's |
 | Output completeness (10%) | **20 / 22 sections (91%)** | A section counts only if it is present and prints no gap. The 2 gaps are stated in the report (§2, §5) |
 | Productivity (10%) | **296 s** for one full run, upload to outputs; **2.7 s** to regenerate after a reviewer input | The system's time is measured. The timed manual baseline is reported separately; no percentage saving is claimed |
-| Usability and audit (10%) | Scripted walkthrough and **1,567 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
+| Usability and audit (10%) | Scripted walkthrough and **1,591 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
 
 **Matched against the bank's expected files, cell by cell** (layout and values; evaluation report §2.1):
 
@@ -68,11 +68,11 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 | IC Note (every table cell) | **137 / 172 cells (80%)** | Corrections from the RHP where the sample has a slip, prose the desk writes itself (a reviewer box with the RHP pages instead), and number formats |
 | Excel formulas | **453 / 453** | The workbook is recalculated in LibreOffice and every formula cell reconciled with Python |
 
-**On other companies' RHPs** (31 Dec 2026, evaluation report §5.1): on nine Mainboard RHPs the readers had never seen,
-the first run read **1,081 of 1,133 printed values correctly (95.4%)**, 4 wrongly (0.4%), and marked the rest as
-conflicts or Not available. The same test on nine other companies gave 88.5% on 28 Dec, and the code of 18 Dec read 14%.
-The keys and the benchmark are in this repository ([`data/bench`](data/bench),
-[`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
+**On other companies' RHPs** (31 Dec 2026, evaluation report §5.1): on 18 Mainboard RHPs the readers had never seen, in
+two tests of nine, the first run read **2,498 of 2,616 printed values correctly (95.5%)**, 18 wrongly (0.7%), and marked
+the rest as conflicts or Not available. That is after correcting slips in our own answer keys: with the keys as first
+made it is 92.3%, and the report shows both. The same test gave 88.5% on 28 Dec, and the code of 18 Dec read 14%. The
+keys and the benchmark are in this repository ([`data/bench`](data/bench), [`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
 
 A separate check on the public documents, against our own hand-labelled key of 31 values confirmed against the
 RHP page by page ([`data/gold/tonbo_gold.yaml`](data/gold/tonbo_gold.yaml)): **30 / 31 correct**. The one missing
@@ -436,7 +436,7 @@ GPU server is the production path.
 
 ```bash
 cd backend
-pytest -q                         # 1,567 passed, 2 skipped (about 6 minutes)
+pytest -q                         # 1,591 passed, 2 skipped (about 6 minutes)
 ruff check .                      # lint
 ```
 
@@ -521,9 +521,9 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 
 **Known limits, stated plainly:**
 
-- **Not every RHP reads in full.** On unseen Mainboard RHPs about one printed value in 22 is not read or needs a
-  reviewer, and a few are wrong (evaluation report §5.1). SME issues, banks and lenders are not tested. The price band
-  comes from the price band ad, and only two companies' ads have been tried.
+- **Not every RHP reads in full.** On unseen Mainboard RHPs about 4% of the printed values are not read or need a
+  reviewer, and 0.7% are read wrongly (evaluation report §5.1). SME issues, banks and lenders are not tested. The price
+  band comes from the price band ad, and only two companies' ads have been tried.
 - **Sign-in is a demo role picker,** not the bank's identity provider (Entra ID or Cognito). Roles, clearance and
   masking are enforced on every screen; only the identity source changes.
 - **No job queue yet.** Runs execute inside the API process (`QUEUE_BACKEND=inline`); production needs a queue and
