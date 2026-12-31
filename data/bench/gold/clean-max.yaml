@@ -1,0 +1,72 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 922, anchor date page 2; pre-offer shares page 121 (page 103 still prints the count before the February 2026 placement); promoters and promoter group page 140; employees' amount page 2
+  issuer.legal_name: Clean Max Enviro Energy Solutions Limited
+  issuer.cin: U93090MH2010PLC208425
+  issuer.registered_office: "4th Floor, The International, 16 Maharshi Karve Road, New Marine Lines, Cross Road No.1, Churchgate, Mumbai - 400 020, Maharashtra, India"
+  issuer.promoters: [Kuldeep Jain, Pratap Jain, Nidhi Jain, BGTF One Holdings (DIFC) Limited, KEMPINC LLP]
+  issue.type: both
+  issue.face_value: "1"
+  issue.fresh_issue_amount: "12000000000"
+  issue.ofs_amount: "19000000000"
+  issue.employee_reservation_amount: "300000000"
+  issue.anchor_date: 2026-02-20
+  issue.bid_open: 2026-02-23
+  issue.bid_close: 2026-02-25
+  issue.refund_date: 2026-02-26
+  issue.listing_date: 2026-03-02
+  issue.brlms: [Axis Capital Limited, J.P. Morgan India Private Limited, BNP Paribas, HSBC Securities and Capital Markets (India) Private Limited, IIFL Capital Services Limited, Nomura Financial Advisory and Securities (India) Private Limited, BOB Capital Markets Limited, SBI Capital Markets Limited]
+  issue.registrar: MUFG Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "105653268"
+  shareholding.promoter_pre_pct: "0.6542"
+  shareholding.promoter_pre_shares: "69118618"
+statements:
+  # pages 106-111, consolidated; trade payables page 583 (their cells are out of line on page 106); indicators pages 27, 108 and 305. ROE is the KPI table's reported ROE on average equity; the only total of expenses printed leaves out interest and depreciation, so it is not the field.
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2025, as_at: As at 30-Sep-2025}
+      - {flow: 6M ended 30-Sep-2024, as_at: As at 30-Sep-2024}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+    values:
+      financial.inventories: ["320.51", "381.86", "520.82", "399.58", "767.47"]
+      financial.trade_receivables: ["2,194.90", "1,749.44", "1,880.72", "2,517.46", "1,694.13"]
+      financial.cash_and_equivalents: ["2,163.22", "2,824.64", "3,285.85", "496.17", "1,131.66"]
+      financial.total_assets: ["169,456.46", "102,098.17", "132,792.53", "90,765.47", "70,001.38"]
+      financial.equity_share_capital: ["101.44", "48.63", "50.72", "43.99", "36.27"]
+      financial.other_equity: ["26,565.21", "23,174.88", "25,584.08", "18,290.69", "12,071.16"]
+      financial.non_controlling_interests: ["7,325.22", "3,537.61", "6,412.93", "4,005.11", "2,580.13"]
+      financial.total_equity: ["33,991.87", "26,761.12", "32,047.73", "22,339.79", "14,687.56"]
+      financial.non_current_borrowings: ["96,670.78", "59,787.11", "71,268.37", "51,954.15", "36,185.21"]
+      financial.total_non_current_liabilities: ["104,009.10", "63,586.89", "76,239.07", "55,571.27", "39,021.24"]
+      financial.current_borrowings: ["4,543.82", "5,860.87", "8,468.61", "3,191.49", "2,248.94"]
+      financial.trade_payables_msme: ["330.38", "36.56", "715.64", "281.41", "311.11"]
+      financial.trade_payables_others: ["21,837.00", "3,524.30", "12,238.64", "7,600.22", "10,882.58"]
+      financial.total_current_liabilities: ["31,455.49", "11,750.16", "24,505.73", "12,854.41", "16,292.58"]
+      financial.total_liabilities: ["135,464.59", "75,337.05", "100,744.80", "68,425.68", "55,313.82"]
+      financial.revenue_from_operations: ["9,329.53", "6,764.66", "14,957.01", "13,898.37", "9,295.82"]
+      financial.other_income: ["363.92", "293.79", "1,146.41", "354.72", "313.97"]
+      financial.total_income: ["9,693.45", "7,058.45", "16,103.42", "14,253.09", "9,609.79"]
+      financial.finance_cost: ["4,160.75", "3,055.81", "6,628.87", "5,043.84", "2,172.22"]
+      financial.share_of_associates: ["35.69", "30.66", "75.52", "13.05", "19.53"]
+      financial.exceptional_items: ["-", "-", "-", "107.66", "891.90"]
+      financial.pbt: ["530.95", "500.72", "597.47", "61.96", "(161.55)"]
+      financial.total_tax_expense: ["340.91", "435.54", "403.18", "438.39", "433.18"]
+      financial.pat: ["190.04", "65.18", "194.29", "(376.43)", "(594.73)"]
+      financial.pat_attributable_to_owners: ["110.63", "33.75", "278.43", "(309.88)", "(652.69)"]
+      financial.basic_eps: ["1.09", "0.36", "2.88", "(3.94)", "(9.01)"]
+      financial.diluted_eps: ["1.05", "0.35", "2.79", "(3.94)", "(9.01)"]
+      financial.cfo: ["13,756.82", "1,600.77", "14,041.96", "862.76", "9,276.49"]
+      financial.net_cash_flow: ["(1,122.63)", "2,328.47", "2,683.89", "(635.49)", "612.12"]
+      financial.cash_opening: ["3,285.85", "496.17", "496.17", "1,131.66", "519.54"]
+      financial.cash_acquired: ["-", "-", "105.79", "-", "-"]
+      financial.cash_closing: ["2,163.22", "2,824.64", "3,285.85", "496.17", "1,131.66"]
+      financial.ebitda: ["6,378.58", "4,887.40", "10,150.72", "7,415.73", "4,059.19"]
+      financial.net_worth: ["25,983.38", "22,983.31", "25,454.39", "18,179.62", "12,099.33"]
+      financial.roe_printed: ["0.43%", "0.16%", "1.27%", "(2.04%)", "(5.28%)"]

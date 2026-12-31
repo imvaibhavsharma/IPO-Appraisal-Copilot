@@ -125,7 +125,7 @@ def test_the_answer_keys_and_the_split():
     companies = bench.manifest()
     assert [c["position"] for c in companies] == list(range(1, len(companies) + 1))
     def split(p):
-        return "heldout3" if p > 23 else "heldout2" if p > 18 else "dev" if p % 2 else "heldout"
+        return "reserve3" if p > 32 else "heldout3" if p > 23 else "heldout2" if p > 18 else "dev" if p % 2 else "heldout"
     assert all(c["split"] == split(c["position"]) for c in companies)
     keys = {p.stem for p in (REPO / "data" / "bench" / "gold").glob("*.yaml")}
     assert keys <= {c["slug"] for c in companies} and {c["slug"] for c in companies if c["split"] == "dev"} <= keys
@@ -143,11 +143,11 @@ def test_the_report_counts_wrong_values_in_the_open(monkeypatch):
 
 def test_a_sealed_set_is_read_only_when_it_is_named(monkeypatch):
     """Its companies are in none of the other sets, have no answer key before their run, and "all" leaves them out."""
-    asked = []
-    monkeypatch.setattr(bench, "download", asked.append)
-    bench.main(["--split", "all", "--download"])
-    assert {e["slug"] for e in asked[0]} == {c["slug"] for c in bench.manifest()}
     assert not {e["slug"] for e in bench.sealed()} & {c["slug"] for c in bench.manifest()}
-    for split in {e["split"] for e in bench.sealed()}:
-        bench.main(["--split", split, "--download"])
-        assert {e["split"] for e in asked[-1]} == {split} and all(e["pdf"] and len(e["sha256"]) == 64 for e in asked[-1])
+    asked, waiting = [], {"slug": "still-to-come", "split": "reserve3", "pdf": "https://x/rhp.pdf", "sha256": "0" * 64}
+    monkeypatch.setattr(bench, "download", asked.append)
+    monkeypatch.setattr(bench, "sealed", lambda: [waiting])
+    bench.main(["--split", "all", "--download"])
+    assert [e["slug"] for e in asked[0]] == [c["slug"] for c in bench.manifest()]
+    bench.main(["--split", "reserve3", "--download"])
+    assert waiting in asked[1] and {e["split"] for e in asked[1]} == {"reserve3"}

@@ -13,8 +13,12 @@
 # recent Mainboard RHPs on the same list filed before 23 Sep 2026, a lender (Moneyview) left out. The RHPs filed
 # between 23 Sep and 28 Nov and in August were read without answer keys, to find layouts the readers missed.
 #
-# heldout3 (24-32): the third blind set, run once on 31 Dec 2026 on frozen readers. How it was drawn is below, above
-# the set that is still sealed.
+# heldout3 (24-32) and reserve3 (33-41): the third and fourth blind sets, each run once on 31 Dec 2026 on readers frozen
+# before the run. Both were drawn on 30 Dec 2026, before any of these files was downloaded or opened. Universe: every
+# Mainboard RHP on the same SEBI list filed from January to July 2026, newest first, two lenders (OnEMI, Aye Finance) left
+# out: 36. Odd places: development. Even places 2-18: heldout3. Even places 20-36: reserve3, to be used only if the readers
+# were changed after heldout3, which they were. That first run is the number reported. RHPs of 2025 are read without keys,
+# to find layouts the readers miss.
 #
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
@@ -306,37 +310,87 @@ companies:
     page: https://www.sebi.gov.in/filings/public-issues/jun-2026/turtlemint-fintech-solutions-limited-rhp_102389.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782360046043.pdf
     sha256: f65a41e576375d21056f77fd78f52e9b81831307f94bec447be15777edeb6ef1
+  - slug: hexagon-nutrition
+    company: Hexagon Nutrition Limited
+    position: 33
+    split: reserve3
+    filed: 2026-06-04
+    pages: 689
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2026/hexagon-nutrition-limited-rhp_101824.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1780547829190.pdf
+    sha256: df580b1c78cf534fdc4a5c18313561c24fe633bf89fb842af44a01ef4a3aebaa
+  - slug: powerica
+    company: Powerica Limited
+    position: 34
+    split: reserve3
+    filed: 2026-03-17
+    pages: 508
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2026/powerica-limited-rhp_100434.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773810485107.PDF
+    sha256: d357838f19500e6d351e52952144223848c4c7f6eeeaad28b1f194a5eef6f3a1
+  - slug: central-mine
+    company: Central Mine Planning & Design Institute Limited
+    position: 35
+    split: reserve3
+    filed: 2026-03-12
+    pages: 556
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2026/central-mine-planning-and-design-institute-limited-rhp_100326.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773394311147.pdf
+    sha256: d667d9f54525ca39ff025d17315b3481aeca829932411d50ad7a5727265dc049
+  - slug: innovision
+    company: Innovision Limited
+    position: 36
+    split: reserve3
+    filed: 2026-03-04
+    pages: 488
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2026/innovision-limited-rhp_100105.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772604652364.pdf
+    sha256: fd688afaf17a65ab6112a752ea2c7d6201df34b0422c2d3465d36b6986aa4bec
+  - slug: sedemac-mechatronics
+    company: SEDEMAC Mechatronics Limited
+    position: 37
+    split: reserve3
+    filed: 2026-02-25
+    pages: 582
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2026/sedemac-mechatronics-limited-rhp_100355.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773656117962.PDF
+    sha256: 4ec25df6a5052b39aea0be71a24d518c5aec62ef7f642e578476ac41d5a3e256
+  - slug: clean-max
+    company: Clean Max Enviro Energy Solutions Limited
+    position: 38
+    split: reserve3
+    filed: 2026-02-16
+    pages: 994
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2026/clean-max-enviro-energy-solutions-limited-rhp_99785.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1771319140347.pdf
+    sha256: 2a7c8f4e4dcb6631e0dce2ee481b3813b701ecc6d066898e6cc5c82a44d8ec12
+  - slug: pngs-reva
+    company: PNGS Reva Diamond Jewellery Limited
+    position: 39
+    split: reserve3
+    filed: 2026-02-10
+    pages: 476
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2026/pngs-reva-diamond-jewellery-limited-rhp_99676.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1770784868359.pdf
+    sha256: 6ecf4276d9eeca5584d0f1998b4cfacedbfdd3386cf2137dc80befcb676af2f1
+  - slug: shadowfax-technologies
+    company: Shadowfax Technologies Limited
+    position: 40
+    split: reserve3
+    filed: 2026-01-13
+    pages: 422
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2026/shadowfax-technologies-limited-rhp_99123.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1768800907928.pdf
+    sha256: c4436866125db2095b80ae96419e4e1b44cbe9a64b12d5164bcf97e5d6cda002
+  - slug: amagi-media
+    company: Amagi Media Labs Limited
+    position: 41
+    split: reserve3
+    filed: 2026-01-07
+    pages: 517
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2026/amagi-media-labs-limited_100074.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772446749552.pdf
+    sha256: e2de93dd8a70d9d1ae9306a4653b21fbd9c9d50b7883202b3ec8330514a79a47
 
-# The next test, fixed on 30 Dec 2026 before any of these files was downloaded or opened. Universe: every Mainboard RHP
-# on the same SEBI list filed from January to July 2026, newest first, two lenders (OnEMI, Aye Finance) left out: 36.
-# Odd positions: development. Even positions 2-18: heldout3 (24-32 above). Even positions 20-36: reserve3, still sealed, used
-# only if the readers are changed after heldout3. Each sealed set is run once, on frozen code, and that first run is the
-# number reported. RHPs of 2025 are read without keys, to find layouts the readers miss.
-sealed:
-  - {slug: hexagon-nutrition, position: 20, split: reserve3, filed: 2026-06-04, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/hexagon-nutrition-limited-rhp_101824.html",
-     company: "Hexagon Nutrition Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1780547829190.pdf",
-     sha256: df580b1c78cf534fdc4a5c18313561c24fe633bf89fb842af44a01ef4a3aebaa}
-  - {slug: powerica, position: 22, split: reserve3, filed: 2026-03-17, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/powerica-limited-rhp_100434.html",
-     company: "Powerica Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773810485107.PDF",
-     sha256: d357838f19500e6d351e52952144223848c4c7f6eeeaad28b1f194a5eef6f3a1}
-  - {slug: central-mine, position: 24, split: reserve3, filed: 2026-03-12, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/central-mine-planning-and-design-institute-limited-rhp_100326.html",
-     company: "Central Mine Planning & Design Institute Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773394311147.pdf",
-     sha256: d667d9f54525ca39ff025d17315b3481aeca829932411d50ad7a5727265dc049}
-  - {slug: innovision, position: 26, split: reserve3, filed: 2026-03-04, page: "https://www.sebi.gov.in/filings/public-issues/mar-2026/innovision-limited-rhp_100105.html",
-     company: "Innovision Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772604652364.pdf",
-     sha256: fd688afaf17a65ab6112a752ea2c7d6201df34b0422c2d3465d36b6986aa4bec}
-  - {slug: sedemac-mechatronics, position: 28, split: reserve3, filed: 2026-02-25, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/sedemac-mechatronics-limited-rhp_100355.html",
-     company: "SEDEMAC Mechatronics Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1773656117962.PDF",
-     sha256: 4ec25df6a5052b39aea0be71a24d518c5aec62ef7f642e578476ac41d5a3e256}
-  - {slug: clean-max, position: 30, split: reserve3, filed: 2026-02-16, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/clean-max-enviro-energy-solutions-limited-rhp_99785.html",
-     company: "Clean Max Enviro Energy Solutions Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1771319140347.pdf",
-     sha256: 2a7c8f4e4dcb6631e0dce2ee481b3813b701ecc6d066898e6cc5c82a44d8ec12}
-  - {slug: pngs-reva, position: 32, split: reserve3, filed: 2026-02-10, page: "https://www.sebi.gov.in/filings/public-issues/feb-2026/pngs-reva-diamond-jewellery-limited-rhp_99676.html",
-     company: "PNGS Reva Diamond Jewellery Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/feb-2026/1770784868359.pdf",
-     sha256: 6ecf4276d9eeca5584d0f1998b4cfacedbfdd3386cf2137dc80befcb676af2f1}
-  - {slug: shadowfax-technologies, position: 34, split: reserve3, filed: 2026-01-13, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/shadowfax-technologies-limited-rhp_99123.html",
-     company: "Shadowfax Technologies Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1768800907928.pdf",
-     sha256: c4436866125db2095b80ae96419e4e1b44cbe9a64b12d5164bcf97e5d6cda002}
-  - {slug: amagi-media, position: 36, split: reserve3, filed: 2026-01-07, page: "https://www.sebi.gov.in/filings/public-issues/jan-2026/amagi-media-labs-limited_100074.html",
-     company: "Amagi Media Labs Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772446749552.pdf",
-     sha256: e2de93dd8a70d9d1ae9306a4653b21fbd9c9d50b7883202b3ec8330514a79a47}
+# No set is sealed any more: a new blind test needs RHPs that none of this has read.
+sealed: []

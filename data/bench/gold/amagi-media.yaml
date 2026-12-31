@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-3; dates page 449, anchor date page 3; pre-offer shares page 112; promoters and promoter group page 149
+  issuer.legal_name: Amagi Media Labs Limited
+  issuer.cin: U73100KA2008PLC045144
+  issuer.registered_office: "Raj Alkaa Park, Survey No. 29/3 and 32/2, 4th floor, Kalena Agrahara Village, Begur Hobli, Bengaluru – 560 076, Karnataka, India"
+  issuer.promoters: [Baskar Subramanian, Srividhya Srinivasan, Arunachalam Srinivasan Karapattu]
+  issue.type: both
+  issue.face_value: "5"
+  issue.fresh_issue_amount: "8160000000"
+  issue.ofs_shares: "26942343"
+  issue.anchor_date: 2026-01-12
+  issue.bid_open: 2026-01-13
+  issue.bid_close: 2026-01-16
+  issue.refund_date: 2026-01-20
+  issue.listing_date: 2026-01-21
+  issue.brlms: [Kotak Mahindra Capital Company Limited, Citigroup Global Markets India Private Limited, Goldman Sachs (India) Securities Private Limited, IIFL Capital Services Limited, Avendus Capital Private Limited]
+  issue.registrar: MUFG Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.10"
+  shareholding.pre_issue_shares: "193735066"
+  shareholding.promoter_pre_pct: "0.1667"
+  shareholding.promoter_pre_shares: "32284198"
+statements:
+  # pages 100-103, consolidated; indicators pages 383-385. Return on net worth is the only return printed; the statements print no share of owners.
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2025, as_at: As at 30-Sep-2025}
+      - {flow: 6M ended 30-Sep-2024, as_at: As at 30-Sep-2024}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+    values:
+      financial.inventories: ["0.70", "1.84", "0.67", "0.65", "-"]
+      financial.trade_receivables: ["3,813.86", "2,912.65", "2,809.39", "2,415.29", "1,940.78"]
+      financial.cash_and_equivalents: ["1,150.02", "1,071.58", "1,136.71", "1,118.93", "7,409.36"]
+      financial.total_assets: ["13,521.59", "12,976.44", "14,249.99", "13,080.84", "14,059.61"]
+      financial.equity_share_capital: ["172.18", "4.75", "170.81", "4.75", "4.75"]
+      financial.other_equity: ["(297.38)", "(4,047.75)", "(3,824.43)", "(3,784.86)", "(2,308.02)"]
+      financial.total_equity: ["8,593.43", "4,705.14", "5,094.52", "4,968.03", "6,444.87"]
+      financial.total_non_current_liabilities: ["702.56", "475.09", "604.05", "4,494.05", "897.83"]
+      financial.trade_payables_msme: ["16.30", "4.84", "3.60", "3.97", "20.00"]
+      financial.trade_payables_others: ["1,867.67", "1,776.76", "1,978.38", "1,838.53", "1,340.09"]
+      financial.total_current_liabilities: ["4,225.60", "7,796.21", "8,551.42", "3,618.76", "6,716.91"]
+      financial.total_liabilities: ["4,928.16", "8,271.30", "9,155.47", "8,112.81", "7,614.74"]
+      financial.revenue_from_operations: ["7,048.23", "5,237.06", "11,626.37", "8,791.55", "6,805.58"]
+      financial.other_income: ["291.09", "275.02", "606.73", "630.83", "441.59"]
+      financial.total_income: ["7,339.32", "5,512.08", "12,233.10", "9,422.38", "7,247.17"]
+      financial.finance_cost: ["31.57", "23.23", "47.69", "52.36", "33.13"]
+      financial.total_expenses: ["7,222.82", "6,110.35", "12,748.49", "11,791.81", "10,395.87"]
+      financial.pbt: ["116.50", "(598.27)", "(515.39)", "(2,369.43)", "(3,148.70)"]
+      financial.total_tax_expense: ["51.80", "61.81", "171.75", "80.58", "63.98"]
+      financial.pat: ["64.70", "(660.08)", "(687.14)", "(2,450.01)", "(3,212.68)"]
+      financial.basic_eps: ["0.32", "(3.35)", "(3.48)", "(12.52)", "(17.22)"]
+      financial.diluted_eps: ["0.32", "(3.35)", "(3.48)", "(12.52)", "(17.22)"]
+      financial.cfo: ["(2,005.95)", "(862.12)", "335.74", "(1,829.90)", "(2,452.36)"]
+      financial.net_cash_flow: ["4.07", "(49.85)", "6.39", "(6,291.50)", "355.09"]
+      financial.cash_opening: ["1,136.71", "1,118.93", "1,118.93", "7,409.36", "7,043.47"]
+      financial.cash_acquired: ["-", "-", "7.94", "-", "8.10"]
+      financial.cash_fx_difference: ["9.24", "2.50", "3.45", "1.07", "2.70"]
+      financial.cash_closing: ["1,150.02", "1,071.58", "1,136.71", "1,118.93", "7,409.36"]
+      financial.ebitda: ["245.44", "(489.65)", "(298.51)", "(2,153.11)", "(3,026.53)"]
+      financial.net_worth: ["8,593.43", "4,705.14", "5,094.52", "4,968.03", "6,444.87"]
+      financial.roe_printed: ["0.75%", "(14.03%)", "(13.49%)", "(49.32%)", "(49.85%)"]
