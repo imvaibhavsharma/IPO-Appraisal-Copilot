@@ -1,0 +1,60 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 491; pre-offer shares page 100; promoters' holding page 111. Two reservations for employees are printed (270,271 and 2,987,076 shares) and no total, so that field is left out
+  issuer.legal_name: SBI Funds Management Limited
+  issuer.cin: U65990MH1992PLC065289
+  issuer.registered_office: "9th Floor, Crescenzo, C - 38 & 39, G Block, Bandra Kurla Complex, Bandra (East), Mumbai 400 051, Maharashtra, India"
+  issuer.promoters: [State Bank of India, Amundi India Holding, Amundi Asset Management]
+  issue.type: ofs
+  issue.face_value: "1"
+  issue.ofs_shares: "203709239"
+  issue.anchor_date: 2026-07-13
+  issue.bid_open: 2026-07-14
+  issue.bid_close: 2026-07-16
+  issue.refund_date: 2026-07-20
+  issue.listing_date: 2026-07-21
+  issue.brlms: [Kotak Mahindra Capital Company Limited, Axis Capital Limited, BofA Securities India Limited, HSBC Securities and Capital Markets (India) Private Limited, ICICI Securities Limited, Jefferies India Private Limited, JM Financial Limited, Motilal Oswal Investment Advisors Limited, SBI Capital Markets Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "2036827612"
+  shareholding.promoter_pre_pct: "0.9819"
+  shareholding.promoter_pre_shares: "2000000000"
+statements:
+  # pages 78-81, the restated financial information is consolidated (page 6); profit before tax as printed, before the share of the associate; EBITDA page 394, return on equity page 127, net worth page 451
+  - unit: million
+    basis: [consolidated, consolidated, consolidated]
+    periods:
+      - {flow: FY26, as_at: As at 31-Mar-2026}
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+    values:
+      financial.cash_and_equivalents: ["197.39", "154.58", "36.83"]
+      financial.trade_receivables: ["882.17", "1,228.90", "1,076.95"]
+      financial.total_assets: ["64,204.47", "87,718.59", "71,069.31"]
+      financial.trade_payables_msme: ["32.68", "24.74", "5.43"]
+      financial.trade_payables_others: ["205.94", "177.70", "190.84"]
+      financial.equity_share_capital: ["2,036.83", "507.86", "505.82"]
+      financial.other_equity: ["57,593.79", "82,467.47", "66,971.65"]
+      financial.total_equity: ["59,630.62", "82,975.33", "67,477.47"]
+      financial.revenue_from_operations: ["43,894.88", "35,977.57", "26,905.58"]
+      financial.other_income: ["5,866.18", "6,383.94", "7,355.21"]
+      financial.total_income: ["49,761.06", "42,361.51", "34,260.79"]
+      financial.finance_cost: ["91.17", "86.03", "77.11"]
+      financial.total_expenses: ["9,706.16", "8,718.13", "7,524.57"]
+      financial.pbt: ["40,054.90", "33,643.38", "26,736.22"]
+      financial.share_of_associates: ["143.21", "146.21", "124.85"]
+      financial.total_tax_expense: ["9,524.35", "8,388.05", "6,133.22"]
+      financial.pat: ["30,673.76", "25,401.54", "20,727.85"]
+      financial.basic_eps: ["15.08", "12.53", "10.29"]
+      financial.diluted_eps: ["15.04", "12.50", "10.23"]
+      financial.cfo: ["24,876.04", "19,923.76", "14,382.06"]
+      financial.net_cash_flow: ["42.78", "117.75", "16.76"]
+      financial.cash_opening: ["154.58", "36.83", "20.07"]
+      financial.cash_fx_difference: ["0.03", "-", "-"]
+      financial.cash_closing: ["197.39", "154.58", "36.83"]
+      financial.ebitda: ["40,584.44", "34,129.42", "27,188.23"]
+      financial.net_worth: ["59,630.62", "82,975.33", "67,477.47"]
+      financial.roe_printed: ["43.02%", "33.77%", "36.05%"]

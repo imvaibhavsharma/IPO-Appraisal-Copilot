@@ -13,6 +13,9 @@
 # recent Mainboard RHPs on the same list filed before 23 Sep 2026, a lender (Moneyview) left out. The RHPs filed
 # between 23 Sep and 28 Nov and in August were read without answer keys, to find layouts the readers missed.
 #
+# heldout3 (24-32): the third blind set, run once on 31 Dec 2026 on frozen readers. How it was drawn is below, above
+# the set that is still sealed.
+#
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
   - slug: shriram-food
@@ -222,40 +225,94 @@ companies:
     page: https://www.sebi.gov.in/filings/public-issues/sep-2026/adroit-industries-limited-rhp_104607.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2026/1789986760331.pdf
     sha256: 72a14fe726dfd7f9a65bda61dbd7d84aa4804980e72f0806f216d86e4fc0d288
+  - slug: ardee-industries
+    company: Ardee Industries Limited
+    position: 24
+    split: heldout3
+    filed: 2026-07-28
+    pages: 476
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/ardee-industries-limited-rhp_103086.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785298785882.pdf
+    sha256: 4145e4e8e645d426563c67fd5508f4374a79aa1446c76c69ba3f33ee42ea8bc7
+  - slug: mv-electrosystems
+    company: MV Electrosystems Limited
+    position: 25
+    split: heldout3
+    filed: 2026-07-24
+    pages: 512
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/mv-electrosystems-limited-rhp_103053.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785220036107.pdf
+    sha256: f2e4e416c6ce809a4594004787f65342bdc5a61defcae0d13886bb9ece1eb159
+  - slug: xtranet-technologies
+    company: Xtranet Technologies Limited
+    position: 26
+    split: heldout3
+    filed: 2026-07-20
+    pages: 559
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/xtranet-technologies-limited-rhp_102940.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784525652234.pdf
+    sha256: d332d574be4ab662ad4fb0ec83a86ce0f9a186dbfc7b45c0a9b9583a171fc1ea
+  - slug: lohia-corp
+    company: Lohia Corp Limited
+    position: 27
+    split: heldout3
+    filed: 2026-07-17
+    pages: 533
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/lohia-corp-limited-rhp_102936.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784522939812.pdf
+    sha256: 64330473dbe4c36cc3812537006f375a2d56987a856db6ccaf97b395d06ae97f
+  - slug: laser-power
+    company: Laser Power & Infra Limited
+    position: 28
+    split: heldout3
+    filed: 2026-07-10
+    pages: 535
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/laser-power-and-infra-limited-rhp_102750.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783666887627.pdf
+    sha256: 7afe3c4cad1588fa0ac381c54ed4d41a0dfc6ec1ce1e833299d026e1da8d69f8
+  - slug: sbi-funds
+    company: SBI Funds Management Limited
+    position: 29
+    split: heldout3
+    filed: 2026-07-08
+    pages: 568
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2026/sbi-funds-management-limited-rhp_102746.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783660646377.pdf
+    sha256: 1e41a7e632eaac29ac8e64e4fa006d8da01568c5f26ec9fd7f1452477beb1b99
+  - slug: knack-packaging
+    company: Knack Packaging Limited
+    position: 30
+    split: heldout3
+    filed: 2026-06-24
+    pages: 531
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2026/knack-packaging-limited-rhp_102348.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782280802990.pdf
+    sha256: 81cb50085187ae330f698e959942741fd8433802b68d3cab1830dd0e6b195044
+  - slug: waterways-leisure
+    company: Waterways Leisure Tourism Limited
+    position: 31
+    split: heldout3
+    filed: 2026-06-19
+    pages: 424
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2026/waterways-leisure-tourism-limited-rhp_102226.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1781847582286.pdf
+    sha256: a1aaeee1fac9c69e0cf92f358c0acc6df49d2b18f8c5408d25b65be8f3ecda8c
+  - slug: turtlemint-fintech
+    company: Turtlemint Fintech Solutions Limited
+    position: 32
+    split: heldout3
+    filed: 2026-06-15
+    pages: 708
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2026/turtlemint-fintech-solutions-limited-rhp_102389.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782360046043.pdf
+    sha256: f65a41e576375d21056f77fd78f52e9b81831307f94bec447be15777edeb6ef1
 
 # The next test, fixed on 30 Dec 2026 before any of these files was downloaded or opened. Universe: every Mainboard RHP
 # on the same SEBI list filed from January to July 2026, newest first, two lenders (OnEMI, Aye Finance) left out: 36.
-# Odd positions: development. Even positions 2-18: heldout3. Even positions 20-36: reserve3, a second sealed set, used
+# Odd positions: development. Even positions 2-18: heldout3 (24-32 above). Even positions 20-36: reserve3, still sealed, used
 # only if the readers are changed after heldout3. Each sealed set is run once, on frozen code, and that first run is the
 # number reported. RHPs of 2025 are read without keys, to find layouts the readers miss.
 sealed:
-  - {slug: ardee-industries, position: 2, split: heldout3, filed: 2026-07-28, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/ardee-industries-limited-rhp_103086.html",
-     company: "Ardee Industries Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785298785882.pdf",
-     sha256: 4145e4e8e645d426563c67fd5508f4374a79aa1446c76c69ba3f33ee42ea8bc7}
-  - {slug: mv-electrosystems, position: 4, split: heldout3, filed: 2026-07-24, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/mv-electrosystems-limited-rhp_103053.html",
-     company: "MV Electrosystems Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1785220036107.pdf",
-     sha256: f2e4e416c6ce809a4594004787f65342bdc5a61defcae0d13886bb9ece1eb159}
-  - {slug: xtranet-technologies, position: 6, split: heldout3, filed: 2026-07-20, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/xtranet-technologies-limited-rhp_102940.html",
-     company: "Xtranet Technologies Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784525652234.pdf",
-     sha256: d332d574be4ab662ad4fb0ec83a86ce0f9a186dbfc7b45c0a9b9583a171fc1ea}
-  - {slug: lohia-corp, position: 8, split: heldout3, filed: 2026-07-17, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/lohia-corp-limited-rhp_102936.html",
-     company: "Lohia Corp Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1784522939812.pdf",
-     sha256: 64330473dbe4c36cc3812537006f375a2d56987a856db6ccaf97b395d06ae97f}
-  - {slug: laser-power, position: 10, split: heldout3, filed: 2026-07-10, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/laser-power-and-infra-limited-rhp_102750.html",
-     company: "Laser Power & Infra Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783666887627.pdf",
-     sha256: 7afe3c4cad1588fa0ac381c54ed4d41a0dfc6ec1ce1e833299d026e1da8d69f8}
-  - {slug: sbi-funds, position: 12, split: heldout3, filed: 2026-07-08, page: "https://www.sebi.gov.in/filings/public-issues/jul-2026/sbi-funds-management-limited-rhp_102746.html",
-     company: "SBI Funds Management Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2026/1783660646377.pdf",
-     sha256: 1e41a7e632eaac29ac8e64e4fa006d8da01568c5f26ec9fd7f1452477beb1b99}
-  - {slug: knack-packaging, position: 14, split: heldout3, filed: 2026-06-24, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/knack-packaging-limited-rhp_102348.html",
-     company: "Knack Packaging Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782280802990.pdf",
-     sha256: 81cb50085187ae330f698e959942741fd8433802b68d3cab1830dd0e6b195044}
-  - {slug: waterways-leisure, position: 16, split: heldout3, filed: 2026-06-19, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/waterways-leisure-tourism-limited-rhp_102226.html",
-     company: "Waterways Leisure Tourism Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1781847582286.pdf",
-     sha256: a1aaeee1fac9c69e0cf92f358c0acc6df49d2b18f8c5408d25b65be8f3ecda8c}
-  - {slug: turtlemint-fintech, position: 18, split: heldout3, filed: 2026-06-15, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/turtlemint-fintech-solutions-limited-rhp_102389.html",
-     company: "Turtlemint Fintech Solutions Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1782360046043.pdf",
-     sha256: f65a41e576375d21056f77fd78f52e9b81831307f94bec447be15777edeb6ef1}
   - {slug: hexagon-nutrition, position: 20, split: reserve3, filed: 2026-06-04, page: "https://www.sebi.gov.in/filings/public-issues/jun-2026/hexagon-nutrition-limited-rhp_101824.html",
      company: "Hexagon Nutrition Limited", pdf: "https://www.sebi.gov.in/sebi_data/attachdocs/jun-2026/1780547829190.pdf",
      sha256: df580b1c78cf534fdc4a5c18313561c24fe633bf89fb842af44a01ef4a3aebaa}

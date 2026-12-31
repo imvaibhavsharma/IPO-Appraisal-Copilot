@@ -124,8 +124,9 @@ def test_the_answer_keys_and_the_split():
     """Every key belongs to a company of the manifest and its totals add up; the split is by position, never by hand."""
     companies = bench.manifest()
     assert [c["position"] for c in companies] == list(range(1, len(companies) + 1))
-    assert all(c["split"] == ("heldout2" if c["position"] > 18 else "dev" if c["position"] % 2 else "heldout")
-               for c in companies)
+    def split(p):
+        return "heldout3" if p > 23 else "heldout2" if p > 18 else "dev" if p % 2 else "heldout"
+    assert all(c["split"] == split(c["position"]) for c in companies)
     keys = {p.stem for p in (REPO / "data" / "bench" / "gold").glob("*.yaml")}
     assert keys <= {c["slug"] for c in companies} and {c["slug"] for c in companies if c["split"] == "dev"} <= keys
     wrong = {slug: errors for slug in sorted(keys) if (errors := bench.key_errors(bench.gold(slug)))}

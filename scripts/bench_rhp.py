@@ -251,6 +251,9 @@ def key_errors(key: dict) -> list[str]:
                                                    v.get("cash_fx_difference", Decimal(0)),
                                                    v.get("cash_acquired", Decimal(0))]),
                                  ("pbt", [v.get("pat"), tax])):
+                if total == "pbt" and {"pbt", "share_of_associates"} <= v.keys() and None not in parts:
+                    after = sum(parts)                                # printed before or after the associates' share
+                    parts = [min(after, after - v["share_of_associates"], key=lambda x: abs(v["pbt"] - x))]
                 if total in v and None not in parts and abs(v[total] - sum(parts)) > Decimal("0.05"):
                     out.append(f"{period['flow']}: {total} {v[total]} is not {sum(parts)}")
     return out
