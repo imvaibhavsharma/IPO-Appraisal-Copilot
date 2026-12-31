@@ -1005,6 +1005,24 @@ def test_words_that_fit_any_industry_are_not_one():
         assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, section="Risk factors")])), text
 
 
+def test_a_sentence_about_our_company_is_not_a_description_of_it():
+    """Ellenbarrie: whether it is a passive foreign investment company "is a factual determination ..."."""
+    text = ("Whether our Company is a PFIC is a factual determination that is made annually after the end of each taxable year, "
+            "and there can be no assurance that our Company will not be considered a PFIC in the current year.")
+    assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, section="Risk factors")]))
+    text = "It affects the businesses in which our Company is engaged in the geographies in which our Company operates."
+    assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, section="Risk factors")]))
+    for text in ("Overview We are one of the few companies in India to refurbish laptops at this scale.",             # GNG
+                 "Overview We are one of the preferred partners to resellers, distributors and other customers alike.",
+                 "Overview We are one of the companies engaged in this line for long."):                              # Tolins
+        assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, index=200, section="Our business")]))
+    text = "Overview We are one of the few flexible workspace operators in India backed by a developer."              # WeWork
+    assert by_field(extract_document("rhp", [page(text, index=200, section="Our business")]))["issuer.industry"].value == \
+        "one of the few flexible workspace operators in India backed by a developer"
+    text = "Overview We are a Company with domestic and international operations. We sell in many countries."          # GNG
+    assert "issuer.industry" not in by_field(extract_document("rhp", [page(text, index=200, section="Our business")]))
+
+
 def test_nse_issue_information_gives_the_symbol():
     got = by_field(extract_document("official_filing", [page(
         "electronic records relating to such forms for a minimum period of three years.\" Symbol TONBO Issue Period",
@@ -1294,6 +1312,57 @@ def test_ratings_on_both_sides_of_the_last_date_are_left_to_the_reviewer():
 def test_what_the_issuer_says_it_is(said, industry):
     got = by_field(extract_document("rhp", [page(said, index=200, section="Our business")]))
     assert got["issuer.industry"].value == industry
+
+
+@pytest.mark.parametrize("said, industry", [
+    ("Overview We are a differentiated and research-oriented pure play nutrition Company. We sell in India.",     # Hexagon
+     "a differentiated and research-oriented pure play nutrition Company"),
+    ("Overview We are a retail focused jewellery brand involved in the business of sale of gold ornaments.",      # PNGS Reva
+     "a retail focused jewellery brand involved in the business of sale of gold ornaments"),
+    ("Overview We are a supplier of control-intensive, critical-to-the-application electronic control units (“ECUs”) to OEMs.",
+     "a supplier of control-intensive, critical-to-the-application electronic control units to OEMs"),            # SEDEMAC
+    ("Overview We are India’s largest renewable energy provider with 2.80 GW of operational capacity.",           # Clean Max
+     "India’s largest renewable energy provider"),
+    ("Overview We are one of the key manufacturers of high precision engineered components supplying to customers.",   # Omnitech
+     "one of the key manufacturers of high precision engineered components"),
+    ("Overview We are one of the largest coal consultancy companies in India in terms 61 of market share.",  # a page number
+     "one of the largest coal consultancy companies in India")])
+def test_what_the_issuer_says_it_is_is_never_cut_short(said, industry):
+    got = by_field(extract_document("rhp", [page(said, index=200, section="Our business")]))
+    assert got["issuer.industry"].value == industry
+
+
+@pytest.mark.parametrize("listed, names", [
+    ("namely, Alpha Securities Limited, Beta India Private Limited and, Gamma Capital Limited Broker Centres",     # Shadowfax
+     ["Alpha Securities Limited", "Beta India Private Limited", "Gamma Capital Limited"]),
+    ("being Alpha Capital Private Limited (“ACPL” or “Alpha”) and Beta Partners Private Limited (“BPPL” or “Beta”, a "   # Hexagon
+     "registered Merchant Banker.", ["Alpha Capital Private Limited", "Beta Partners Private Limited"]),
+    ("being Alpha Capital Private Limited (“ACPL”) and Beta Partners LLP", None)])                   # not one we can read
+def test_lead_managers_defined_with_a_short_name_or_a_stray_comma(listed, names):
+    got = by_field(extract_document("rhp", [page(f"“Book Running Lead Managers” The book running lead managers to the Offer, "
+                                                 f"{listed}", section=None)]))
+    assert ("issue.brlms" in got) == bool(names) and (not names or got["issue.brlms"].value == names)
+
+
+def test_promoter_directors_are_the_next_term_not_more_promoters():
+    """Clean Max defines "Promoters", then "Promoter Directors", with nothing between the two."""
+    got = by_field(extract_document("rhp", [page(
+        "Promoters Promoters of our Company, being Asha Rao, Vikram Mehta, Example One Holdings (DIFC) Limited, and SAMPLE LLP",
+        "Promoter Directors Promoters on the Board of our Company, being Vikram Mehta and Asha Rao Promoter Group Individuals",
+        section=None)]))
+    assert got["issuer.promoters"].value == ["Asha Rao", "Vikram Mehta", "Example One Holdings (DIFC) Limited", "Sample LLP"]
+
+
+@pytest.mark.parametrize("printed, office", [
+    ("Plot 7, Mine Road, Ranchi, Jharkhand, India – 834 008", "Plot 7, Mine Road, Ranchi, Jharkhand, India – 834008"),
+    ("8 Sector 44, Gurugram, Haryana, India, 122003", "8 Sector 44, Gurugram, Haryana, India, 122003"),
+    ("8 Sector 44, Gurugram 122003, Haryana, India", "8 Sector 44, Gurugram 122003, Haryana, India")])
+def test_a_pin_code_printed_after_india_belongs_to_the_address(printed, office):
+    cover = page("EXAMPLE LIMITED CORPORATE IDENTITY NUMBER: U26700KA2003PLC033043 REGISTERED OFFICE",
+                 f"CORPORATE OFFICE CONTACT PERSON TELEPHONE AND E- MAIL WEBSITE {printed}",
+                 "235, 18th Main, Bengaluru 560 095, Karnataka, India A Person",
+                 "OUR PROMOTERS: ASHA RAO AND VIKRAM MEHTA DETAILS OF THE OFFER TO PUBLIC")
+    assert by_field(extract_document("rhp", [cover]))["issuer.registered_office"].value == office
 
 
 def test_an_offer_table_without_a_column_for_the_fresh_issue():

@@ -211,7 +211,7 @@ fields:
                            pattern: "(?:effects? of .{0,60}\\bcash and cash equivalent )?(?:opening (?:balances? of )?cash and cash equivalent(?: balance)?(?: (?:as )?at beg[a-z]*ning of year)?|(?:net )?cash and (?:cash equivalent|bank balances?) (?:opening(?: balance)?|(?:(?:as )?(?:at|on|in) )?(?:beg[a-z]*ning|start|commencement|opening)(?: of)? year))"}
   financial.net_cash_flow: {statement: cash_flow, above: financial.cash_fx_difference, below: "\\b(?:operating|investing|financing) activit",
                             labels: ["net increase/(decrease) in cash and cash equivalents"],
-                            pattern: "(?:net )?(?:increase|decrease|increase decrease|decrease increase|changes?)(?: in)? cash(?: and cash(?: equivalent)?)?(?: (?:during|for) year)?|net cash (?:(?:in |out )?flow|(?:in|out)flow) (?:(?:generated|used|earned) )?(?:during|for) year|net cash (?:(?:generated|used|from|and|or) )+(?:during|for|in) year"}
+                            pattern: "(?:net )?(?:increase|decrease|increase decrease|decrease increase|changes?)(?: in)? cash(?: and (?:cash(?: equivalent)?|bank balances?))?(?: (?:during|for) year)?|net cash (?:(?:in |out )?flow|(?:in|out)flow) (?:(?:generated|used|earned) )?(?:during|for) year|net cash (?:(?:generated|used|from|and|or) )+(?:during|for|in) year"}
   financial.cash_fx_difference: {
     statement: cash_flow, lead: true, labels: ["effect of exchange differences on cash and cash equivalents"], unless: "\\bat beg[a-z]*ning\\b",
     between: {from: "\\bcash\\b.*\\bfinancing activit", to: financial.cash_closing, wording: "\\b(?:exchange|translation)\\b(?!.*\\bat beg[a-z]*ning\\b)"},

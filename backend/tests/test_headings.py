@@ -108,6 +108,22 @@ def test_items_set_further_in_than_their_heading_end_at_the_next_heading_further
     assert got == {"strategies": ["Broaden our customer base", "Focus on the domestic market"]}
 
 
+def test_points_marked_a_and_b_further_in_do_not_hide_the_item_above_them():
+    """Clean Max: "1. Preserving Our Core Purpose" and, 25 points further in, "a) Market leadership ...". The list ends at
+    the next heading, not in the section after it. The mark may also be a piece of its own."""
+    def points(*texts):
+        return [x for t in texts for x in (None, (t, ITALIC, 10, 111), *body(2, 114))]
+
+    def apart(text):
+        return [None, [(text[:2], ITALIC, 10, 100), (text[3:], ITALIC, 10, 121)], *body(2, 121)]
+
+    got, _ = read([[*head("Our Strategies"), None, ("1. Preserving our core purpose and values", SLANT, 10, 86), None,
+                    *points("a) Focus on our customers", "b) Invest in our people"), None,
+                    ("2. Evolving our operating practices", SLANT, 10, 86), None, *apart("a) Expand into new states")],
+                   [*head("Business Description"), *item("Renewable energy power sales"), *item("Carbon credits")]])
+    assert got == {"strategies": ["Preserving our core purpose and values", "Evolving our operating practices"]}
+
+
 def test_bullets_that_head_a_paragraph_and_plain_one_line_titles():
     def bullet(text):
         return [None, ("• " + text, PLAIN, 11, 63), *body(2, 77)]

@@ -88,7 +88,7 @@ from app.pipeline.s5_validate.normalise import (
     unit_multiplier,
 )
 
-CODE_VERSION = "table_reader.6"
+CODE_VERSION = "table_reader.7"
 log = logging.getLogger(__name__)
 ACTOR = "system:s4_extract"
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
@@ -1405,7 +1405,10 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                 except NormalisationError:
                     issue(f"cell is not one number ({raw!r}): a column rule may be missing")
                     continue
-                if number.kind == NumberKind.NOT_AVAILABLE:
+                if number.kind == NumberKind.NOT_AVAILABLE or (key in EPS_FIELDS.values() and raw.strip(" ()") in _DASHES):
+                    continue                               # a dash for a share's earnings: none is given (PNGS Reva)
+                if key == OTHER_EQUITY and (part := _beside_reserves(table.rows, i, c)):
+                    issue(f"{part!r} stands beside it under 'Other equity': not the whole of it")
                     continue
                 if number.kind == NumberKind.PERCENT:
                     issue("a percentage where an amount is expected")
@@ -1438,6 +1441,26 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                       if not (c.field_name == "financial.pat_attributable_to_owners" and (c.period, c.basis) in made
                               and c.raw_text.strip() in _DASHES)]
     return out
+
+
+OTHER_EQUITY = "financial.other_equity"
+_EQUITY_SUM = re.compile(r"\btotal\b|\battributable to\b|\bnon[ -]?controlling\b", re.I)     # the lines that end "Other equity"
+
+
+def _beside_reserves(rows: list[Row], i: int, column: int) -> str | None:
+    """The label of a line with a figure in this column that shares a heading "Other equity" with the "Reserves and
+    surplus" of rows[i]: SEDEMAC prints the equity part of its preference shares there. None: the line is the whole."""
+    if canonical_label(rows[i].label) != "reserves and surplus":
+        return None
+    top = next((j for j in range(i - 1, max(i - 8, -1), -1) if canonical_label(rows[j].label) == "other equity"), None)
+    if top is None or any(rows[top].cells):
+        return None
+    end = next((j for j in range(i + 1, min(i + 8, len(rows))) if not rows[j].label or _EQUITY_SUM.search(rows[j].label)), i + 1)
+    for j in (*range(top + 1, i), *range(i + 1, end)):
+        cell = rows[j].cells[column - 1] if column - 1 < len(rows[j].cells) else ""
+        if re.search(r"[1-9]", cell):
+            return rows[j].label
+    return None
 
 
 _DASHES = frozenset("-–—")                             # under a profit, "-" for the owners says it was not split (Jinkushal)

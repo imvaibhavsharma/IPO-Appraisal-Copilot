@@ -1,5 +1,6 @@
 """Printed KPI reader (s4_extract/kpi_table.py): ROE and ROCE as printed, labels, units guard, real RHP."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -75,6 +76,9 @@ def test_a_cell_that_is_not_one_number_is_an_issue_and_na_gives_nothing():
     ("ROCE7", "financial.roce_printed"),
     ("Return on Average Capital Employed (RoCE) (P = E/ (average of O between two years or", "financial.roce_printed"),
     ("Return on average capital employed (RoACE)(11)", "financial.roce_printed"),
+    ("Return on Average Equity (RoAE) (%)", "financial.roe_printed"),                               # Belrise
+    ("Return on average equity(8) (“ROE”) (%)", "financial.roe_printed"),                           # the short name in quotes
+    ("Reported ROE (based on Opening Equity) (20)*^", None),
     ("EBITDA (A+B-C)", "financial.ebitda"),
     ("Tangible Net Worth (III = I – II)", None),
     ("Average Networth(II)", None),
@@ -206,6 +210,39 @@ def test_a_return_printed_in_times_is_that_ratio():
     assert {(c.field_name, c.period.label): (c.value, c.unit_as_printed) for c in res.candidates} == {
         ("financial.roe_printed", p): (D(v), "times") for p, v in (("FY26", "0.92"), ("FY25", "3.94"), ("FY24", "2.17"))}
     assert len(res.issues) == 3                                       # "x" beside a return is not a unit we know
+
+
+def test_an_roe_of_the_documents_own_definition_and_the_return_on_net_worth_beside_it():
+    """Clean Max prints "Reported ROE (based on Average Equity) (19,21)", one on opening equity and a RoNW."""
+    ronw = row("3", "Return on Net Worth (%)", "%", "9.10", "8.10", "7.10")
+    average = row("1", "Reported ROE (based on Average Equity) (19,21)*^", "%", "1.27%", "(2.04%)", "(5.28%)")
+    opening = row("2", "Reported ROE (based on Opening Equity) (20)*^", "%", "1.52%", "(2.56%)", "(5.18%)")
+    got = read_kpi_tables([table([average, opening, ronw])], STATEMENTS)
+    assert {(c.field_name, c.period.label): c.value for c in got.candidates} == {
+        ("financial.roe_printed", "FY26"): D("0.0127"), ("financial.roe_printed", "FY25"): D("-0.0204"),
+        ("financial.roe_printed", "FY24"): D("-0.0528")}
+    alone = read_kpi_tables([table([opening, ronw])], STATEMENTS)
+    assert not alone.candidates and "of the document's own definition" in alone.issues[0].reason
+    only = read_kpi_tables([table([ronw])], STATEMENTS)                                    # no ROE at all: it stands for it
+    assert [c.value for c in only.candidates] == [D("0.0910"), D("0.0810"), D("0.0710")]
+
+
+def test_the_figure_of_a_column_we_cannot_date_is_no_part_of_the_label():
+    """Stallion heads its first column "Sep-24" and nothing more: that figure is left alone, the years are read."""
+    t = table([row("RoE 9", "12.31%", "12.54%", "13.79%", "34.64%")], units=("Particulars", "Sep-24"))
+    got = read_kpi_table(t, STATEMENTS)
+    assert [(c.period.label, c.value) for c in got.candidates] == [
+        ("FY26", D("0.1254")), ("FY25", D("0.1379")), ("FY24", D("0.3464"))] and not got.issues
+
+
+def test_a_growth_rate_column_that_names_its_years_is_no_period():
+    """Central Mine: "CAGR (%) (Fiscal 2023 – Fiscal 2025)" beside the years; another column with a year is not known."""
+    roce = row("", "Return on average capital employed(7) (“ROCE”) (%)", "%", "48.6%", "52.2%", "33.2%", "-")
+    def read(last):
+        t = table([roce])
+        return read_kpi_table(replace(t, columns=[*t.columns, (last,)]), STATEMENTS)
+    assert [c.value for c in read("CAGR (%) (Fiscal 2023 – Fiscal 2025)").candidates] == [D("0.486"), D("0.522"), D("0.332")]
+    assert not read("Peer average 2025").candidates
 
 
 def test_serial_numbers_between_the_two_lines_of_a_label():

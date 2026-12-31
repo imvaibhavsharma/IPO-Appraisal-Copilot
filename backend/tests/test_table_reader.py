@@ -1180,6 +1180,39 @@ def test_a_dash_for_the_owners_under_a_profit_is_not_a_nil():
     assert ("financial.pat_attributable_to_owners", "FY24") not in got
 
 
+def test_a_dash_for_a_shares_earnings_says_none_is_given():
+    """PNGS Reva was a partnership until FY24 and prints "-" for its EPS; a printed 0.00 is a figure."""
+    t = table([row("Profit for the year", "191.40", "186.45", "101.17"), row("Basic EPS (₹)", "8.10", "0.00", "-"),
+               row("Diluted EPS (₹)", "8.10", "0.00", "(-)")])
+    got = {(c.field_name, c.period.label): c.value for c in read_tables([t], STATEMENTS, only=PNL_ONLY).candidates}
+    assert got[("financial.basic_eps", "FY25")] == 0 and got[("financial.diluted_eps", "FY26")] == D("8.10")
+    assert not {("financial.basic_eps", "FY24"), ("financial.diluted_eps", "FY24")} & set(got)
+
+
+def test_reserves_and_surplus_are_not_all_of_other_equity_where_another_line_stands_beside_them():
+    """SEDEMAC: "Other equity", then "Reserves and surplus" and, until FY24, the equity part of preference shares."""
+    def read(*rows):
+        t = table([row("Equity share capital", "0.28", "0.28", "0.11"), *rows], columns=(
+            "As at March 31, 2026", "As at March 31, 2025", "As at March 31, 2024"),
+            title="Restated consolidated statement of assets and liabilities")
+        out = read_tables([t], STATEMENTS, only={"balance_sheet"})
+        return {c.period.end.year: c.value for c in out.candidates if c.field_name == "financial.other_equity"}, out.issues
+
+    split = [row("Other equity", "", "", ""), row("Reserves and surplus", "3,400.10", "3,033.53", "1,240.26"),
+             row("Equity component of preference shares", "-", "-", "0.85"),
+             row("Total equity", "3,400.38", "3,033.81", "1,241.22")]
+    got, issues = read(*split)
+    assert got == {2026: D("3400100000"), 2025: D("3033530000")}
+    (issue,) = issues
+    assert issue.reason.endswith("'Equity component of preference shares' stands beside it under 'Other equity': not the "
+                                 "whole of it")
+    got, issues = read(row("Reserves and surplus", "3,400.10", "3,033.53", "1,240.26"), split[-1])      # no such heading
+    assert set(got) == {2026, 2025, 2024} and not issues
+    owners = row("Equity attributable to owners of the company", "3,400.38", "3,033.81", "1,240.37")   # a sum, not a part
+    got, issues = read(split[0], split[1], owners, row("Non-controlling interest", "9.10", "8.10", "7.10"))
+    assert set(got) == {2026, 2025, 2024} and not issues
+
+
 def test_the_next_sections_heading_run_into_a_total_heads_its_lines_again():
     """Swara Baby: "Total non-current liabilities Current liabilities", and "Borrowings" stands in both sections."""
     t = table([row("Non-current liabilities", "", "", ""), row("(i) Borrowings", "22.10", "21.10", "20.10"),
@@ -1203,6 +1236,7 @@ def test_a_total_whose_own_words_name_a_section_stays_one_line():
     ("Earnings per share - Basic (₹) * * adjusted for effect of bonus issue", "profit_and_loss", {"financial.basic_eps"}),
     ("EBITDA (Operational)", "profit_and_loss", set()),
     ("Net decease in cash and cash equivalents", "cash_flow", {"financial.net_cash_flow"}),       # Ajax
+    ("Net increase/ decrease in Cash & Bank Balances (A+B+C)", "cash_flow", {"financial.net_cash_flow"}),    # Central Mine
     ("Cash and Cash Equivalents (beginning of the year)", "cash_flow", {"financial.cash_opening"}),
     ("Cash and cash equivalents as at 1st April (Opening Balance)", "cash_flow", {"financial.cash_opening"}),
     ("Cash and cash equivalents as at 31st March (Closing Balance)", "cash_flow", {"financial.cash_closing"}),

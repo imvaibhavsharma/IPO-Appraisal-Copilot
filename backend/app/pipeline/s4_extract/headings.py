@@ -21,7 +21,7 @@ the RHP heads them: each strength or strategy is a heading line followed by its 
 
 Inputs:   the offer document's PDF (font flags are not in the stored word boxes); the pages of its business section
 Outputs:  TextResult with issuer.strengths and issuer.strategies candidates, or issues; stored with
-          text_fields.store_candidates (code version headings.3, audit action document.headings_read)
+          text_fields.store_candidates (code version headings.4, audit action document.headings_read)
 Tests:    tests/test_headings.py: capitals and sentence-case headings, bold, bold italic, numbered, bulleted and plain
           items, a wrapped heading, table headers, captions and sub-headings that are no items, where the list ends, a
           missing heading, a gap in the numbers
@@ -37,7 +37,7 @@ from typing import Any
 
 from app.pipeline.s4_extract.text_fields import TextCandidate, TextIssue, TextResult
 
-CODE_VERSION = "headings.3"
+CODE_VERSION = "headings.4"
 SECTION = "Our business"
 _KIND = r"(?:(?:KEY|CORE|COMPETITIVE|BUSINESS|GROWTH|STRATEGIC|MAIN|PRINCIPAL)\s+)*"
 _OPEN = {"issuer.strengths": re.compile(rf"^(?:OUR\s+)?{_KIND}(?:STRENGTHS?|COMPETITIVE\s+ADVANTAGES?)$"),
@@ -170,11 +170,11 @@ def _follows(a: Line, b: Line) -> bool:
 
 def _heads(t: _Title) -> bool:
     """It heads a paragraph: set apart from the text above, over running text (not a table header, a caption or a
-    figure) that starts where it does or a little further in."""
+    figure) that starts where it does or a little further in; a point of its own ("a) Market ...") a step further."""
     a, ln = t.after, t.first
     return (ln.apart and len(t.text) >= SHORT and not t.text[0].islower() and not _NOTE.match(t.text)
             and a is not None and a.size >= MIN_SIZE and not a.bold and a.alone
-            and ln.left - SAME <= a.x0 <= ln.x0 + INDENT)
+            and ln.left - SAME <= (a.left if a.mark else a.x0) <= ln.x0 + INDENT + (SAME if a.mark else 0))
 
 
 def _end(rows: list[Line], start: int, first: Line | None) -> int:

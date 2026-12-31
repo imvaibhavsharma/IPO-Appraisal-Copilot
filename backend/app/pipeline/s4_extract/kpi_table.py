@@ -16,7 +16,8 @@ values per period and reporting basis.
   letters ("(D = A + B - C)"), "as restated" and units are dropped and what remains must be the indicator's name from
   end to end: "Adjusted EBITDA", "EBITDA margin", "Tangible net worth" and "Average net worth" are other lines.
 - ROE and return on net worth are two definitions. Where the document prints both, ROE is the one read as ROE; return on
-  net worth is read as ROE only where no ROE is printed.
+  net worth is read as ROE only where no ROE is printed, in any wording: beside a line this reader does not take ("ROE
+  (based on opening equity)") nothing is read as ROE, and an issue says so.
 - Unit: a ratio needs a percent sign, or the word "times", in its cell, its unit cell or its label, and is stored as a
   ratio ("14.54" under "%" is 0.1454; "0.92" under "Times" is 0.92; "(4.31%)*" is -0.0431, as printed: a stub is not
   annualised, and the "*" note is kept). An amount needs a currency unit in its unit cell, its label or the table's own
@@ -65,7 +66,7 @@ from app.pipeline.s4_extract.table_reader import (
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
 
-CODE_VERSION = "kpi_table.5"
+CODE_VERSION = "kpi_table.6"
 SECTIONS = frozenset({"Offer document summary", "Basis for offer price", "Other financial information", "Our business",
                       "Regulatory disclosures"})
 ROE, ROCE = "financial.roe_printed", "financial.roce_printed"
@@ -75,7 +76,8 @@ _GROWTH = r"(?:(?:year on year|yoy|y o y|annual) )?growth"
 _OWNERS = (r"(?: of (?:our )?company)?(?: attributable to (?:equity )?(?:share ?holders?|owners?|holders?)"
            r"(?: of (?:our |parent |holding )*(?:company|parent|group))?)?")
 LABELS = {                                              # field -> the whole label, brackets and units aside
-    ROE: re.compile(r"(?:return on (?:average )?(?:total )?equity|roe)(?: ratio)?(?: roe)?"),
+    ROE: re.compile(r"(?:reported )?(?:return on (?:average )?(?:total )?equity|roa?e)(?: ratio)?(?: roa?e)?"
+                    r"(?: based on average equity)?"),
     ROCE: re.compile(r"(?:return on (?:average )?capital employed|roa?ce)(?: ratio)?(?: roa?ce)?"),
     "financial.ebitda": re.compile(rf"{_EBITDA}(?: {_EBITDA})?"),
     "financial.net_worth": re.compile(rf"(?:total |closing )?net ?worth{_OWNERS}"),
@@ -83,6 +85,7 @@ LABELS = {                                              # field -> the whole lab
         rf"{_REVENUE} {_GROWTH}(?: rate)?|{_GROWTH} (?:rate )?(?:in|of) {_REVENUE}"),
 }
 RONW = re.compile(r"(?:return on (?:average )?net ?worth|ronw)(?: ratio)?(?: ronw)?")
+_AN_ROE = re.compile(r"(?:reported |average |annuali[sz]ed )*(?:return on (?:\w+ ){0,2}equity|roa?e)\b")    # of any definition
 _AMOUNTS = {"financial.ebitda", "financial.net_worth"}
 _AT_A_DATE = {"financial.net_worth"}
 _NOT_GIVEN = re.compile(r"n\s?\.?\s?[a/]\.?\s*(?:[*#^&@†‡]|\(?\d{1,2}\)?|\s)*", re.I)     # "NA#", "N.A.(16)": no figure
@@ -94,7 +97,7 @@ _SIDE_COLUMN = re.compile(r"(?:units?|unit of measure(?:ment)?|uom|notes?(?: no\
 
 
 _LETTER = r"(?:\d{1,2}|[a-z]|[ivx]{1,5})"
-_MARKER = re.compile(rf"[(\[]\s*{_LETTER}(?:\s*[+/*×–-]\s*{_LETTER})*\s*[)\]]")       # "(9)", "(a)", "[H]", "(A + B - C)"
+_MARKER = re.compile(rf"[(\[]\s*{_LETTER}(?:\s*[+/*×,&–-]\s*{_LETTER})*\s*[)\]]")      # "(9)", "(a)", "(19,21)", "(A + B - C)"
 _FORMULA = re.compile(rf"[(\[]\s*{_LETTER}\s*=")                                       # "(D = A + B - C)", "(P = E / (O + N"
 _GLUED = re.compile(r"(?<=[a-z)*])\d{1,2}(?![\d.,%])")                                  # a footnote number on the word: "roce7"
 _RESTATED = re.compile(r"\b(?:as |on (?:a )?)?restated(?: (?:and|&) (?:on )?(?:a )?consolidated)?(?: basis)?\b")
@@ -118,11 +121,14 @@ def _label_text(parts: Iterable[str]) -> str:
     text = _GLUED.sub(" ", _MARKER.sub(" ", text))
     text = _RESTATED.sub(" ", re.sub(r"=\s*$", " ", text))
     text = without_unit(text) or ""
-    text = re.sub(r"%|\(x\)|\bin\b|\btimes\b|[*#^&@†‡₹]", " ", text)
+    text = re.sub(r"%|\(x\)|\bin\b|\btimes\b|[*#^&@†‡₹“”\"]", " ", text)
     text = re.sub(r"[()\[\]/,–:-]", " ", text)
     text = re.sub(r"^\s*(?:\d{1,2}|[a-z])\b\.?(?=\s)", " ", text)                     # a serial number run into the label
     text = re.sub(r"\bthe\b|(?<=[a-z])\s+\d{1,2}$", " ", text)
     return " ".join(text.replace("taxes", "tax").split()).strip(" .")
+
+
+_ANOTHER_ROE = "an ROE of the document's own definition: not read, and return on net worth is not taken for ROE beside it"
 
 
 def _field_for(label: str) -> str | None:
@@ -172,7 +178,7 @@ def _own_columns(table: Table, statements: list[BasisStatement], kind: str) -> t
         text = header_text(h)
         if not _SIDE_COLUMN.fullmatch(text) and not all(w in HEADER_WORDS for w in re.findall(r"[^\W\d_]+", text)):
             return {}, {}                                    # another company, or something not understood
-        if re.search(r"\b(?:19|20)\d{2}\b", text):
+        if re.search(r"\b(?:19|20)\d{2}\b", text) and not text.startswith("cagr"):    # "CAGR (Fiscal 2023 – Fiscal 2025)"
             return {}, {}                                    # a period that did not read as one: a table of its own kind
     bases = {cb.col: cb for cb in column_bases(table, statements, {c: p.end for c, p in periods.items()})}
     seen = [(p.label, bases[c].basis if c in bases else None) for c, p in periods.items() if c in used]
@@ -189,8 +195,11 @@ def read_kpi_table(table: Table, statements: Iterable[BasisStatement]) -> ReadRe
     first = min(columns["flow"][0])
     for row in _without_serials(table.rows):
         cells = [row.label, *row.cells]                       # column 0 is the label column
-        printed = [x for c, x in enumerate(cells[:first]) if c != units_col]
+        printed = [x for c, x in enumerate(cells[:first]) if c != units_col and not (c and is_value(x))]   # a column "Sep-24"
         key = _field_for(_label_text(printed))
+        if (key is None and _AN_ROE.match(_label_text(printed)) and any(is_value(x) for x in cells[first:])
+                and not another_basis(row)):
+            out.issues.append(ReadIssue(ROE, row.page_index, row.label_bbox, row.label, f"{row.label!r}: {_ANOTHER_ROE}"))
         if key is None or another_basis(row):
             continue
         periods, bases = columns["stock" if key in _AT_A_DATE else "flow"]
@@ -333,6 +342,6 @@ def read_kpi_tables(tables: Iterable[Table], statements: Iterable[BasisStatement
             out.extend(read)
     roe = {(c.period.label, c.basis) for c in out.candidates
            if c.field_name == ROE and "printed as return on net worth" not in c.notes}
-    if roe:                                                   # the document prints ROE itself
+    if roe or any(i.field_name == ROE and i.reason.endswith(_ANOTHER_ROE) for i in out.issues):      # it prints an ROE
         out.candidates = [c for c in out.candidates if "printed as return on net worth" not in c.notes]
     return out

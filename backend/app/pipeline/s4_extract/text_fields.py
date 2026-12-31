@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.4"
+CODE_VERSION = "text_fields.5"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -452,8 +452,10 @@ def name_list(raw: str) -> list[str]:
     def initials(n: str) -> bool:                          # "IPEF II" in a list printed in ordinary letters
         return not capitals and all(len(w) <= 4 for w in n.split())
 
-    return [_SMALL_WORDS.sub(lambda m: m.group().lower(), n.title()) if n == n.upper() and not initials(n) else n
-            for n in names if n]
+    def spelt(n: str) -> str:                              # "KEMPINC LLP" -> "Kempinc LLP"
+        return re.sub(r"\bLl[pc]\b", lambda m: m.group().upper(), _SMALL_WORDS.sub(lambda m: m.group().lower(), n.title()))
+
+    return [spelt(n) if n == n.upper() and not initials(n) else n for n in names if n]
 
 
 def _promoters(raw: str) -> list[str]:
@@ -533,6 +535,7 @@ _CIN = r"(?P<cin>[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})\b"
 _CIN_LABEL = r"(?i:CORPORATE\s+IDENTI(?:TY|FICATION)\s+NUMBER|CIN)(?i:\s*\(?\s*CIN\s*\)?)?\s*:?\s*"
 _FORMER_NAME = r"(?:\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\)\s*)?"
 _CO = rf"(?:{COMPANY}|{_BANK})(?:\s*\((?i:formerly|erstwhile|previously|earlier)\b[^()]*(?:\([^()]*\)[^()]*)*\))?"
+_CALLED = r"(?:\s*\(\s?[“\"‘'][^()]{1,80}\))?"                   # the short name defined for it: (“CCPL” or “Cumulative”)
 # "Contact Person | E-mail and Telephone": the last headings of the cover's lead manager and registrar tables.
 _REACH = r"(?:E-?\s?MAIL|TELEPHONE|TEL\.?)(?:\s+(?:ID|NO\.?|NUMBER))?"
 _CONTACT = rf"CONTACT(?:\s+PERSONS?(?:\s?\(S\))?)?\s+{_REACH}(?:\s*(?:AND|&|/)?\s*{_REACH})?"
@@ -584,8 +587,8 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.bid_close", "close", _date),)),
     Rule("definitions.brlms", _OFFER_DOCS, _DEFINITIONS,
          _rx(rf"(?i:BOOK\s+RUNNING\s+LEAD\s+MANAGERS?\s+TO\s+THE\s+{_OFFER}(?:\s+IN\s+THIS\s+CASE)?,?\s+(?:BEING|NAMELY|IS|ARE)"
-             rf"[,:]?)\s+(?P<brlms>{_CO}{_MARKS}(?:\s*,\s*(?:and\s+)?{_CO}{_MARKS})*(?:\s+and\s+{_CO})?)"
-             rf"(?!{_MARKS}\s*,?\s+and\s+[A-Z]|{_MARKS}\s*,\s+[A-Z])"),
+             rf"[,:]?)\s+(?P<brlms>{_CO}{_CALLED}{_MARKS}(?:\s*,\s*(?:and\s+)?{_CO}{_CALLED}{_MARKS})*"
+             rf"(?:\s+and,?\s+{_CO})?)(?!{_CALLED}{_MARKS}\s*,?\s+and,?\s+[A-Z]|{_CALLED}{_MARKS}\s*,\s+[A-Z])"),
          (Output("issue.brlms", "brlms", _company_names, cite=("names",)),)),
     Rule("definitions.registrar", _OFFER_DOCS, _DEFINITIONS,
          _rx(rf"(?i:REGISTRAR\s+TO\s+THE\s+{_OFFER})”?(?:\s*(?:/|or|,)\s*“?Registrar”?)?\s+(?:(?i:THE\s+REGISTRAR\s+TO\s+THE\s+"
@@ -595,7 +598,7 @@ RULES: tuple[Rule, ...] = (
          _rx(r"(?<![Ii]ndividual )(?<![Cc]orporate )(?:“?(?:[Oo]ur\s+)?Promoters?(?:\s?\(s\))?”?\s+(?:(?:The|Our)\s+)?|\bThe\s+)"
              r"[Pp]romoters?\s+of\s+(?:our|the)\s+[Cc]ompany,?\s+(?:being|namely|are|is)[,:]?\s+"
              r"(?:the\s+Individual\s+Promoters,\s+i\.e\.,?\s+)?(?P<names>[A-Z][^:;]{4,700}?)"
-             rf"(?={_SENTENCE_END}|\.?\s+For\s+(?:further\s+)?details|\s+“?Promoters?’?\s+(?:Group|Selling)"
+             rf"(?={_SENTENCE_END}|\.?\s+For\s+(?:further\s+)?details|\s+“?Promoters?’?\s+(?:Group|Selling|Directors?)"
              r"|,?\s+as\s+(?:per\s+the\s+definition|described|disclosed|detailed|set\s+out|identified|mentioned|stated)\b)"),
          (Output("issuer.promoters", "names", _promoters),)),
     # The Net Offer's category split (SEBI ICDR Reg 6): the ad's banner "QIB PORTION: NOT MORE THAN 50% OF THE NET
@@ -628,10 +631,11 @@ RULES: tuple[Rule, ...] = (
              rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
          (Output("issue.listing_date", "listing", _date),), if_missing=True, in_a_row=True),
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
-    # WEBSITE" followed by the cells in that order: the first address, up to its "India", is the registered office.
+    # WEBSITE" followed by the cells in that order: the first address, up to its "India" and the PIN that may follow it
+    # ("Jharkhand, India – 834008"), is the registered office.
     Rule("cover.registered_office", _OFFER_DOCS, _COVER,
          _rx(rf"{_spaced('REGISTERED')}\s+(?:(?:AND|&)\s+CORPORATE\s+)?OFFICE\s+(?:CORPORATE\s+OFFICE\s+)?CONTACT\s+PERSON"
-             r".{0,60}?WEBSITE\s+(?P<office>[^:]{10,300}?,?\s*India)\b"),
+             r".{0,60}?WEBSITE\s+(?P<office>[^:]{10,300}?,?\s*India\b(?:\s*,?\s*[–—-]?\s*[1-9]\d{2}\s?\d{3}(?!\d))?)"),
          (Output("issuer.registered_office", "office", _address),)),
     # "The face value of the Equity Shares is ₹10", where the table of the offer does not say it (BMW Ventures): tried
     # page by page after the cover's own rules, so only then.
@@ -1235,26 +1239,39 @@ _ANY_INDUSTRY = re.compile(
 _NO_INDUSTRY = re.compile(r"\b(?:competitive|competitors?|regulated|intensive|dynamic|commodity|market|related|the|for)\b")
 _WE = (r"(?:\b[Ww]e|\b[Oo]ur\s+[Cc]ompany|(?<!\w)(?:[A-Z][\w&.’-]*\s+|\(?[“\"][^”\"]{1,30}[”\"]\)?\s+|or\s+|"
        r"\([A-Z]\w+\)\s+){1,9}?)")
-_WHAT = (r"(?:compan(?:y|ies)|manufactur\w+|developers?|providers?|platforms?|business|centre|center|lenders?|banks?|"
+_WHAT = (r"(?:compan(?:y|ies)|(?<!\b[Oo]ur\s)(?<!\b[Tt]he\s)Company|"             # "a nutrition Company", never "our Company"
+         r"manufactur\w+|developers?|providers?|platforms?|business|centre|center|lenders?|banks?|"
          r"suppliers?|distribut\w+|export\w*|retail\w*|operators?|process\w+|servic\w+(?!\s*,)|sale|trading|engaged|network|chain|"
          r"[Ee]nterprise\s+(?:providing|offering|engaged\s+in))")
 _ENDS = (r"(?:\s*,\s+(?:which|with|offering|operating|catering|serving|providing|that|and\s+we|having|as)\b"
          r"|(?<!\bservices)(?<!\bproducts)(?<!\bsolutions)\s*,\s+including\b)")            # "a suite of services, including ..."
-_NOT_ITSELF = (r"(?!an?\s+(?:related|competitor|company\s+incorporated|(?:public\s+|private\s+)?limited)\b|"
+_NOT_ITSELF = (r"(?!an?\s+(?:related|competitor|Company|company\s+incorporated|"
+               r"(?:[Pp]ublic\s+|[Pp]rivate\s+)?[Ll]imited)\b|"
                r"(?:an?|the)\s+(?:\w+\s+(?:and\s+)?)?(?:parent|holding|controlling|promoter|associate)\b)")
-_CLAUSE = (r"\s+(?:that|which|who|whose|where|offering|providing|delivering|catering|serving|operating|focused|focusing|present|"
-           r"headquartered|across|to\s+(?:an?|our|various|support)|in\s+terms\s+of|with\s+over|with\s+(?:a\s+)?(?:presence|expertise|portfolio|market\s+share))\b")
+_CLAUSE = (r"\s+(?:that|which|who|whose|where|offering|providing|delivering|supplying|catering|serving|operating|present|"
+           r"focuss?(?:ed|ing)\s+(?:\w+\s+)?(?:on|in|towards)|"
+           r"headquartered|across|to\s+(?:an?|our|various|support)|in\s+terms|and\s+therefore|with\s+(?:over|\d)|"
+           r"with\s+(?:a\s+)?(?:presence|expertise|portfolio|market\s+share))\b")
+# "one of the few companies in India to ..." and "one of the preferred partners to ..." do not say what it does
+_ONE = (r"(?:an?|the|India[’'\s]*s|one\s+of\s+(?:the|India[’'\s]*s)"
+        r"(?!\s+(?:(?:few|first|only|select|preferred)\s+)?(?:compan(?:y|ies)|partners?)\b))")
 _BUSINESS_IS = re.compile(
     rf"(?:{_WE}\s*(?:are|is)\s+(?P<d>an?\s+(?:[\w’-]+\s+){{0,6}}?company\s+(?:primarily\s+)?engaged\s+in\s+[^.;:]{{4,200}}?)(?<!\sof)"
     rf"(?=\s*[.;:]|{_ENDS}|{_CLAUSE})"
-    rf"|{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+)?(?P<a>{_NOT_ITSELF}(?:an?|the|India[’'\s]*s)\s+[^.;:]{{0,120}}?\b{_WHAT}\b"
+    rf"|{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+)?(?P<a>{_NOT_ITSELF}{_ONE}\s+[^.;:]{{0,120}}?\b{_WHAT}\b"
     rf"[^.;:,]{{0,120}}?)(?=\s*[.;:,]|{_CLAUSE})"
     rf"|(?:{_WE}\s*(?:are|is)\s+(?:primarily\s+|principally\s+|actively\s+)?|\b(?:are|is)\s+(?:primarily|principally)\s+)"
-    r"(?P<b>(?:manufacturers?\s+of|engaged\s+in(?:\s+the\s+business\s+of)?)\s+[^.;:]{4,300}?)(?<!\sof)"
+    r"(?P<b>(?:manufacturers?\s+of|engaged\s+in(?!\s+the\s+geograph)(?:\s+the\s+business\s+of)?)\s+[^.;:]{4,300}?)(?<!\sof)"
     rf"(?=\s*[.;:]|{_ENDS}|{_CLAUSE})"
     r"|(?:\b[Ww]e|\b[Oo]ur\s+Company)\s+(?:primarily\s+)?operates?\s+(?:[A-Z][\w&.’-]*(?:\s+[A-Z][\w&.’-]*){0,3},\s+)?"
     r"(?P<c>(?:an?|India[’'\s]*s)\s+[^.;:,]{4,120}?\b(?:platform|network|business|chain))\b)")
 _SAYS_WHAT = re.compile(rf"\b{_WHAT}\b", re.I)
+# A comma or a word like "across" that stands inside the phrase: "a supplier of control-intensive, critical-to-the-application
+# electronic control units", "a company engaged across the value chain". Nothing that still ends so is a description.
+_CUT_SHORT = re.compile(
+    r"(?:\b(?:engaged|involved|with|of|for|in|an?|the|and|or|to|by)|-(?:intensive|critical|quality|end|class|based|driven|led|"
+    r"focused|centric|grade|performance|value|scale|precision|specific|oriented|enabled|application))$")
+_GOES_ON = re.compile(r"\s*,?\s*[^.;:,]{4,160}(?=[.;:,])")
 _NOT_SAID = re.compile(r"\s*\([^()]*\)|(?<=[A-Za-z])\d{2}(?=\s)|(?<=[a-z]{3})\d{1,2}(?=[\s,])|\s*\([^()]*$")    # brackets, marks
 _OVERVIEW = re.compile(r"\b(?:Overview|OVERVIEW|Introduction|INTRODUCTION|About\s+(?:our\s+Company|us)|"
                        r"Who\s+[Ww]e\s+[Aa]re|OUR\s+BUSINESS\s+OVERVIEW)\b(?!\s*[”\"]|\s+(?:of|on|and)\b)")
@@ -1304,9 +1321,12 @@ def _what_it_is(texts: list[tuple[TextPage, ReadingText]], out: TextResult) -> b
             g = m.lastgroup
             if not issuer.search(rt.text, max(m.start() - 60, 0), m.start(g)):
                 continue                                                 # "There is a notable scarcity of retail stores"
-            said = " ".join(_NOT_SAID.sub("", m.group(g)).split())
-            if _SAYS_WHAT.search(said):
-                _add(out, rt, page.page_index, INDUSTRY_RULES[1], "issuer.industry", said, m.group(g), [m.span(g)])
+            start, end = m.span(g)
+            if _CUT_SHORT.search(rt.text, start, end) and (more := _GOES_ON.match(rt.text, end)):
+                end = more.end()
+            said = " ".join(_NOT_SAID.sub("", rt.text[start:end]).split())
+            if _SAYS_WHAT.search(said) and not _CUT_SHORT.search(said):
+                _add(out, rt, page.page_index, INDUSTRY_RULES[1], "issuer.industry", said, rt.text[start:end], [(start, end)])
                 return True
     return False
 
