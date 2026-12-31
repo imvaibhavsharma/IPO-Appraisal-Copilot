@@ -150,7 +150,7 @@ whether it matches the frozen one.
 - Jobs run inline in the API process; the SQS queue and workers are for AWS.
 - OCR uses Tesseract; Amazon Textract is the AWS plan.
 - The demo's bank figures, pending commitments and policy overlay are simulated and labelled so.
-- The readers were measured on nine Mainboard RHPs they had not seen: 88.5% of the printed values correct on the first
+- The readers were measured on nine Mainboard RHPs they had not seen: 95.4% of the printed values correct on the first
   run, 0.4% wrong, the rest flagged or Not available (evaluation-report.md §5.1). SME issues, banks and lenders are not
   tested. The website says so when a new case is created.
 

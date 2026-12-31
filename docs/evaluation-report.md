@@ -144,12 +144,33 @@ handled by guessing a value.
 | 7 | The bank's own data disagrees with itself in places | Listed in `docs/bank-data-inconsistencies.md`. Each one raises an exception, and the system computes from the source documents. | By design |
 | 8 | On a machine without Tesseract, scanned pages are not read | The page keeps no words, and this is noted in the parse event. Nothing is filled in. The Docker image installs Tesseract with English and Hindi, and both runs used it. In AWS, Textract takes over. | By design |
 
-### 5.1 Other companies' RHPs (28 Dec 2026)
+### 5.1 Other companies' RHPs (31 Dec 2026)
 
 Everything above is measured on one RHP. On 18 Dec a second one, APPL Containers, gave 20 of 68 fields and no
 financial figure. The readers were then widened, and measured on RHPs they had not seen. Run A and the comparison with
 the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
 The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
+
+**Latest result.** On 31 Dec the readers of commit `18bb9fd` were frozen and run once on nine more Mainboard RHPs they
+had never read (Ardee, MV, Xtranet, Lohia, Laser Power, SBI Funds, Knack, Waterways, Turtlemint):
+
+| Nine unopened RHPs, first run | Right | Wrong | Flagged as conflicts | Not found |
+| --- | --- | --- | --- | --- |
+| **31 Dec 2026** | **1,081 / 1,133 (95.4%)** | 4 (0.4%) | 7 | 41 |
+| 28 Dec 2026, nine other companies (below) | 1,258 / 1,421 (88.5%) | 6 (0.4%) | 11 | 146 |
+
+- **Our own keys had slips again.** Six values typed for the keys were wrong or missing and were corrected from the
+  printed pages after the run. With the keys as first typed, the run scores 1,075 of 1,126 (95.5%) with 10 wrong.
+- **The four wrong values are all Waterways':** a promoter's name split at the "and" inside it, and its return on net
+  worth for three years, printed in times under a heading that says "%".
+- **After fixing what the run showed,** the same nine score 1,127 of 1,133 (4 flagged, 2 not found, none wrong). That is
+  no evidence for a new company: the code has now seen them.
+- **What was changed between the two tests:** the readers were widened on 80 other RHPs of 2024 to 2026. After the
+  second test they were also run on 43 RHPs of January to August 2025, and the faults those showed are fixed. No blind
+  test has been run on the code since; nine more RHPs are kept unopened for it (`sealed` in `data/bench/manifest.yaml`).
+- The Tonbo demo was not reloaded with this code: its fingerprint in the documents is from the code of 28 Dec.
+
+The rest of this section describes the first test, of 28 Dec.
 
 **How it was measured.** Eighteen Mainboard RHPs from SEBI's list (29 Nov to 23 Dec 2026, lenders left out) were split
 by their position in the list: nine to work on, nine to stay unopened until the code was frozen. Each has an answer key
