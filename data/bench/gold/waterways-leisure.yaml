@@ -23,7 +23,7 @@ fields:
   shareholding.promoter_pre_pct: "0.9927"
   shareholding.promoter_pre_shares: "64681980"
 statements:
-  # pages 70-72, consolidated (page 69). FY26's profit before tax is 782.51 on pages 72 and 268, which adds up; page 71 prints 788.15. Indicators page 117 (returns printed in times), net worth page 305
+  # pages 70-72, consolidated (page 69). FY26's profit before tax is 782.51 on pages 72 and 268, which adds up; page 71 prints 788.15. Indicators page 117 (returns printed in times), net worth page 305. Corrected after the first run: the dashes of borrowings (page 267)
   - unit: million
     basis: [consolidated, consolidated, consolidated]
     periods:
@@ -38,7 +38,7 @@ statements:
       financial.equity_share_capital: ["651.54", "646.82", "646.82"]
       financial.other_equity: ["150.50", "(319.00)", "(1,827.48)"]
       financial.total_equity: ["802.04", "327.82", "(1,180.66)"]
-      financial.non_current_borrowings: ["522.50", null, null]
+      financial.non_current_borrowings: ["522.50", "-", "-"]
       financial.total_non_current_liabilities: ["641.39", "210.37", "2,430.16"]
       financial.current_borrowings: ["496.51", "304.40", "51.76"]
       financial.trade_payables_msme: ["47.10", "30.38", "30.65"]

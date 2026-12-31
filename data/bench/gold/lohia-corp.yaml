@@ -24,7 +24,7 @@ fields:
   shareholding.promoter_pre_pct: "0.9561"
   shareholding.promoter_pre_shares: "101021030"
 statements:
-  # pages 76-78 and 290: FY26 and FY25 consolidated, FY24 standalone (the shell before the scheme), as the columns say. The indicators of FY24 are the transferred group's (carve-out), so they are left out. No amount of net worth is printed
+  # pages 76-78 and 290: FY26 and FY25 consolidated, FY24 standalone (the shell before the scheme), as the columns say. The issuer's own indicators of FY24 are on pages 415-416 (the KPI table prints the transferred group's). No amount of net worth is printed. Corrected after the first run: FY24's indicators and the dashes of exceptional items (page 291)
   - unit: million
     basis: [consolidated, consolidated, standalone]
     periods:
@@ -52,7 +52,7 @@ statements:
       financial.total_income: ["17,378.70", "13,864.73", "-"]
       financial.finance_cost: ["126.25", "153.41", "-"]
       financial.total_expenses: ["14,634.15", "12,240.45", "0.09"]
-      financial.exceptional_items: ["(94.16)", null, null]
+      financial.exceptional_items: ["(94.16)", "-", "-"]
       financial.pbt: ["2,650.39", "1,624.28", "(0.09)"]
       financial.total_tax_expense: ["715.87", "445.87", "-"]
       financial.pat: ["1,934.52", "1,178.41", "(0.09)"]
@@ -65,6 +65,6 @@ statements:
       financial.cash_acquired: ["-", "146.17", "-"]
       financial.cash_fx_difference: ["15.53", "2.88", "-"]
       financial.cash_closing: ["292.54", "371.28", "-"]
-      financial.ebitda: ["3,394.51", "2,286.02", null]
-      financial.roe_printed: ["36.80%", "31.71%", null]
-      financial.roce_printed: ["40.92%", "30.45%", null]
+      financial.ebitda: ["3,394.51", "2,286.02", "(0.09)"]
+      financial.roe_printed: ["36.80%", "31.71%", "(900.00%)"]
+      financial.roce_printed: ["40.92%", "30.45%", "(900.00%)"]
