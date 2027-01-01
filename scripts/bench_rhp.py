@@ -250,7 +250,7 @@ def key_errors(key: dict) -> list[str]:
                                  ("cash_closing", [v.get("cash_opening"), v.get("net_cash_flow"),
                                                    v.get("cash_fx_difference", Decimal(0)),
                                                    v.get("cash_acquired", Decimal(0))]),
-                                 ("pbt", [v.get("pat"), tax])):
+                                 ("pbt", [v.get("pat"), tax, -v.get("profit_discontinued_operations", Decimal(0))])):
                 if total == "pbt" and {"pbt", "share_of_associates"} <= v.keys() and None not in parts:
                     after = sum(parts)                                # printed before or after the associates' share
                     parts = [min(after, after - v["share_of_associates"], key=lambda x: abs(v["pbt"] - x))]
@@ -347,7 +347,7 @@ def report(results: dict[str, dict], entries: list[dict], *, detail: bool = Fals
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "all"), default="dev")
+    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "heldout4", "all"), default="dev")
     ap.add_argument("--only", help="comma-separated company slugs")
     ap.add_argument("--tag", default="latest", help="name of the saved run")
     ap.add_argument("--jobs", type=int, default=4)

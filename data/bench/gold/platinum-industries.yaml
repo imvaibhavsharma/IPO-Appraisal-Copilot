@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 392, anchor date page 1; pre-issue shares page 86; promoters and promoter group page 106
+  issuer.legal_name: Platinum Industries Limited
+  issuer.cin: U24299MH2020PLC341637
+  issuer.registered_office: "Unit No. 841, 4th Floor, Solitaire Corporate Park-8, Andheri Kurla Road, Andheri (E), Mumbai – 400093, Maharashtra"
+  issuer.promoters: [Krishna Dushyant Rana, Parul Krishna Rana]
+  issue.type: fresh
+  issue.face_value: "10"
+  issue.fresh_issue_shares: "13761225"
+  issue.anchor_date: 2024-02-26
+  issue.bid_open: 2024-02-27
+  issue.bid_close: 2024-02-29
+  issue.refund_date: 2024-03-04
+  issue.listing_date: 2024-03-05
+  issue.brlms: [Unistone Capital Private Limited]
+  issue.registrar: Bigshare Services Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "41163648"
+  shareholding.promoter_pre_pct: "0.9474"
+  shareholding.promoter_pre_shares: "38994830"
+statements:
+  # pages 89-91, consolidated. Total tax is current plus deferred tax (no total is printed)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, standalone]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["220.61", "270.60", "154.89", "59.78"]
+      financial.trade_receivables: ["383.81", "311.06", "485.81", "166.38"]
+      financial.cash_and_equivalents: ["20.36", "22.00", "1.02", "9.48"]
+      financial.total_assets: ["1,377.22", "1,211.68", "844.79", "322.56"]
+      financial.equity_share_capital: ["402.53", "402.53", "10.53", "10.53"]
+      financial.other_equity: ["447.84", "216.26", "212.84", "34.19"]
+      financial.non_controlling_interests: ["94.54", "96.80", "0.01", "-"]
+      financial.total_equity: ["944.91", "715.59", "223.38", "44.72"]
+      financial.non_current_borrowings: ["4.71", "10.44", "5.02", "6.88"]
+      financial.total_non_current_liabilities: ["41.39", "55.24", "25.09", "25.28"]
+      financial.current_borrowings: ["109.87", "163.85", "237.40", "25.73"]
+      financial.trade_payables_msme: ["18.16", "3.56", "15.65", "-"]
+      financial.trade_payables_others: ["121.35", "134.83", "259.00", "193.81"]
+      financial.total_current_liabilities: ["390.92", "440.86", "596.32", "252.56"]
+      financial.revenue_from_operations: ["1,228.21", "2,314.81", "1,881.56", "892.69"]
+      financial.other_income: ["9.13", "10.74", "10.82", "2.61"]
+      financial.total_income: ["1,237.34", "2,325.55", "1,892.38", "895.30"]
+      financial.finance_cost: ["16.02", "21.69", "15.84", "3.85"]
+      financial.total_expenses: ["934.90", "1,816.19", "1,652.78", "828.35"]
+      financial.pbt: ["302.44", "509.36", "239.60", "66.95"]
+      financial.total_tax_expense: ["74.09", "133.52", "62.12", "18.80"]
+      financial.pat: ["228.35", "375.84", "177.48", "48.15"]
+      financial.pat_attributable_to_owners: ["230.61", "379.05", "177.47", "48.15"]
+      financial.basic_eps: ["5.73", "9.42", "4.41", "1.24"]
+      financial.diluted_eps: ["5.73", "9.42", "4.41", "1.24"]
+      financial.cfo: ["233.44", "383.55", "(148.93)", "32.76"]
+      financial.net_cash_flow: ["(11.19)", "20.99", "(8.46)", "7.95"]
+      financial.cash_fx_difference: ["9.55", "-", "-", "-"]
+      financial.cash_opening: ["22.00", "1.02", "9.48", "1.53"]
+      financial.cash_closing: ["20.36", "22.00", "1.02", "9.48"]
+      # indicators page 147 (operating EBITDA, without other income; page 334 prints it as EBITDA); net worth page 33
+      financial.ebitda: ["323.77", "538.58", "253.54", "75.63"]
+      financial.net_worth: ["850.37", "618.79", "223.37", "44.72"]
+      financial.roe_printed: ["31.39%", "90.02%", "132.39%", "138.63%"]
+      financial.roce_printed: ["28.83%", "56.85%", "52.51%", "74.28%"]

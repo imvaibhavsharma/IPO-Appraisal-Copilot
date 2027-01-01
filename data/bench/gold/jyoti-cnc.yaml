@@ -1,0 +1,68 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 449, anchor date page 0; pre-issue shares page 91; promoters and promoter group page 124; employees' amount page 1
+  issuer.legal_name: Jyoti CNC Automation Limited
+  issuer.cin: U29221GJ1991PLC014914
+  issuer.registered_office: "G - 506, Lodhika GIDC, Village Metoda, Rajkot – 360 021, Gujarat, India"
+  issuer.promoters: [Parakramsinh Ghanshyamsinh Jadeja, Sahdevsinh Lalubha Jadeja, Vikramsinh Raghuvirsinh Rana, Jyoti International LLP]
+  issue.type: fresh
+  issue.face_value: "2"
+  issue.fresh_issue_amount: "10000000000"
+  issue.employee_reservation_amount: "50000000"
+  issue.anchor_date: 2024-01-08
+  issue.bid_open: 2024-01-09
+  issue.bid_close: 2024-01-11
+  issue.refund_date: 2024-01-15
+  issue.listing_date: 2024-01-16
+  issue.brlms: [Equirus Capital Private Limited, ICICI Securities Limited, SBI Capital Markets Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "197204447"
+  shareholding.promoter_pre_pct: "0.7213"
+  shareholding.promoter_pre_shares: "142246495"
+statements:
+  # pages 93-98, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["8,683.49", "8,199.19", "6,340.41", "6,447.06"]
+      financial.trade_receivables: ["1,331.23", "1,458.78", "2,001.90", "2,166.40"]
+      financial.cash_and_equivalents: ["86.05", "160.92", "24.44", "101.15"]
+      financial.total_assets: ["17,060.65", "15,153.81", "12,862.35", "13,881.92"]
+      financial.equity_share_capital: ["391.51", "329.29", "294.79", "294.79"]
+      financial.other_equity: ["2,133.29", "491.35", "116.74", "831.07"]
+      financial.total_equity: ["2,528.73", "820.63", "411.54", "1,125.86"]
+      financial.non_current_borrowings: ["1,042.91", "1,274.65", "1,402.63", "1,194.28"]
+      financial.total_non_current_liabilities: ["1,375.60", "1,604.54", "1,732.10", "1,634.46"]
+      financial.current_borrowings: ["7,171.13", "7,075.09", "6,518.94", "6,056.89"]
+      financial.trade_payables_msme: ["21.46", "17.90", "7.28", "12.13"]
+      financial.trade_payables_others: ["3,570.42", "4,112.01", "2,946.33", "3,107.08"]
+      financial.total_current_liabilities: ["13,156.32", "12,728.64", "10,718.71", "11,121.60"]
+      financial.revenue_from_operations: ["5,098.22", "9,292.59", "7,464.87", "5,800.59"]
+      financial.other_income: ["7.07", "233.41", "35.74", "100.33"]
+      financial.total_income: ["5,105.29", "9,526.00", "7,500.61", "5,900.92"]
+      financial.finance_cost: ["491.85", "897.02", "821.99", "755.12"]
+      financial.total_expenses: ["5,002.07", "9,552.01", "7,918.11", "6,616.65"]
+      financial.exceptional_items: ["-", "304.50", "-", "-"]
+      financial.pbt: ["103.22", "278.50", "(417.50)", "(715.73)"]
+      financial.total_tax_expense: ["69.70", "127.90", "65.50", "(15.44)"]
+      financial.pat: ["33.52", "150.60", "(483.00)", "(700.29)"]
+      financial.basic_eps: ["0.19", "1.02", "(3.28)", "(4.75)"]
+      financial.diluted_eps: ["0.19", "1.02", "(3.28)", "(4.75)"]
+      financial.cfo: ["(741.92)", "116.67", "385.44", "264.18"]
+      financial.net_cash_flow: ["(74.87)", "136.48", "(76.71)", "69.60"]
+      financial.cash_opening: ["160.92", "24.44", "101.15", "31.55"]
+      financial.cash_closing: ["86.05", "160.92", "24.44", "101.15"]
+      # indicators pages 160 and 381 (EBITDA without other income, the only one printed); net worth page 23
+      financial.ebitda: ["744.02", "973.79", "726.62", "316.89"]
+      financial.net_worth: ["2,056.26", "362.29", "(296.75)", "186.65"]
+      financial.roe_printed: ["1.33%", "18.35%", "(117.36%)", "(62.20%)"]
+      financial.roce_printed: ["5.54%", "9.50%", "4.85%", "0.47%"]

@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 496, anchor date page 0; pre-offer shares page 92; promoters and promoter group page 27
+  issuer.legal_name: Sanathan Textiles Limited
+  issuer.cin: U17299DN2005PLC005690
+  issuer.registered_office: "SRV NO. 187/4/1/2, Near Surangi Bridge, Surangi, Dadra & Nagar Haveli, Silvassa - 396230, India"
+  issuer.promoters: [Paresh Vrajlal Dattani, Ajay Vallabhdas Dattani, Anilkumar Vrajdas Dattani, Dinesh Vrajdas Dattani, Nimbus Trust, "D&G Family Trust", "A&J Family Trust", "P&B Family Trust"]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "4000000000"
+  issue.ofs_amount: "1500000000"
+  issue.anchor_date: 2024-12-18
+  issue.bid_open: 2024-12-19
+  issue.bid_close: 2024-12-23
+  issue.refund_date: 2024-12-26
+  issue.listing_date: 2024-12-27
+  issue.brlms: [DAM Capital Advisors Limited, ICICI Securities Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "71943000"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "71943000"
+statements:
+  # pages 94-98, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 3M ended 30-Jun-2024, as_at: As at 30-Jun-2024}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+    values:
+      financial.inventories: ["4,041.32", "4,054.95", "4,016.00", "4,439.20"]
+      financial.trade_receivables: ["1,571.27", "1,256.80", "1,417.43", "1,361.90"]
+      financial.cash_and_equivalents: ["181.88", "299.33", "90.20", "79.28"]
+      financial.total_assets: ["25,295.29", "22,036.82", "19,066.68", "17,964.72"]
+      financial.equity_share_capital: ["719.43", "719.43", "719.43", "719.43"]
+      financial.other_equity: ["12,529.44", "12,030.31", "10,681.67", "9,146.95"]
+      financial.total_equity: ["13,248.87", "12,749.74", "11,401.10", "9,866.38"]
+      financial.non_current_borrowings: ["6,072.65", "3,372.01", "2,216.41", "2,800.20"]
+      financial.total_non_current_liabilities: ["6,963.95", "4,233.63", "3,003.95", "3,504.05"]
+      financial.current_borrowings: ["376.62", "426.81", "593.61", "981.70"]
+      financial.trade_payables_msme: ["104.87", "127.23", "147.78", "60.10"]
+      financial.trade_payables_others: ["4,216.48", "4,242.23", "3,625.38", "3,316.13"]
+      financial.total_current_liabilities: ["5,082.47", "5,053.45", "4,661.63", "4,594.29"]
+      financial.total_liabilities: ["12,046.42", "9,287.08", "7,665.58", "8,098.34"]
+      financial.revenue_from_operations: ["7,811.28", "29,575.04", "33,292.13", "31,853.20"]
+      financial.other_income: ["66.33", "223.00", "158.06", "161.40"]
+      financial.total_income: ["7,877.61", "29,798.04", "33,450.19", "32,014.60"]
+      financial.finance_cost: ["50.96", "230.84", "224.18", "324.60"]
+      financial.total_expenses: ["7,209.90", "27,983.96", "31,355.87", "27,223.38"]
+      financial.pbt: ["667.71", "1,814.08", "2,094.32", "4,791.22"]
+      financial.total_tax_expense: ["166.98", "475.60", "566.91", "1,236.80"]
+      financial.pat: ["500.73", "1,338.48", "1,527.41", "3,554.42"]
+      financial.basic_eps: ["6.96", "18.60", "21.24", "49.40"]
+      financial.diluted_eps: ["6.96", "18.60", "21.24", "49.40"]
+      financial.cfo: ["300.48", "1,917.36", "3,623.12", "2,945.59"]
+      financial.net_cash_flow: ["(117.45)", "209.13", "10.92", "(186.13)"]
+      financial.cash_opening: ["299.33", "90.20", "79.28", "265.31"]
+      financial.cash_acquired: ["-", "-", "-", "0.10"]
+      financial.cash_closing: ["181.88", "299.33", "90.20", "79.28"]
+      # indicators page 163 (EBITDA without other income, the only one printed); net worth page 481, not given for June 2024 there (page 28 prints other figures under a net worth of its own definition)
+      financial.ebitda: ["764.38", "2,265.81", "2,595.30", "5,376.12"]
+      financial.net_worth: ["13,240.55", "12,739.82", "11,401.34", "9,873.93"]
+      financial.roe_printed: ["15.41%", "11.09%", "14.36%", "43.95%"]
+      financial.roce_printed: ["14.04%", "11.80%", "15.54%", "35.83%"]

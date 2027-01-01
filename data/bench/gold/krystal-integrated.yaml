@@ -1,0 +1,71 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 393, anchor date page 0; pre-offer shares page 80; promoters and promoter group page 98
+  issuer.legal_name: Krystal Integrated Services Limited
+  issuer.cin: U74920MH2000PLC129827
+  issuer.registered_office: "Krystal House 15A 17, Shivaji Fort CHS, Duncans Causeway Road, Mumbai – 400 022, Maharashtra, India"
+  issuer.promoters: [Prasad Minesh Lad, Neeta Prasad Lad, Saily Prasad Lad, Shubham Prasad Lad, Krystal Family Holdings Private Limited]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "1750000000"
+  issue.ofs_shares: "1750000"
+  issue.anchor_date: 2024-03-13
+  issue.bid_open: 2024-03-14
+  issue.bid_close: 2024-03-18
+  issue.refund_date: 2024-03-20
+  issue.listing_date: 2024-03-21
+  issue.brlms: [Inga Ventures Private Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [NSE, BSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "11524400"
+  shareholding.promoter_pre_pct: "0.9999"
+  shareholding.promoter_pre_shares: "11524394"
+statements:
+  # pages 83-86, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["6.44", "6.11", "58.81", "22.43"]
+      financial.trade_receivables: ["2,175.10", "1,496.10", "2,411.60", "2,002.43"]
+      financial.cash_and_equivalents: ["15.73", "93.71", "4.90", "14.55"]
+      financial.total_assets: ["4498.27", "3,434.68", "4,043.85", "3,384.70"]
+      financial.equity_share_capital: ["115.24", "57.62", "57.62", "57.62"]
+      financial.other_equity: ["1721.60", "1,576.50", "1,580.93", "1,303.13"]
+      financial.total_equity: ["1836.84", "1,634.12", "1,638.55", "1,360.75"]
+      financial.non_current_borrowings: ["105.40", "197.54", "288.17", "269.32"]
+      financial.total_non_current_liabilities: ["139.13", "216.66", "294.83", "286.81"]
+      financial.current_borrowings: ["928.19", "282.38", "437.34", "383.79"]
+      financial.trade_payables_msme: ["3.13", "0.56", "4.89", "6.70"]
+      financial.trade_payables_others: ["477.20", "157.93", "510.08", "372.66"]
+      financial.total_current_liabilities: ["2522.30", "1,583.90", "2,110.47", "1,737.14"]
+      financial.total_liabilities: ["2661.43", "1,800.56", "2,405.30", "2,023.95"]
+      financial.revenue_from_operations: ["4,516.08", "7,076.36", "5,526.76", "4,712.89"]
+      financial.other_income: ["40.64", "33.29", "21.81", "30.20"]
+      financial.total_income: ["4,556.72", "7,109.65", "5,548.57", "4,743.09"]
+      financial.finance_cost: ["59.83", "94.92", "87.78", "90.60"]
+      financial.total_expenses: ["4,301.57", "6,719.49", "5,277.51", "4,648.87"]
+      financial.pbt: ["255.15", "390.16", "271.06", "94.22"]
+      financial.total_tax_expense: ["49.59", "52.45", "62.71", "(2.61)"]
+      financial.profit_discontinued_operations: ["-", "46.42", "53.16", "69.66"]
+      financial.share_of_associates: ["0.30", "0.31", "1.23", "1.75"]
+      financial.pat: ["205.85", "384.44", "262.74", "168.24"]
+      financial.pat_attributable_to_owners: ["205.85", "384.44", "262.74", "168.24"]
+      financial.basic_eps: ["17.84", "33.33", "22.69", "14.45"]
+      financial.diluted_eps: ["17.84", "33.33", "22.69", "14.45"]
+      financial.cfo: ["(368.80)", "717.81", "199.86", "79.58"]
+      financial.net_cash_flow: ["(77.98)", "88.80", "(9.64)", "(12.07)"]
+      financial.cash_opening: ["93.71", "4.91", "14.55", "26.63"]
+      financial.cash_closing: ["15.73", "93.71", "4.90", "14.55"]
+      # indicators pages 123-124 (EBITDA without other income, the only one printed). Return on net worth is the only return on equity printed
+      financial.ebitda: ["309.96", "545.09", "454.57", "301.05"]
+      financial.net_worth: ["1,836.84", "1,634.12", "1,638.55", "1,360.75"]
+      financial.roe_printed: ["11.71%", "23.18%", "17.37%", "13.18%"]
+      financial.roce_printed: ["16.97%", "28.82%", "25.03%", "19.01%"]

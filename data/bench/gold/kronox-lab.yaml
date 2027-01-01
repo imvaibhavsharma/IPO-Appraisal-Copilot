@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1 (price band and lot size page 0); dates page 325, anchor date page 0; pre-offer shares page 61; promoters and promoter group page 79
+  issuer.legal_name: Kronox Lab Sciences Limited
+  issuer.cin: U24117GJ2008PLC055460
+  issuer.registered_office: "Block No. 353, Village Ekalbara, Padra, Vadodara 391 440, Gujarat, India"
+  issuer.promoters: [Jogindersingh Jaswal, Ketan Ramani, Pritesh Ramani]
+  issue.type: ofs
+  issue.face_value: "10"
+  issue.ofs_shares: "9570000"
+  issue.price_band_lower: "129"
+  issue.price_band_upper: "136"
+  issue.lot_size: "110"
+  issue.anchor_date: 2024-05-31
+  issue.bid_open: 2024-06-03
+  issue.bid_close: 2024-06-05
+  issue.refund_date: 2024-06-07
+  issue.listing_date: 2024-06-10
+  issue.brlms: [Pantomath Capital Advisors Private Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [NSE, BSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "37104000"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "37104000"
+statements:
+  # pages 64-69; the company has no subsidiary (page 202), and page 279 calls the statements standalone. Total tax is current plus deferred tax (no total is printed)
+  - unit: million
+    basis: [standalone, standalone, standalone, standalone, standalone]
+    periods:
+      - {flow: 9M ended 31-Dec-2023, as_at: As at 31-Dec-2023}
+      - {flow: 9M ended 31-Dec-2022, as_at: As at 31-Dec-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["71.72", "88.73", "91.73", "75.11", "54.94"]
+      financial.trade_receivables: ["169.74", "206.37", "185.51", "258.01", "154.43"]
+      financial.cash_and_equivalents: ["10.74", "27.22", "24.83", "2.86", "10.54"]
+      financial.total_assets: ["669.59", "662.52", "540.34", "567.88", "376.46"]
+      financial.equity_share_capital: ["371.04", "390.42", "371.04", "2.41", "2.41"]
+      financial.other_equity: ["231.78", "155.59", "75.75", "401.12", "265.73"]
+      financial.total_equity: ["602.82", "546.01", "446.79", "403.53", "268.14"]
+      financial.total_non_current_liabilities: ["0.31", "3.65", "4.87", "26.74", "28.90"]
+      financial.current_borrowings: ["-", "-", "-", "1.70", "0.13"]
+      financial.trade_payables_msme: ["26.45", "49.78", "28.60", "60.13", "15.04"]
+      financial.trade_payables_others: ["30.10", "53.29", "49.50", "55.08", "50.50"]
+      financial.total_current_liabilities: ["66.45", "112.85", "88.68", "137.61", "79.41"]
+      financial.revenue_from_operations: ["676.86", "741.03", "955.78", "822.47", "624.60"]
+      financial.other_income: ["7.52", "17.82", "19.20", "10.93", "7.76"]
+      financial.total_income: ["684.38", "758.85", "974.98", "833.40", "632.36"]
+      financial.finance_cost: ["-", "0.92", "0.93", "4.05", "3.82"]
+      financial.total_expenses: ["482.26", "575.12", "751.72", "649.85", "500.15"]
+      financial.pbt: ["202.12", "183.73", "223.26", "183.55", "132.21"]
+      financial.total_tax_expense: ["47.43", "42.82", "57.10", "47.28", "34.91"]
+      financial.pat: ["154.69", "140.91", "166.17", "136.27", "97.30"]
+      financial.basic_eps: ["4.17", "3.61", "4.30", "3.49", "2.40"]
+      financial.diluted_eps: ["4.17", "3.61", "4.30", "3.49", "2.40"]
+      financial.cfo: ["153.12", "174.72", "196.65", "90.20", "113.14"]
+      financial.net_cash_flow: ["(19.88)", "19.91", "7.52", "7.56", "12.63"]
+      financial.cash_opening: ["35.62", "28.10", "28.10", "20.54", "7.91"]
+      financial.cash_closing: ["15.74", "48.01", "35.62", "28.10", "20.54"]
+      # indicators page 94 (page 280 prints the same EBITDA)
+      financial.ebitda: ["204.60", "178.83", "219.96", "196.97", "148.03"]
+      financial.net_worth: ["602.82", "546.01", "446.79", "403.53", "268.14"]
+      financial.roe_printed: ["25.66%", "25.81%", "37.19%", "33.77%", "36.29%"]
+      financial.roce_printed: ["33.15%", "33.50%", "49.86%", "46.27%", "51.78%"]

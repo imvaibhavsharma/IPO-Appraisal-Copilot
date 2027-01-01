@@ -20,6 +20,11 @@
 # were changed after heldout3, which they were. That first run is the number reported. RHPs of 2025 are read without keys,
 # to find layouts the readers miss.
 #
+# heldout4 (42-51): the fifth blind set, run once on 1 Jan 2027 on readers frozen before any of these files was downloaded.
+# Every newer Mainboard RHP had been read by then, so eight are of 2024: every sixth, from the third, of the 48 on SEBI's
+# list (December 2023 to December 2024, newest first) that had never been downloaded, lenders and insurers left out. The
+# last two are the first SME RHPs tried: the second and the fifth of seven on a merchant banker's page, in page order.
+#
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
   - slug: shriram-food
@@ -391,6 +396,96 @@ companies:
     page: https://www.sebi.gov.in/filings/public-issues/jan-2026/amagi-media-labs-limited_100074.html
     pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2026/1772446749552.pdf
     sha256: e2de93dd8a70d9d1ae9306a4653b21fbd9c9d50b7883202b3ec8330514a79a47
+  - slug: sanathan-textiles
+    company: Sanathan Textiles Limited
+    position: 42
+    split: heldout4
+    filed: 2024-12-16
+    pages: 564
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2024/sanathan-textiles-limited-rhp_89960.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2024/1734330549299.PDF
+    sha256: db800b28ace020b5bafc54e153085d98e629b477062d318c416b0c7a842ca00a
+  - slug: deepak-builders
+    company: Deepak Builders and Engineers India Limited
+    position: 43
+    split: heldout4
+    filed: 2024-10-15
+    pages: 464
+    page: https://www.sebi.gov.in/filings/public-issues/oct-2024/deepak-builders-and-engineers-india-limited-rhp_87578.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/oct-2024/1729049931333.pdf
+    sha256: a19730799ec4fca92f404b9e8179840274af9bfd77c9df31b14e4ddfb3483bb8
+  - slug: saraswati-saree
+    company: Saraswati Saree Depot Limited
+    position: 44
+    split: heldout4
+    filed: 2024-08-07
+    pages: 398
+    page: https://www.sebi.gov.in/filings/public-issues/aug-2024/saraswati-saree-depot-limited-rhp_85538.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/aug-2024/1723030960396.pdf
+    sha256: 2e2ba249f4ceeb33f084c16ae33f5f213c119b4516e50f95347d214c0fac40e8
+  - slug: kronox-lab
+    company: Kronox Lab Sciences Limited
+    position: 45
+    split: heldout4
+    filed: 2024-05-29
+    pages: 400
+    page: https://www.sebi.gov.in/filings/public-issues/may-2024/kronox-lab-sciences-limited-rhp_83622.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/may-2024/1716959953149.pdf
+    sha256: b449a90eeb34080f82fe8880c1aadc9e461c576e4ee7053316365f7f9abb8579
+  - slug: krystal-integrated
+    company: Krystal Integrated Services Limited
+    position: 46
+    split: heldout4
+    filed: 2024-03-05
+    pages: 447
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2024/krystal-integrated-services-limited-rhp_82069.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2024/1709639588672.pdf
+    sha256: 9001e3b62750f75eabc8d02b2b72b960bdfb0c2772a8ddcc3b0c6d133340bfb2
+  - slug: platinum-industries
+    company: Platinum Industries Limited
+    position: 47
+    split: heldout4
+    filed: 2024-02-21
+    pages: 492
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/platinum-industries-limited-rhp_81623.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1708515461718.pdf
+    sha256: d11433b01084bf6f9ce946e9401a9e73052131cd1161ff209269bfa33098516b
+  - slug: apeejay-surrendra
+    company: Apeejay Surrendra Park Hotels Limited
+    position: 48
+    split: heldout4
+    filed: 2024-02-02
+    pages: 564
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/apeejay-surrendra-park-hotels-limited-rhp_81048.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1706881521012.pdf
+    sha256: 60ed6ff5bc9df320978ad4c0967f3d4c70f26d9493168e3dafefc4b01be2c073
+  - slug: jyoti-cnc
+    company: Jyoti CNC Automation Limited
+    position: 49
+    split: heldout4
+    filed: 2024-01-03
+    pages: 511
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2024/jyoti-cnc-automation-limited-rhp_80382.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1704264238025.PDF
+    sha256: 645a49414fd7afc7a4dc02fc076f056e88bebb57b7b45937ecd484aa5f2e3eb4
+  - slug: patil-automation
+    company: Patil Automation Limited
+    position: 50
+    split: heldout4
+    filed: 2025-06-07
+    pages: 331
+    page: https://serencapital.in/offer-documents
+    pdf: https://serencapital.in/downloads/offer_documents/Patil%20Automation%20-%20RHP.pdf
+    sha256: 9f9203eed60dd9935317cd9f82630989dd632175c1226fea3ef46eceba66a0b9
+  - slug: recode-studios
+    company: Recode Studios Limited
+    position: 51
+    split: heldout4
+    filed: 2026-04-28
+    pages: 370
+    page: https://serencapital.in/offer-documents
+    pdf: https://serencapital.in/downloads/offer_documents/RHP%20RECODE%20STUDIOS%20LIMITED.pdf
+    sha256: ccb5e57178dcb2fa9ee596741affbbff15d83c024c6065f59ee408875d8a249b
 
 # No set is sealed any more: a new blind test needs RHPs that none of this has read.
 sealed: []

@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 391, anchor date page 0; pre-offer shares page 87; promoters and promoter group page 107
+  issuer.legal_name: "Deepak Builders & Engineers India Limited"
+  issuer.cin: U45309DL2017PLC323467
+  issuer.registered_office: "Ahluwalia Chambers, 1st Floor, Plot No. 16 &17, Local Shopping Centre, Madangir, near Pushpa Bhawan, South Delhi, New Delhi – 110 062, India"
+  issuer.promoters: [Deepak Kumar Singal, Sunita Singal]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_shares: "10700000"
+  issue.ofs_shares: "2110000"
+  issue.anchor_date: 2024-10-18
+  issue.bid_open: 2024-10-21
+  issue.bid_close: 2024-10-23
+  issue.refund_date: 2024-10-25
+  issue.listing_date: 2024-10-28
+  issue.brlms: [Fedex Securities Private Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "35880860"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "35880560"
+statements:
+  # pages 89-94; the company has no subsidiary (page 254), so the statements are standalone; revenue net of GST (page 91 prints the gross figure above it)
+  - unit: million
+    basis: [standalone, standalone, standalone, standalone]
+    periods:
+      - {flow: 3M ended 30-Jun-2024, as_at: As at 30-Jun-2024}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+    values:
+      financial.inventories: ["2,401.92", "2,128.69", "1,700.00", "691.12"]
+      financial.trade_receivables: ["995.39", "722.61", "975.08", "958.00"]
+      financial.cash_and_equivalents: ["12.54", "0.87", "31.70", "2.38"]
+      financial.total_assets: ["6,411.02", "5,587.50", "4,492.98", "3,221.84"]
+      financial.equity_share_capital: ["358.81", "358.81", "358.81", "358.81"]
+      financial.other_equity: ["1,382.26", "1,242.19", "646.62", "488.38"]
+      financial.total_equity: ["1,741.07", "1,601.00", "1,005.43", "847.19"]
+      financial.non_current_borrowings: ["718.26", "804.23", "331.78", "314.97"]
+      financial.total_non_current_liabilities: ["1,974.23", "1,699.16", "1,408.68", "770.24"]
+      financial.current_borrowings: ["813.41", "726.19", "633.94", "481.51"]
+      financial.trade_payables_msme: ["411.14", "416.28", "752.57", "37.52"]
+      financial.trade_payables_others: ["959.40", "740.31", "419.80", "786.02"]
+      financial.total_current_liabilities: ["2,695.72", "2,287.34", "2,078.87", "1,604.41"]
+      financial.revenue_from_operations: ["1,051.08", "5,114.02", "4,334.55", "3,630.52"]
+      financial.other_income: ["12.29", "53.40", "20.05", "19.35"]
+      financial.total_income: ["1,063.37", "5,167.42", "4,354.60", "3,649.87"]
+      financial.finance_cost: ["65.89", "285.82", "185.97", "165.26"]
+      financial.total_expenses: ["830.98", "4,349.57", "4,067.34", "3,412.41"]
+      financial.pbt: ["232.39", "817.85", "287.26", "237.46"]
+      financial.total_tax_expense: ["90.27", "213.75", "73.31", "60.82"]
+      financial.pat: ["142.12", "604.10", "213.95", "176.64"]
+      financial.basic_eps: ["3.96", "16.84", "5.96", "4.92"]
+      financial.diluted_eps: ["3.96", "16.84", "5.96", "4.92"]
+      financial.cfo: ["64.26", "(268.46)", "128.82", "6.01"]
+      financial.net_cash_flow: ["11.67", "(30.83)", "29.32", "(45.45)"]
+      financial.cash_opening: ["0.87", "31.70", "2.38", "47.83"]
+      financial.cash_closing: ["12.54", "0.87", "31.70", "2.38"]
+      # indicators page 134 (EBITDA, not the adjusted EBITDA printed below it); net worth page 31
+      financial.ebitda: ["314.44", "1,175.39", "528.93", "438.71"]
+      financial.net_worth: ["1,558.12", "1,412.52", "893.47", "703.38"]
+      financial.roe_printed: ["8.48%", "39.39%", "23.06%", "24.72%"]
+      financial.roce_printed: ["8.97%", "41.72%", "26.10%", "27.26%"]

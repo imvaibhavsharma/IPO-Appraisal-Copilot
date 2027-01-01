@@ -1,0 +1,70 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 497, anchor date page 0; pre-offer shares page 105; promoters and promoter group page 131; the employees' amount is left blank
+  issuer.legal_name: Apeejay Surrendra Park Hotels Limited
+  issuer.cin: U85110WB1987PLC222139
+  issuer.registered_office: "17, Park Street, Kolkata – 700 016, West Bengal, India"
+  issuer.promoters: [Karan Paul, Priya Paul, Apeejay Surrendra Trust, Great Eastern Stores Private Limited]
+  issue.type: both
+  issue.face_value: "1"
+  issue.fresh_issue_amount: "6000000000"
+  issue.ofs_amount: "3200000000"
+  issue.anchor_date: 2024-02-02
+  issue.bid_open: 2024-02-05
+  issue.bid_close: 2024-02-07
+  issue.refund_date: 2024-02-09
+  issue.listing_date: 2024-02-12
+  issue.brlms: [JM Financial Limited, Axis Capital Limited, ICICI Securities Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "174661760"
+  shareholding.promoter_pre_pct: "0.9418"
+  shareholding.promoter_pre_shares: "164499760"
+statements:
+  # pages 108-112, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: 6M ended 30-Sep-2022, as_at: As at 30-Sep-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["129.70", "132.00", "134.78", "100.60", "99.20"]
+      financial.trade_receivables: ["312.80", "271.89", "261.00", "190.20", "195.40"]
+      financial.cash_and_equivalents: ["163.80", "141.80", "168.70", "89.20", "100.40"]
+      financial.total_assets: ["13,825.07", "13,037.52", "13,617.90", "12,751.76", "12,803.39"]
+      financial.equity_share_capital: ["174.66", "174.66", "174.66", "174.66", "174.66"]
+      financial.other_equity: ["5,612.42", "5,094.40", "5,382.16", "4,910.47", "5,188.10"]
+      financial.non_controlling_interests: ["(2.24)", "(2.71)", "(2.20)", "(1.83)", "(0.74)"]
+      financial.total_equity: ["5,784.84", "5,266.35", "5,554.62", "5,083.30", "5,362.02"]
+      financial.non_current_borrowings: ["4,810.95", "4,729.80", "5,010.20", "4,780.10", "4,696.40"]
+      financial.total_non_current_liabilities: ["5,672.39", "5,345.43", "5,836.88", "5,311.08", "5,292.57"]
+      financial.current_borrowings: ["1,159.95", "1,337.40", "658.60", "1,446.69", "1,238.00"]
+      financial.trade_payables_msme: ["24.38", "20.90", "29.70", "18.96", "22.60"]
+      financial.trade_payables_others: ["466.38", "510.00", "536.15", "425.13", "480.80"]
+      financial.total_current_liabilities: ["2,367.84", "2,425.74", "2,226.40", "2,357.38", "2,148.80"]
+      financial.total_liabilities: ["8,040.23", "7,771.17", "8,063.28", "7,668.46", "7,441.37"]
+      financial.revenue_from_operations: ["2,644.12", "2,260.00", "5,061.30", "2,550.20", "1,788.30"]
+      financial.other_income: ["79.00", "124.50", "183.00", "128.10", "114.60"]
+      financial.total_income: ["2,723.12", "2,384.50", "5,244.30", "2,678.30", "1,902.90"]
+      financial.finance_cost: ["333.76", "308.20", "623.30", "600.10", "568.80"]
+      financial.total_expenses: ["2,386.74", "2,128.09", "4,589.63", "3,096.19", "2,620.24"]
+      financial.pbt: ["336.38", "256.41", "654.67", "(417.89)", "(868.04)"]
+      financial.total_tax_expense: ["106.88", "71.30", "174.05", "(135.87)", "(109.20)"]
+      financial.pat: ["229.50", "185.11", "480.62", "(282.02)", "(758.84)"]
+      financial.pat_attributable_to_owners: ["229.54", "185.99", "480.99", "(280.94)", "(757.80)"]
+      financial.basic_eps: ["1.31", "1.06", "2.75", "(1.61)", "(4.34)"]
+      financial.diluted_eps: ["1.31", "1.06", "2.75", "(1.61)", "(4.34)"]
+      financial.cfo: ["688.91", "746.58", "1,763.25", "581.12", "266.06"]
+      financial.net_cash_flow: ["(2.40)", "49.90", "80.30", "(12.10)", "(39.60)"]
+      financial.cash_opening: ["165.70", "85.40", "85.40", "97.50", "137.10"]
+      financial.cash_closing: ["163.30", "135.30", "165.70", "85.40", "97.50"]
+      # indicators page 160; net worth page 413. Return on net worth (page 412, at the end of the period) is the only return printed for every period; no ROCE of its own is printed
+      financial.ebitda: ["909.05", "803.28", "1,770.95", "582.93", "228.46"]
+      financial.net_worth: ["5,787.08", "5,269.06", "5,556.82", "5,085.13", "5,362.76"]
+      financial.roe_printed: ["3.97%", "3.51%", "8.65%", "(5.55%)", "(14.15%)"]
