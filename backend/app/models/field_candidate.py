@@ -32,6 +32,7 @@ class FieldCandidate(IdMixin, CreatedMixin, TypedValueMixin, PeriodMixin, Source
     unit_as_printed: Mapped[str | None] = mapped_column(String(40))     # e.g. "₹ million"
     base_unit: Mapped[str | None] = mapped_column(String(40))           # after normalisation: INR, shares, ratio
     table_header_path: Mapped[list[Any] | None]                         # ["Restated ...", "FY25"]
+    note: Mapped[str | None]                       # what a reviewer must know: "added up: ...", "printed as ..."
     method: Mapped[ExtractionMethod] = enum_column(ExtractionMethod)
     model_id: Mapped[str | None] = mapped_column(String(120))
     prompt_version: Mapped[str | None] = mapped_column(String(40))

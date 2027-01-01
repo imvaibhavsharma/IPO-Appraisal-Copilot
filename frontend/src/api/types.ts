@@ -255,6 +255,8 @@ export interface FieldCandidate {
   value: FieldValue;
   display_value: string | null;
   raw_text: string;
+  /** What the reviewer must know of this reading: added up from printed parts, or printed under another name. */
+  note: string | null;
   unit_as_printed: string | null;
   period: Period | null;
   source: Citation;

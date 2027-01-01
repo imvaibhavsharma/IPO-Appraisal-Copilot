@@ -381,6 +381,7 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
     from app.core.audit_chain import append_event
     from app.core.hashing import sha256_bytes
     from app.models.case import Case
+    from app.models.field_candidate import FieldCandidate
     from app.pipeline.s6_calculate.bank_metrics import params_from_ruleset
     from app.pipeline.s6_calculate.engine import Value
     from app.pipeline.s6_calculate.records import calculate_case
@@ -427,9 +428,11 @@ def run_generate(session: Session, storage: Storage, case_id: Any, *, amount_tes
 
     with timed(timings, "s8_excel"):
         changes = case_diff(session, case_id)                   # earlier document versions: read, never used
+        reading_notes = dict(session.execute(select(FieldCandidate.id, FieldCandidate.note).where(
+            FieldCandidate.case_id == case_id, FieldCandidate.note.is_not(None))).all())
         files = {"xlsx": excel_working.build_workbook(frozen, documents=docs, stamp=stamp, assumptions=assumptions,
                                                       expected=expected, metric_cells=metric_cells,
-                                                      version_changes=changes)}
+                                                      version_changes=changes, reading_notes=reading_notes)}
     from app.pipeline.s7_policy.records import evidence_pages
 
     template = ic_note.load_sections()

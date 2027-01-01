@@ -24,6 +24,10 @@
 # sum_below: a line with no label below the parts of the line that heads them ("Tax expense", "Equity"), if it is their
 # sum; `over`: the fields that may stand among the parts.
 # headed_total: the label may stand as a heading over its parts; then the line below that adds them up is read.
+# another_name: wording that is not the field's own name (a former partnership's "Partners' capital" for the share
+# capital): read through a fallback only, and the value says under what name it is printed.
+# A total printed nowhere in its statement (taxes, liabilities, other equity) may be added up from its printed parts,
+# where the statement itself proves the sum: s4_extract/added_up.py.
 # one_part: the label may stand as a heading without figures over what it is made of ("Exceptional items" over "Impact
 # of new wages code"), down to the row of the field named here: in a column where only one of those lines has a
 # figure, that figure is read; where two have, no total is printed and nothing is. The line belongs above that row:
@@ -165,7 +169,9 @@ fields:
   financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company", "other equity-attributable to owners of company",
                                                               "reserves and surplus"]}
   financial.total_liabilities: {statement: balance_sheet, labels: ["total liabilities"]}
-  financial.equity_share_capital: {statement: balance_sheet, labels: ["equity share capital", "share capital"]}
+  financial.equity_share_capital: {statement: balance_sheet, labels: ["equity share capital", "share capital"],
+                                   fallback: [["~(?:(?:equity )?share capital (?:(?:and|or) )?)?partner[’']?s?[’']? capital(?: account)?"]],
+                                   another_name: "\\bpartner"}
   financial.non_controlling_interests: {statement: balance_sheet, labels: ["non-controlling interests", "non-controlling interest",
                                         "minority interest", "minority interests"]}
   financial.total_non_current_liabilities: {statement: balance_sheet, sum_of: non_current_liabilities, labels: ["total non-current liabilities",
@@ -174,7 +180,9 @@ fields:
                                         "sub total - current liabilities"]}
   financial.inventories: {statement: balance_sheet, not_in: [non_current_assets], labels: ["inventories", "inventory"]}
   financial.trade_receivables: {statement: balance_sheet, not_in: [non_current_assets],
-                                labels: ["trade receivables", "trade receivable"]}
+                                labels: ["trade receivables", "trade receivable"],
+                                fallback: [["~trade (?:receivables? )?and unbilled receivables?"]],
+                                another_name: "\\bunbilled\\b"}
   financial.cash_and_equivalents: {statement: [balance_sheet, other_financial_information], stock: true, deducted: true,
                                    labels: ["cash and cash equivalents"]}
   financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
@@ -219,7 +227,7 @@ fields:
   financial.cash_acquired: {
     statement: cash_flow, lead: true, labels: ["cash and cash equivalents acquired on business combination"],
     between: {from: "\\bcash\\b.*\\bfinancing activit", to: financial.cash_closing,
-              wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale|account of scheme|scheme of (?:arrangement|merger|demerger|amalgamation))\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
+              wording: "\\b(?:acquired|acquisitions?|business combinations?|merger|amalgamat\\w+|demerge\\w*|subsidiar(?:y|ies)|disposal|slump sale|business(?:es)? not taken over|account of scheme|scheme of (?:arrangement|merger|demerger|amalgamation))\\b|\\bopening (?:balance of )?cash and cash equivalent of (?!(?:company|group|parent|holding company|year)\\b)\\w"}}
   financial.cash_closing: {statement: cash_flow, headed_total: true,
                            labels: ["cash and cash equivalents at the end of the year", "cash and cash equivalents (closing)", "cash and cash equivalents (closing balance)"],
                            fallback: [["~(?:net )?cash and (?:cash equivalent|bank balances?)(?!.*\\b(?:acqui\\w+|exchange|translation|subsidiar\\w+|beg[a-z]*ning|opening|other than)\\b).* (?:end(?:ing)?|clos(?:e|ing)|(?:as )?(?:at|on) 31(?:st)? march)\\b.*"]],

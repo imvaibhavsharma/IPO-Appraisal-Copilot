@@ -588,6 +588,38 @@ def test_narrative_prints_guarded_sentences_with_citations_and_raises_one_except
             if e.type == ExceptionType.NARRATIVE_GUARD} == {exc.record_id}
 
 
+def test_the_inputs_sheet_says_when_a_value_was_added_up(session, case, tmp_path, monkeypatch):
+    from openpyxl import load_workbook
+
+    from app.core.storage import LocalStorage
+    from app.models.document import Document
+    from app.models.enums import (Availability, Confidentiality, DocumentType, ExtractionMethod, ReportingBasis,
+                                  ValidationStatus)
+    from app.models.extracted_field import ExtractedField
+    from app.models.field_candidate import FieldCandidate
+
+    rhp = Document(file_name="rhp.pdf", doc_type=DocumentType.RHP, checksum="c" * 64, storage_path="x",
+                   confidentiality=Confidentiality.PUBLIC, uploaded_by="test")
+    session.add(rhp)
+    session.flush()
+    note = "added up: no total is printed; the profit before tax less the profit after tax gives the same"
+    read = FieldCandidate(case_id=case.id, field_name="financial.total_tax_expense", reporting_basis=ReportingBasis.STANDALONE,
+                          raw_text="76.17 + 38.43", note=note, method=ExtractionMethod.PARSER, dedupe_key="sum",
+                          source_document_id=rhp.id, created_by="test")
+    read.value = D("1146000000")
+    session.add(read)
+    session.flush()
+    session.add(ExtractedField(case_id=case.id, field_name=read.field_name, value=read.value, chosen_candidate_id=read.id,
+                               reporting_basis=read.reporting_basis, availability=Availability.AVAILABLE,
+                               validation_status=ValidationStatus.EXTRACTED, created_by="test"))
+    session.flush()
+    store = LocalStorage(tmp_path)
+    g = _generate(session, store, case, monkeypatch)
+    rows = list(load_workbook(io.BytesIO(store.get(g.outputs["xlsx"])))["Inputs"].iter_rows(min_row=2, values_only=True))
+    at = rows[0].index("Note on the reading")
+    assert [r[at] for r in rows[1:] if r[at]] == [note]
+
+
 def test_pdf_text_with_control_characters_or_a_leading_equals_sign_never_fails_the_workbook(session, case,
                                                                                             tmp_path, monkeypatch):
     """A control character in an exception's text or a field's value made openpyxl fail the whole run; text that

@@ -364,7 +364,7 @@ def field_candidate(fc: FieldCandidate, rec: ExtractedField | None, ctx: CaseCon
     return {
         "candidate_id": str(fc.id), "field_name": fc.field_name, "reporting_basis": fc.reporting_basis.value,
         "value": _value(fc.value), "display_value": display_value(fc.value, unit or fc.base_unit),
-        "raw_text": fc.raw_text, "unit_as_printed": fc.unit_as_printed, "period": period(fc),
+        "raw_text": fc.raw_text, "note": fc.note, "unit_as_printed": fc.unit_as_printed, "period": period(fc),
         "source": citation(fc, ctx), "method": fc.method.value, "model_id": fc.model_id,
         "prompt_version": fc.prompt_version, "source_rank": ctx.source_rank(fc.field_name, fc.source_document_id),
         "chosen": bool(rec and rec.chosen_candidate_id == fc.id),

@@ -195,7 +195,8 @@ with one click and a reason (`select_candidate`); never show it as the value. `l
 not used, with the reason (a DRHP's once the RHP is in the case, a replaced document, a document published after the
 as-of); they appear in the candidates list with `left_out_reason` and feed the DRHP-to-RHP changes view.
 
-`FieldCandidate`: `candidate_id, field_name, reporting_basis, value, display_value, raw_text, unit_as_printed, period,
+`FieldCandidate`: `candidate_id, field_name, reporting_basis, value, display_value, raw_text, note | null (a total added
+up from its printed parts, a line printed under another name: show it with the reading), unit_as_printed, period,
 source: Citation, method, model_id | null, prompt_version | null, source_rank (1 = RHP … 5 = aggregator snapshot),
 chosen, suggested, left_out_reason | null, created_at`. Candidates are never edited or deleted.
 

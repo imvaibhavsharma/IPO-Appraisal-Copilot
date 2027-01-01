@@ -208,6 +208,7 @@ export default function ReviewWorkspace() {
                           <span className={cn("block text-[14.5px] font-semibold", c.left_out_reason && "font-medium text-ink-600")}>{c.display_value}</span>
                           <span className="block text-xs text-ink-500">{c.source.section ?? pageName(c.source)} · {c.method} · rank {c.source_rank}</span>
                           <span className="mt-0.5 block text-xs text-ink-500">“{c.raw_text}”</span>
+                          {c.note && <span className="mt-1 block text-xs font-medium text-ink-700">{c.note[0].toUpperCase() + c.note.slice(1)}</span>}
                           {c.left_out_reason && <span className="mt-1 block text-xs text-ink-600">Not used: {c.left_out_reason}</span>}
                         </button>
                         {c.chosen ? <span className="flex items-center gap-1 text-xs font-medium text-cobalt-700"><Check className="size-3.5" />Chosen</span>

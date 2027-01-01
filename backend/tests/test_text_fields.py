@@ -175,6 +175,122 @@ def test_price_band_ad_reads_the_printed_pe_and_the_employee_discount():
     assert "valuation.pe_printed_upper" not in by_field(rhp)                       # the ad's wording only
 
 
+AD_BANDS = [     # the band as eight companies' ads print it; in some the rupee signs stand in a font run of their own, after it
+    ("PRICE BAND: `760 TO `800 PER EQUITY SHARE OF FACE VALUE OF `2 EACH.", "760", "800", "2"),
+    ("PRICE BAND: `413 TO `435 PER EQUITY SHARE BEARING FACE VALUE OF `10 EACH.", "413", "435", "10"),
+    ("PRICE BAND: 1,065 TO 1,119 PER EQUITY SHARE OF FACE VALUE OF 10 EACH. ` ` ` THE FLOOR PRICE IS", "1065", "1119", "10"),
+    ("THE ISSUE PRICE BAND: ₹ 21/- to ₹ 23/- PER EQUITY SHARE OF FACE VALUE OF ₹ 1/- EACH THE FLOOR PRICE", "21", "23", "1"),
+]
+
+
+@pytest.mark.parametrize(("line", "lower", "upper", "face"), AD_BANDS)
+def test_the_price_band_is_read_however_the_ad_prints_the_rupee_sign(line, lower, upper, face):
+    got = by_field(extract_document("price_band_ad_en", [page(line, section="Price band advertisement")]))
+    assert [got[f"issue.{f}"].value for f in ("price_band_lower", "price_band_upper", "face_value")] == [
+        D(lower), D(upper), D(face)]
+    assert got["issue.price_band_upper"].unit_as_printed == "₹"
+
+
+@pytest.mark.parametrize("line", ["PRICE BAND: `700 TO `665 PER EQUITY SHARE OF FACE VALUE OF `2 EACH.",       # upside down
+                                  "PRICE BAND: `65 TO `700 PER EQUITY SHARE OF FACE VALUE OF `2 EACH."])       # a digit lost
+def test_a_price_band_that_cannot_be_is_flagged_and_not_read(line):
+    res = extract_document("price_band_ad_en", [page(line, section="Price band advertisement")])
+    assert not {"issue.price_band_lower", "issue.price_band_upper"} & set(by_field(res))
+    assert {i.field_name for i in res.issues} >= {"issue.price_band_lower", "issue.price_band_upper"}
+
+
+@pytest.mark.parametrize(("line", "lot"), [
+    ("BIDS CAN BE MADE FOR A MINIMUM OF 34 EQUITY SHARES BEARING FACE VALUE OF ` 10 EACH. AND IN MULTIPLES OF 34 EQUITY SHARES",
+     "34"),
+    ("BIDS CAN BE MADE FOR A MINIMUM OF 12,000 EQUITY SHARES AND IN MULTIPLES OF 6,000 EQUITY SHARES THEREAFTER", "6000"),
+])
+def test_the_lot_is_what_bids_are_made_in_multiples_of(line, lot):
+    got = by_field(extract_document("price_band_ad_en", [page(line, section="Price band advertisement")]))
+    assert got["issue.lot_size"].value == D(lot)
+
+
+def test_an_sme_ad_gives_its_allocation_and_its_exchange():
+    def read(nib):
+        return extract_document("price_band_ad_en", [page(
+            "THE EQUITY SHARES ARE PROPOSED TO BE LISTED ON THE SME PLATFORM OF BSE LIMITED (“BSE SME”). ALLOCATION OF THE ISSUE",
+            "QIB PORTION NOT MORE THAN 11,83,000 EQUITY SHARES I.E. 49.81% OF THE NET ISSUE",
+            "INDIVIDUAL INVESTORS PORTION NOT LESS THAN 8,32,000 EQUITY SHARES I.E. 35.03% OF THE NET ISSUE",
+            f"NON-INSTITUTIONAL PORTION NOT LESS THAN 3,60,000 EQUITY SHARES I.E., {nib}% OF THE NET ISSUE",
+            section="Price band advertisement")])
+
+    got = by_field(read("15.16"))
+    assert (got["issue.qib_pct"].value, got["issue.nib_pct"].value) == (D("0.4981"), D("0.1516"))
+    assert "issue.retail_pct" not in got                                            # not the Mainboard's retail category
+    assert got["issue.listing_exchanges"].value == ["BSE"]
+    wrong = read("16.16")                                                           # 101%: one of the three is misread
+    assert "issue.qib_pct" not in by_field(wrong) and {i.field_name for i in wrong.issues} == {"issue.qib_pct", "issue.nib_pct"}
+
+
+BASED = "BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE"
+
+
+@pytest.mark.parametrize(("line", "upper", "lower"), [
+    (f"THE PRICE TO EARNINGS RATIO (“P/E”) {BASED} UPPER END OF THE PRICE BAND IS AS HIGH AS 220.81 TIMES AND AT THE LOWER "
+     "END OF THE PRICE BAND IS 209.64 TIMES AS COMPARED TO THE AVERAGE INDUSTRY PEER GROUP P/E RATIO OF 93.06 TIMES",
+     "220.81", "209.64"),
+    (f"THE PRICE TO EARNINGS RATIO (P/E) {BASED} UPPER END OF THE PRICE BAND IS AS HIGH AS 44.62 AND AT THE LOWER END OF THE "
+     "PRICE BAND IS 42.41 AS COMPARED TO THE AVERAGE INDUSTRY PEER GROUP P/E RATIO OF 148.00", "44.62", "42.41"),
+    ("THE PRICE TO EARNING RATIO (“P/E”) BASED ON DILUTED EARNINGS PER SHARE (“EPS”) FOR FISCAL 2026 FOR THE COMPANY AT THE "
+     "LOWER END OF THE PRICE BAND IS 31.71 TIMES, AND AT THE UPPER END OF THE PRICE BAND IS 33.31 TIMES, AS COMPARED TO",
+     "33.31", "31.71"),
+    ("THE PRICE TO EARNINGS RATIO (\"P/E\") BASED ON DILUTED EPS FOR FISCAL 2026 FOR OUR COMPANY AT THE UPPER END OF THE PRICE "
+     "BAND (I.E. CAP PRICE) IS 12.05 TIMES AND AT THE LOWER END OF THE PRICE BAND (I.E. FLOOR PRICE) IS 11.39 TIMES",
+     "12.05", "11.39"),
+    ("THE PRICE TO EARNINGS (“P/E”) RATIO BASED ON DILUTED EPS FOR FINANCIAL YEAR 2024 AT THE UPPER END IS 32.12 TIMES. A "
+     "DISCOUNT", "32.12", None),
+    ("THE PRICE TO EARNINGS RATIO BASED ON DILUTED EPS FOR FINANCIAL YEAR 2023 FOR THE COMPANY AT THE HIGHER END OF THE PRICE "
+     "BAND IS AS HIGH AS 292.74 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 278.77 TIMES AS COMPARED TO", "292.74", "278.77"),
+    ("THE PRICE TO EARNING RATIO BASED ON DILUTED EPS FOR FISCAL 2025 AT THE FLOOR PRICE IS 13.38 TIMES AND AT THE CAP PRICE IS "
+     "14.65 TIMES. BIDS CAN BE MADE", "14.65", "13.38"),
+    ("THE PRICE TO EARNING RATIO AT THE FLOOR PRICE IS 62.19 TIMES AND AT THE CAP PRICE IS 65.39 TIMES BASED ON THE DILUTED EPS "
+     "FOR FINANCIAL YEAR ENDED AS MARCH 31, 2023.", "65.39", "62.19"),
+])
+def test_the_printed_pe_is_read_in_the_wordings_of_other_ads(line, upper, lower):
+    got = by_field(extract_document("price_band_ad_en", [page(line, section="Price band advertisement")]))
+    assert got["valuation.pe_printed_upper"].value == D(upper)
+    assert ("valuation.pe_printed_lower" in got) == (lower is not None)
+    if lower:
+        assert got["valuation.pe_printed_lower"].value == D(lower)
+
+
+def test_an_ad_states_the_discount_the_split_and_the_exchanges_in_other_wordings():
+    def read(*lines):
+        return by_field(extract_document("price_band_ad_en", [page(*lines, section="Price band advertisement")]))
+
+    got = read("A DISCOUNT OF 59 PER EQUITY SHARE IS BEING OFFERED TO ELIGIBLE EMPLOYEES BIDDING IN THE EMPLOYEE RESERVATION",
+               "QIB Portion: Not less than 75% of the Offer | Non-Institutional Portion: Not more than 15% of the Offer | Retail",
+               "Portion: Not more than 10% of the Offer",
+               "Initial Public Offer of equity shares on the main board of BSE Limited (“BSE”) and National Stock Exchange of",
+               "India Limited (“NSE”, and together with BSE, the “Stock Exchanges”) in compliance with Chapter II",
+               "Commencement of Trading of the Equity Shares On or about Monday, June 2, 2025 on the Stock Exchanges")
+    assert got["issue.employee_discount"].value == D("59")
+    assert [got[f"issue.{f}_pct"].value for f in ("qib", "nib", "retail")] == [D("0.75"), D("0.15"), D("0.10")]
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+    assert got["issue.listing_date"].value == date(2025, 6, 2)
+    got = read("BID/OFFER OPENS ON : WEDNESDAY, DECEMBER 20, 2023 # BID/OFFER CLOSES ON : FRIDAY, DECEMBER 22, 2023",
+               "BID/OFFER PERIOD ANCHOR INVESTOR BIDDING DATE : TUESDAY, DECEMBER 19, 2023*",
+               "QIB PORTION: NOT LESS THAT 75% OF THE OFFER | NON-INSTITUTIONAL PORTION: NOT MORE THAN 15% OF THE OFFER",
+               "RETAIL PORTION: NOT MORE THAN 10% OF THE OFFER",
+               "Commencement of trading of the Equity Shares on the On or about Tuesday, September 23, 2025 Stock Exchanges")
+    assert [got[f"issue.{f}"].value for f in ("anchor_date", "bid_open", "bid_close")] == [
+        date(2023, 12, 19), date(2023, 12, 20), date(2023, 12, 22)]
+    assert got["issue.qib_pct"].value == D("0.75") and got["issue.listing_date"].value == date(2025, 9, 23)
+    # a ceiling still to be decided is no discount, and an ad that names one exchange is not read as two
+    got = read("MAY OFFER A DISCOUNT OF UP TO 10% OF THE OFFER PRICE TO THE ELIGIBLE EMPLOYEES",
+               "THE EQUITY SHARES OF THE COMPANY WILL GET LISTED ON MAIN BOARD PLATFORM OF BSE LIMITED IN COMPLIANCE WITH")
+    assert "issue.employee_discount" not in got and got["issue.listing_exchanges"].value == ["BSE"]
+    got = read("THE EQUITY SHARES WILL GET LISTED ON THE MAIN BOARD OF BSE LIMITED (“BSE”) AND NATIONAL STOCK EXCHANGE OF INDIA",
+               "LIMITED (“NSE”).")
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+    got = read("THE EQUITY SHARES WILL GET LISTED ON THE MAIN BOARD OF BSE, NSE.")
+    assert got["issue.listing_exchanges"].value == ["BSE", "NSE"]
+
+
 @pytest.mark.skipif(not (RAW / "price_band_ad_en.pdf").exists(), reason="Tonbo ad not in data/raw (shared via Drive)")
 def test_real_price_band_ad_prints_pe_78_83_and_74_89_and_a_rs_65_employee_discount():
     import pymupdf
@@ -516,6 +632,16 @@ def test_reservations_as_printed_and_what_the_net_offer_leaves_out():
     assert read(*both) == {"issue.employee_reservation_amount": D("250000000"),
                            "issue.shareholder_reservation_amount": D("900000000"),
                            "issue.reservations": "employees_and_shareholders"}
+
+    amount = {"issue.employee_reservation_amount": D("20000000")}
+    assert read("THE OFFER INCLUDES A RESERVATION UP TO [●] EQUITY SHARES OF FACE VALUE OF ₹ 5 EACH, AGGREGATING UP TO ₹ 2.00",
+                "CRORES (CONSTITUTING UP TO [●]% OF THE POST-OFFER PAID-UP EQUITY SHARE CAPITAL), FOR SUBSCRIPTION BY",
+                "ELIGIBLE EMPLOYEES (“EMPLOYEE RESERVATION PORTION”).") == amount                     # no "of" (Powerica)
+    assert read("THE OFFER INCLUDES A RESERVATION OF UP TO [●] EQUITY SHARES OF FACE VALUE OF ₹ 10 EACH (CONSTITUTING UP TO",
+                "[●]% OF THE POST-OFFER PAID-UP CAPITAL OF OUR COMPANY) AGGREGATING UP TO ₹ 20.00 MILLION FOR SUBSCRIPTION BY",
+                "ELIGIBLE EMPLOYEES (AS DEFINED HEREINAFTER) (THE “EMPLOYEE RESERVATION PORTION”).") == amount    # SEDEMAC
+    assert read("THE ISSUE INCLUDES A RESERVATION OF UP TO [●] EQUITY SHARES OF FACE VALUE ₹[●] EACH, AGGREGATING UP TO",
+                "₹20.00 MILLION, FOR SUBSCRIPTION BY ELIGIBLE EMPLOYEES (“EMPLOYEE RESERVATION PORTION”).") == amount  # PNGS Reva
 
     split = ("NOT MORE THAN 50% OF THE {0} SHALL BE AVAILABLE FOR ALLOCATION TO QUALIFIED INSTITUTIONAL BUYERS, NOT LESS",
              "THAN 15% OF THE {0} SHALL BE AVAILABLE FOR ALLOCATION TO NON-INSTITUTIONAL BIDDERS AND NOT LESS THAN 35% OF THE",

@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.5"
+CODE_VERSION = "text_fields.6"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -92,6 +92,9 @@ _WEEKDAY = rf"(?:{_ON_A})?"
 _RUPEE = r"(?:₹|`|Rs\.?|INR)"
 _OFFER = r"(?:OFFER|ISSUE)"                                       # the RHP calls itself an Offer or an Issue
 _MARKS = r"(?:\s?(?:[*^#@$~†‡]+|\(\d{1,2}\)))*"                  # footnote marks after a label or a value
+_LIMIT = r"NOT\s+(?:MORE|LESS)\s+THA[NT]"                          # "NOT LESS THAT 75%": Wakefit's own misprint
+_OF_OFFER = rf"OF\s+THE\s+(?:NET\s+)?{_OFFER}"
+_SHARES_IE = r"[\d,]+\s+EQUITY\s+SHARES,?\s+I\.\s?E\.?,?\s+"
 _BLANK = r"\[\s?[^\]\w\s]{0,2}\s?\]"                             # the placeholder [●], however its bullet is encoded
 # A company name as printed: "KFin Technologies Limited", "Goldman Sachs (India) Securities Private Limited",
 # "BEELINE CAPITAL ADVISORS PRIVATE LIMITED". A run of capitalised words that ends in Limited; a table's or the
@@ -404,6 +407,46 @@ def _ocr_amount(raw: str) -> Decimal:
     return _number(re.sub(r"^\s*[$%#]\s?", "", raw))
 
 
+# An amount in an ad's large type: many set the rupee sign in a font of its own, and the text layer then gives it after the
+# line ("PRICE BAND: 599 TO 629 PER EQUITY SHARE OF FACE VALUE OF 1 EACH. ` ` `"). "₹ 21/-" is the other form.
+_AD_AMOUNT = rf"(?:{_RUPEE}|{_OCR_RUPEE})?\s?\d[\d,]*(?:\.\d+)?"
+_PER_SHARE = r"(?:\s?/-)?\s+PER\s+EQUITY\s+SHARE"
+
+
+def _impossible_band(m: re.Match) -> str | None:
+    """SEBI ICDR Reg 29: the cap price is at most 120% of the floor price. Anything else is a misread figure."""
+    lower, upper = _ocr_amount(m.group("lower")), _ocr_amount(m.group("upper"))
+    if lower <= upper <= lower * Decimal("1.2"):
+        return None
+    return (f"ad.price_band: {lower} to {upper} can't be a price band: the cap price is at least the floor price and at "
+            "most 120% of it")
+
+
+def _split_of_all(m: re.Match) -> str | None:
+    total = sum(_pct_cell(m.group(g)) for g in ("qib", "nib", "retail"))
+    return None if total == 1 else f"ad: the three category shares add up to {total * 100:f}%, not 100%"
+
+
+# "THE PRICE TO EARNINGS (P/E RATIO) | RATIO (“P/E”) | (“P/E”) RATIO BASED ON DILUTED EPS FOR FISCAL 2026 [FOR THE COMPANY] AT THE
+# UPPER END [OF THE PRICE BAND [(I.E. CAP PRICE)]] IS [AS HIGH AS] 78.83 [TIMES]", then the lower end; Jio prints the lower first.
+_PE_OF = (r"PRICE\s+TO\s+EARNINGS?\s+(?:RATIO\s+)?(?:\(\s?[“\"]?P\s?/\s?E[”\"]?(?:\s+RATIO)?\s?\)\s+)?(?:RATIO\s+)?"
+          r"BASED\s+ON\s+DILUTED\s+"
+          r"(?:EPS|EARNINGS\s+PER\s+(?:EQUITY\s+)?SHARE(?:\s+\(\s?[“\"]?EPS[”\"]?\s?\))?)\s+FOR\s+(?:THE\s+)?(?:FISCAL|FINANCIAL)(?:\s+YEAR)?"
+          r"(?:\s+ENDED)?(?:\s+MARCH\s+31,?)?\s+\d{4}\s+(?:FOR\s+(?:THE|OUR)\s+COMPANY\s+)?AT\s+THE\s+")
+
+
+def _pe_end(end: str) -> str:
+    words, price = ("(?:UPPER|HIGHER)", "CAP") if end == "upper" else ("LOWER", "FLOOR")
+    return (rf"(?:{words}\s+END(?:\s+OF\s+THE\s+PRICE\s+BAND)?(?:\s+\(\s?I\.E\.?,?\s+{price}\s+PRICE\s?\))?"
+            rf"|{price}\s+PRICE)\s+IS\s+(?:AS\s+HIGH\s+AS\s+)?(?P<{end}>\d[\d,]*(?:\.\d+)?)(?![\d.]*\d)(?:\s+TIMES)?")
+
+
+_AND_AT = r",?\s+AND\s+(?:AT\s+THE\s+)?"
+_EXCHANGE = (r"(?:BSE|NSE|BOMBAY\s+STOCK\s+EXCHANGE|NATIONAL\s+STOCK\s+EXCHANGE(?:\s+OF\s+INDIA)?)(?:\s+(?:LIMITED|LTD\.?))?"
+             r"(?:\s*\(\s?[“\"]?(?:BSE|NSE)?[”\"]?[^)]{0,60}\))?")
+_EXCHANGES_NAMED = rf"(?:THE\s+)?(?P<ex>{_EXCHANGE}(?:(?:\s+(?:AND|&)|\s?[,/])\s*(?:THE\s+)?{_EXCHANGE})?)"
+
+
 _HONORIFIC = re.compile(r"^(?:Mr|Mrs|Ms|Smt|Shri|Sri|Kum|Dr|Prof)\.?\s+(?=[A-Z])", re.I)
 _AND = re.compile(r"\s+and\s+", re.I)
 _CORPORATE = re.compile(r"\b(?:Limited|Ltd|LLP|Trust|Corporation|Inc)\b\.?$", re.I)
@@ -567,6 +610,9 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.anchor_date", "anchor", _date), Output("issue.bid_open", "open", _date),
           Output("issue.bid_close", "close", _date))),
     # The anchor date by itself, where one of the other two is broken by the page ("DECEMB ER 12, 2025", Park Medi).
+    Rule("ad.anchor_date", _AD, None,                     # its line read after the other two (Azad Engineering)
+         _rx(rf"ANCHOR\s+INVESTOR\s+BID(?:DING)?(?:\s?/)?(?:\s?{_OFFER})?\s+(?:DATE|PERIOD)(?:\s+ON)?{_on('anchor')}", re.I),
+         (Output("issue.anchor_date", "anchor", _date),), if_missing=True),
     Rule("cover.anchor_date", _OFFER_DOCS, _COVER,
          _rx(rf"ANCHOR\s+INVESTOR\s+BID(?:DING)?(?:\s?/)?(?:\s?{_OFFER})?\s+(?:DATE|PERIOD)(?:\s+ON)?{_on('anchor')}", re.I),
          (Output("issue.anchor_date", "anchor", _date),), if_missing=True),
@@ -606,12 +652,21 @@ RULES: tuple[Rule, ...] = (
     # RHP's own sentences ("not more than 50% of the Net Offer shall be available for allocation ... to Qualified
     # Institutional Buyers"; Tonbo PDF page 2). Stored as ratios.
     Rule("ad.reservation", _AD, None,
-         _rx(r"QIB\s+PORTION\s*:?\s*NOT\s+MORE\s+THAN\s+(?P<qib>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER\s*\|?\s*"
-             r"NON-INSTITUTIONAL\s+PORTION\s*:?\s*NOT\s+LESS\s+THAN\s+(?P<nib>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER\s*\|?\s*"
-             r"RETAIL\s+PORTION\s*:?\s*NOT\s+LESS\s+THAN\s+(?P<retail>\d{1,2}(?:\.\d+)?)\s?%\s+OF\s+THE\s+NET\s+OFFER", re.I),
+         _rx(rf"QIB\s+PORTION\s*:?\s*{_LIMIT}\s+(?P<qib>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}\s*[|•]?\s*"
+             rf"NON-INSTITUTIONAL\s+PORTION\s*:?\s*{_LIMIT}\s+(?P<nib>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}\s*[|•]?\s*"
+             rf"RETAIL\s+PORTION\s*:?\s*{_LIMIT}\s+(?P<retail>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}", re.I),
          (Output("issue.qib_pct", "qib", _pct_cell, base_unit="ratio"),
           Output("issue.nib_pct", "nib", _pct_cell, base_unit="ratio"),
-          Output("issue.retail_pct", "retail", _pct_cell, base_unit="ratio"))),
+          Output("issue.retail_pct", "retail", _pct_cell, base_unit="ratio")), check=_split_of_all),
+    # An SME issue's ad: "QIB PORTION NOT MORE THAN 11,83,000 EQUITY SHARES I.E. 49.81% OF THE NET ISSUE | INDIVIDUAL INVESTORS
+    # PORTION ... 35.03% ... | NON-INSTITUTIONAL PORTION ... 15.16% ...". Its individual investors are not the Mainboard's retail
+    # category (they bid for two lots or more), so that share only proves the sum.
+    Rule("ad.allocation", _AD, None,
+         _rx(rf"QIB\s+PORTION\s*:?\s*{_LIMIT}\s+{_SHARES_IE}(?P<qib>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}\s+INDIVIDUAL\s+(?:INVESTORS?\s+)?"
+             rf"PORTION\s*:?\s*{_LIMIT}\s+{_SHARES_IE}(?P<retail>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}\s+NON-INSTITUTIONAL\s+"
+             rf"PORTION\s*:?\s*{_LIMIT}\s+{_SHARES_IE}(?P<nib>\d{{1,2}}(?:\.\d+)?)\s?%\s+{_OF_OFFER}", re.I),
+         (Output("issue.qib_pct", "qib", _pct_cell, base_unit="ratio"),
+          Output("issue.nib_pct", "nib", _pct_cell, base_unit="ratio")), if_missing=True, check=_split_of_all),
     # NSE's issue information page: "Symbol TONBO Issue Period 15-Oct-2026 to 19-Oct-2026".
     Rule("nse.symbol", frozenset({DocumentType.OFFICIAL_FILING}), None,
          _rx(r"\bSymbol\s*:?\s*(?P<sym>[A-Z][A-Z0-9&-]{1,19})\s+Issue\s+Period\b"),
@@ -627,7 +682,8 @@ RULES: tuple[Rule, ...] = (
              rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<refund>{DATE})", re.I),
          (Output("issue.refund_date", "refund", _date),), if_missing=True, in_a_row=True),
     Rule("timetable.listing", _OFFER_DOCS | _AD, None,
-         _rx(rf"Commencement\s+of\s+trading(?:\s+of\s+(?:the\s+)?Equity\s+Shares[^.]{{0,60}}?on\s+the\s+Stock\s+Exchanges?)?{_MARKS}\s+"
+         _rx(rf"Commencement\s+of\s+trading(?:\s+of\s+(?:the\s+)?Equity\s+Shares(?:[^.]{{0,60}}?on\s+(?:the(?:\s+Stock\s+Exchanges?)?|BSE|NSE))?)?"
+             rf"{_MARKS}\s+"
              rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
          (Output("issue.listing_date", "listing", _date),), if_missing=True, in_a_row=True),
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
@@ -685,9 +741,14 @@ RULES: tuple[Rule, ...] = (
              r"\s+for\s+the\s+listing\b", re.I),
          (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     Rule("ad.listing", _AD, None,
-         _rx(r"LISTED\s+ON\s+THE\s+(?:MAIN\s+BOARD\s+OF\s+)?(?:THE\s+)?(?P<ex>(?:BSE|NSE)(?:\s+AND\s+(?:BSE|NSE))?)",
-             re.I),
+         _rx(rf"LISTED\s+ON\s+(?:THE\s+)?(?:(?:MAIN\s?BOARDS?|SME)\s+(?:PLATFORMS?\s+)?OF\s+)?{_EXCHANGES_NAMED}", re.I),
          (Output("issue.listing_exchanges", "ex", _exchanges),)),
+    # The statutory first line, where the ad has no "will get listed on": "Initial Public Offer of equity shares on the main
+    # board of BSE Limited (“BSE”) and National Stock Exchange of India Limited (“NSE”, and together with BSE, ...)".
+    Rule("ad.public_offer_on", _AD, None,
+         _rx(r"PUBLIC\s+(?:OFFER|ISSUE)(?:ING)?\s+OF\s+EQUITY\s+SHARES\s.{0,80}?ON\s+THE\s+MAIN\s?BOARDS?\s+OF\s+"
+             + _EXCHANGES_NAMED, re.I),
+         (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     Rule("cover.brlms", _OFFER_DOCS, _COVER,
          _rx(rf"(?i:BOOK\s+RUNNING\s+LEAD\s+MANAGERS?\s.{{0,200}}?{_CONTACT})\s+(?P<brlms>.{{5,4000}}?)\s+(?i:{_REGISTRAR_TITLE})"),
          (Output("issue.brlms", "brlms", _lead_managers, cite=("names",)),)),
@@ -705,29 +766,48 @@ RULES: tuple[Rule, ...] = (
          _rx(rf"(?i:{_REGISTRAR_TITLE}\s.{{0,160}}?{_CONTACT})\s+(?P<registrar>{COMPANY})"),
          (Output("issue.registrar", "registrar", lambda s: _company_names(s)[0]),)),
     Rule("ad.price_band", _AD, None,
-         _rx(rf"PRICE\s+BAND\s*:\s*(?P<lower>{_RUPEE}\s?[\d,]+(?:\.\d+)?)\s+TO\s+(?P<upper>{_RUPEE}\s?[\d,]+(?:\.\d+)?)"
-             rf"\s+PER\s+EQUITY\s+SHARE(?:\s+BEARING\s+(?P<fv_phrase>FACE\s+VALUE\s+OF\s+(?P<fv>{_RUPEE}\s?\d+(?:\.\d+)?)))?",
-             re.I),
-         (Output("issue.price_band_lower", "lower", _number, base_unit="INR_per_share", unit=_rupee),
-          Output("issue.price_band_upper", "upper", _number, base_unit="INR_per_share", unit=_rupee),
-          Output("issue.face_value", "fv", _number, cite=("fv_phrase",), base_unit="INR_per_share", unit=_rupee))),
+         _rx(rf"PRICE\s+BAND\s*:\s*(?P<lower>{_AD_AMOUNT})(?:\s?/-)?\s+TO\s+(?P<upper>{_AD_AMOUNT}){_PER_SHARE}"
+             rf"(?:\s+(?:BEARING|HAVING|OF)\s+(?:A\s+)?(?P<fv_phrase>FACE\s+VALUE\s+OF\s+(?P<fv>{_AD_AMOUNT})))?", re.I),
+         (Output("issue.price_band_lower", "lower", _ocr_amount, base_unit="INR_per_share", unit=_rupee),
+          Output("issue.price_band_upper", "upper", _ocr_amount, base_unit="INR_per_share", unit=_rupee),
+          Output("issue.face_value", "fv", _ocr_amount, cite=("fv_phrase",), base_unit="INR_per_share", unit=_rupee)),
+         check=_impossible_band),
     # "*Offer size has been calculated considering the employee discount of ₹65 per Equity Share" (the ad; the RHP
     # prints [●]).
     Rule("ad.employee_discount", _AD, None,
          _rx(rf"employee\s+discount\s+of\s+(?P<disc>(?:{_RUPEE}|{_OCR_RUPEE})\s?[\d,]+(?:\.\d+)?)\s+per\s+Equity\s+"
              r"Share", re.I),
          (Output("issue.employee_discount", "disc", _ocr_amount, base_unit="INR_per_share", unit=_rupee),)),
+    # "A DISCOUNT OF ₹45 PER EQUITY SHARE IS BEING OFFERED TO ELIGIBLE EMPLOYEES". "MAY OFFER A DISCOUNT OF UP TO 10%" is none.
+    Rule("ad.discount_offered", _AD, None,
+         _rx(rf"\bDISCOUNT\s+OF\s+(?P<disc>{_AD_AMOUNT}){_PER_SHARE}\s+(?:IS\s+BEING\s+OFFERED\s+)?TO\s+(?:THE\s+)?ELIGIBLE\s+EMPLOYEES",
+             re.I),
+         (Output("issue.employee_discount", "disc", _ocr_amount, base_unit="INR_per_share", unit=_rupee),), if_missing=True),
     # "THE PRICE TO EARNINGS (P/E RATIO) BASED ON DILUTED EPS FOR FISCAL 2026 FOR THE COMPANY AT THE UPPER END OF
     # THE PRICE BAND IS 78.83 TIMES AND AT THE LOWER END OF THE PRICE BAND IS 74.89 TIMES" (the ad's risk box).
     Rule("ad.pe_printed", _AD, None,
-         _rx(r"PRICE\s+TO\s+EARNINGS\s+\(P/E\s+RATIO\)\s+BASED\s+ON\s+DILUTED\s+EPS\s+FOR\s+FISCAL\s+\d{4}\s+FOR\s+THE\s+"
-             r"COMPANY\s+AT\s+THE\s+UPPER\s+END\s+OF\s+THE\s+PRICE\s+BAND\s+IS\s+(?P<upper>\d+(?:\.\d+)?)\s+TIMES\s+AND\s+"
-             r"AT\s+THE\s+LOWER\s+END\s+OF\s+THE\s+PRICE\s+BAND\s+IS\s+(?P<lower>\d+(?:\.\d+)?)\s+TIMES", re.I),
+         _rx(rf"{_PE_OF}{_pe_end('upper')}(?:{_AND_AT}{_pe_end('lower')})?", re.I),
          (Output("valuation.pe_printed_upper", "upper", _number, base_unit="x"),
           Output("valuation.pe_printed_lower", "lower", _number, base_unit="x"))),
+    Rule("ad.pe_printed_rising", _AD, None, _rx(rf"{_PE_OF}{_pe_end('lower')}{_AND_AT}{_pe_end('upper')}", re.I),
+         (Output("valuation.pe_printed_upper", "upper", _number, base_unit="x"),
+          Output("valuation.pe_printed_lower", "lower", _number, base_unit="x")), if_missing=True),
+    # "THE PRICE TO EARNING RATIO AT THE FLOOR PRICE IS 62.19 TIMES AND AT THE CAP PRICE IS 65.39 TIMES BASED ON THE DILUTED EPS".
+    Rule("ad.pe_printed_at_prices", _AD, None,
+         _rx(r"PRICE\s+TO\s+EARNINGS?\s+RATIO\s+AT\s+THE\s+FLOOR\s+PRICE\s+IS\s+(?P<lower>\d[\d,]*(?:\.\d+)?)\s+TIMES,?\s+AND\s+(?:AT\s+)?THE\s+CAP"
+             r"\s+PRICE\s+IS\s+(?P<upper>\d[\d,]*(?:\.\d+)?)\s+TIMES,?\s+BASED\s+ON\s+(?:THE\s+)?DILUTED\s+EPS", re.I),
+         (Output("valuation.pe_printed_upper", "upper", _number, base_unit="x"),
+          Output("valuation.pe_printed_lower", "lower", _number, base_unit="x")), if_missing=True),
+    # The lot is what bids are made in multiples of. An SME issue's smallest bid is two lots: "A MINIMUM OF 12,000 EQUITY SHARES
+    # AND IN MULTIPLES OF 6,000 EQUITY SHARES", so the minimum is the lot only where the multiple is the same figure.
     Rule("ad.lot_size", _AD, None,
-         _rx(r"BIDS\s+CAN\s+BE\s+MADE\s+FOR\s+A\s+MINIMUM\s+OF\s+(?P<lot>[\d,]+)\s+EQUITY\s+SHARES", re.I),
+         _rx(r"BIDS\s+CAN\s+BE\s+MADE\s+FOR\s+A\s+MINIMUM\s+OF\s+(?P<lot>[\d,]+)\s+EQUITY\s+SHARES"
+             r"(?!.{0,90}?\bMULTIPLES\s+OF\s+(?!(?P=lot)\s)[\d,]+\s+EQUITY)", re.I),
          (Output("issue.lot_size", "lot", _number, base_unit="shares"),)),
+    Rule("ad.lot_multiple", _AD, None,
+         _rx(r"BIDS\s+CAN\s+BE\s+MADE\s+FOR\s+A\s+MINIMUM\s+OF\s+[\d,]+\s+EQUITY\s+SHARES.{0,90}?\bMULTIPLES\s+OF\s+(?P<lot>[\d,]+)\s+EQUITY",
+             re.I),
+         (Output("issue.lot_size", "lot", _number, base_unit="shares"),), if_missing=True),
     # "The wholly owned subsidiaries, Tonbo Systems Pty Ltd and Tonbo LLC, were incorporated ...": the definite
     # list of the group's subsidiaries, all wholly owned, so non-controlling interests are nil. Only this
     # wording in the restated financial information; anything weaker gives nothing (PAT attributable stays missing).
@@ -1580,8 +1660,10 @@ def offer_paragraph(rt: ReadingText, out: TextResult) -> None:
 # Portion")", as a number of shares or as an amount; a listed parent's shareholders may have a portion of their own.
 # "The Offer less the Employee Reservation Portion is hereinafter referred to as the "Net Offer"" names what the
 # split leaves out.
-_RESERVED = _rx(rf"\bRESERVATION\s+OF\s+(?P<body>(?:(?!\bRESERVATION\s+OF\b|\bNET\s+{_OFFER}\b).){{10,520}}?)[“\"'‘]\s*"
+_RESERVED = _rx(r"\bRESERVATION\s+(?:OF\s+|(?=UP\s?TO\b))"
+                rf"(?P<body>(?:(?!\bRESERVATION\s+(?:OF|UP\s?TO)\b|\bNET\s+{_OFFER}\b).){{10,520}}?)[“\"'‘]\s*"
                 r"(?P<who>[^”\"’“]{0,40}?RESERVATION\s+PORTION)", re.I)
+_RESERVED_SUM = _rx(rf"{_spaced('aggregating')}\s+{_AMOUNT}", re.I)
 _NET_OFFER = _rx(rf"\b(?P<phrase>{_OFFER},?\s+LESS\s+(?P<what>(?:(?!\bNET\s+{_OFFER}\b)[^.]){{5,170}}?RESERVATION\s+PORTION)"
                  rf"),?\s+(?:IS|ARE|SHALL|WILL)\b[^.]{{0,60}}?\bNET\s+{_OFFER}\b", re.I)
 _NET_DEFINED = _rx(rf"\bNet\s+{_OFFER}[”\"]?\s+(?P<phrase>(?:The\s+)?{_OFFER},?\s+less\s+(?P<what>[^.]{{5,170}}?Reservation\s+"
@@ -1605,8 +1687,11 @@ def reservations(cover: ReadingText, texts: list[tuple[int, ReadingText]], out: 
         cell = _SIZE_CELL.match(cover.text, m.start("body")) or _AMOUNT_CELL.match(cover.text, m.start("body"))
         if who is None or cell is None:
             continue
+        # the amount may stand after a bracket: "(constituting up to [●]% ...) aggregating up to ₹10.00 million" (SEDEMAC)
+        sums = list(_RESERVED_SUM.finditer(cover.text, m.start("body"), m.end("body")))
         for group, name in (("n", f"issue.{who}_reservation_shares"), ("amt", f"issue.{who}_reservation_amount")):
-            if p := _printed(cell, group):
+            p = _printed(cell, group) or (_printed(sums[0], group) if group == "amt" and len(sums) == 1 else None)
+            if p:
                 _add(out, cover, 0, RESERVED_RULE, name, p.value, p.shown, [p.span], p.unit, p.base_unit)
     for page, rt in [(0, cover), *texts]:
         if m := (_NET_OFFER if rt is cover else _NET_DEFINED).search(rt.text):
@@ -1841,7 +1926,7 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
             table_header_path=[c.rule], code_version=code_version, dedupe_key=key,
             created_by=ACTOR, source_document_id=document.id, page_index=c.page_index,
             page_label=page.printed_label if page else None, section=page.section if page else None,
-            bbox=list(c.bbox),
+            bbox=list(c.bbox), note="; ".join(c.notes) or None,
             method=ExtractionMethod.OCR if page is not None and page.ocr_engine else ExtractionMethod.TEXT)
         fc.value = _stored_value(c.value)
         session.add(fc)

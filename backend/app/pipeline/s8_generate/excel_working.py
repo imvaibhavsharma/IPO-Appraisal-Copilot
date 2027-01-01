@@ -5,8 +5,9 @@ Builds the IPO Working with openpyxl: Inputs+sources, live formulas, policy, anc
 - Built from one frozen Case Version only (freeze.load_frozen); stamped on the Cover sheet and in every sheet's
   header and footer; DRAFT while open exceptions keep the version in Draft; "Simulated data" when any source is.
 - Inputs: one row per Extracted Field Record: value as a number cell (Decimal, never float), unit, basis, period,
-  availability, validation status, confidence and validation basis, and its source (document, PDF page index,
-  printed page label, section). Assumptions (the amount tested, policy parameters) follow, labelled as such.
+  availability, validation status, confidence and validation basis, its source (document, PDF page index, printed page
+  label, section), and what the chosen reading's own note says ("added up: ...", "printed as ..."). Assumptions (the
+  amount tested, policy parameters) follow, labelled as such.
 - Calculations: one row per Calculated Metric Record, with a live Excel formula: the catalogue's twin formula with
   each {argument} replaced by the cell of the record it used (an input row, or an earlier metric row), wrapped in
   IFERROR to show NM. A metric without a value (Unsupported, Conflict in input) shows its status, never a formula
@@ -173,7 +174,7 @@ def _source(rec: Any, docs: dict[Any, Any]) -> list[Any]:
 def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, assumptions: dict[str, Decimal] | None = None,
                    registry: Registry | None = None, expected: dict[tuple[str, str], Any] | None = None,
                    metric_cells: dict[tuple[str, str], tuple[str, int]] | None = None,
-                   version_changes: VersionDiff | None = None) -> bytes:
+                   version_changes: VersionDiff | None = None, reading_notes: dict[Any, str] | None = None) -> bytes:
     expected = {} if expected is None else expected
     metric_cells = {} if metric_cells is None else metric_cells
     registry = registry or load_registry()
@@ -204,7 +205,8 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
     ws = wb.create_sheet("Inputs")
     _title(ws, "Inputs: resolved values with their sources", stamp)
     cols = ["Field", "Key", "Basis", "Period", "Value", "Unit", "Availability", "Validation status", "Confidence",
-            "Validation basis", "Document", "Type", "PDF page index", "Printed page", "Section", "Record", "Version"]
+            "Validation basis", "Document", "Type", "PDF page index", "Printed page", "Section", "Record", "Version",
+            "Note on the reading"]
     _header(ws, 2, cols)
     cell_of: dict[str, str] = {}                 # record_id (field or metric) or assumption key -> absolute cell
     fields = sorted(frozen.fields, key=lambda f: (f.field_name, f.reporting_basis.value, f.period_end or 0,
@@ -216,7 +218,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
                    f.unit, f.availability.value, f.validation_status.value,
                    f.confidence.value if f.confidence else None,
                    f.validation_basis.value if f.validation_basis else None, *_source(f, docs), str(f.record_id),
-                   f.version])
+                   f.version, (reading_notes or {}).get(f.chosen_candidate_id)])
         if isinstance(value, Decimal):
             ws.cell(row, 5).number_format = FORMATS.get(f.unit or "", "General")
         cell_of[str(f.record_id)] = f"Inputs!$E${row}"
@@ -228,7 +230,7 @@ def build_workbook(frozen: Frozen, *, documents: Iterable[Any], stamp: Stamp, as
         _append(ws, [label(key), key, None, None, value, None, "Assumption"])
         cell_of[key] = f"Inputs!$E${row}"
         row += 1
-    _finish(ws, stamp, {1: 34, 2: 40, 4: 22, 5: 18, 11: 26, 15: 30, 16: 38})
+    _finish(ws, stamp, {1: 34, 2: 40, 4: 22, 5: 18, 11: 26, 15: 30, 16: 38, 18: 60})
 
     # anchor rows: their ranges are known before the Anchor analysis sheet is written
     alloc = next((f for f in frozen.fields if f.field_name == "anchor.allocations"

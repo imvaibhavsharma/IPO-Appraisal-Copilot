@@ -55,6 +55,22 @@ def test_a_ratio_is_never_taken_from_an_amount_row_or_a_table_without_a_units_co
     assert not near.candidates                                       # exact label only
 
 
+def test_ebitda_printed_only_without_other_income_is_read_and_says_so():
+    """Shadowfax prints no other EBITDA; where a document prints both, the one under that name alone is read."""
+    alone = row("5", "EBITDA (excluding other income)", "₹ million", "643.37", "561.86", "(1,134.69)")
+    got = {c.period.label: (c.value, c.notes) for c in read_kpi_tables([table([alone])], STATEMENTS).candidates}
+    assert got["FY24"] == (D("-1134690000"), ("printed as EBITDA excluding other income",)) and len(got) == 3
+    both = table([alone, row("6", "EBITDA", "₹ million", "784.95", "NA", "(1,057.01)")])
+    got = {c.period.label: (c.value, c.notes) for c in read_kpi_tables([both], STATEMENTS).candidates}
+    assert got == {"FY26": (D("784950000"), ()), "FY24": (D("-1057010000"), ())}                  # never mixed, FY25 stays empty
+    apart = [table([alone]), table([row("6", "EBITDA", "₹ million", "784.95", "857.12", "(1,057.01)")])]
+    assert all(not c.notes for c in read_kpi_tables(apart, STATEMENTS).candidates)
+    own = read_kpi_tables([apart[1]], STATEMENTS).candidates                      # read from the statements' sections
+    assert not read_kpi_tables([apart[0]], STATEMENTS, own=own).candidates
+    for label in ("EBITDA margin (excluding other income)", "Adjusted EBITDA (excluding other income)"):
+        assert _field_for(_label_text([label])) is None
+
+
 def test_a_cell_that_is_not_one_number_is_an_issue_and_na_gives_nothing():
     res = read_kpi_table(table([row("9", "ROCE", "%", "27.41 / 28", "NA", "67.76")]), STATEMENTS)
     assert [c.period.label for c in res.candidates] == ["FY24"]

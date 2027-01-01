@@ -287,6 +287,7 @@ def test_a_statement_headed_as_at_a_date_is_the_period_ending_then():
     ("The Company acquired the assets of Altra Agro Limited (AAL) from the Industrial Finance", None),
     ("objection certificates from the Promoter and Altra Park Limited (“APL”)", None),
     ("MARKETS LIMITED, SECURITIES INDIA PRIVATE LIMITED AND WAM LIMITED", None),
+    ("of Altra Coal Limited.", None),                                # "a subsidiary / of Coal India Limited." (Central Mine)
 ])
 def test_only_a_line_that_is_a_company_name_heads_another_companys_table(line, name):
     assert another_company(f"Restated statement of profit and loss\n{line}", "Our Foods Limited") == name
@@ -1083,6 +1084,19 @@ def test_a_numbered_peers_table_is_not_the_issuers(above, name):
     assert table_reader.another_company(above + "\n(₹ in million)\nKey Performance Indicators", "Tolins Tyres Limited") == name
 
 
+def test_cash_of_a_business_not_taken_over_is_cash_given_up():
+    """PNGS Reva, a partnership until 2024: between the net cash flow and the closing cash."""
+    rows = [row("Cash flow from financing activities", "", "", ""),
+            row("Net cash flows generated from financing activities", "1,732.32", "(0.06)", "(8.04)"),
+            row("Net increase in cash and cash equivalents", "528.26", "190.65", "391.43"),
+            row("Less: Net Cash and cash equivalent generated for diamond business not taken over", "(150.04)", "(189.33)",
+                "(389.20)"),
+            row("Cash and cash equivalents at the beginning of the year", "11.98", "10.66", "8.43"),
+            row("Cash and cash equivalent at the end of the year", "390.20", "11.98", "10.66")]
+    got = read_table(table(rows, title="Restated statement of cash flows"), STATEMENTS).candidates
+    assert [c.raw_text for c in got if c.field_name == "financial.cash_acquired"] == ["(150.04)", "(189.33)", "(389.20)"]
+
+
 def test_the_carved_out_accounts_of_a_business_bought_since_are_not_the_issuers():
     """NTPC Green prints them right after its own, for a year its own accounts cover too."""
     t = table([row("Revenue from operations", "14,497.09")], columns=ONE_YEAR,
@@ -1201,7 +1215,9 @@ def test_reserves_and_surplus_are_not_all_of_other_equity_where_another_line_sta
     split = [row("Other equity", "", "", ""), row("Reserves and surplus", "3,400.10", "3,033.53", "1,240.26"),
              row("Equity component of preference shares", "-", "-", "0.85"),
              row("Total equity", "3,400.38", "3,033.81", "1,241.22")]
-    got, issues = read(*split)
+    got, issues = read(*split)                             # the total equity proves the sum: added up (decision 1 Jan 2027)
+    assert got == {2026: D("3400100000"), 2025: D("3033530000"), 2024: D("1241110000")} and not issues
+    got, issues = read(*split[:3], row("Total equity", "3,400.38", "3,033.81", "1,250.00"))        # it does not: refused
     assert got == {2026: D("3400100000"), 2025: D("3033530000")}
     (issue,) = issues
     assert issue.reason.endswith("'Equity component of preference shares' stands beside it under 'Other equity': not the "

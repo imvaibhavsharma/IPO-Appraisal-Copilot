@@ -26,6 +26,9 @@ Method A: maps parsed table cells to catalogue fields by row label and column he
   balance sheet has them in the current ones. A table that says so gives no current borrowings: two splits of one
   total are not a contradiction.
 - Another company's or a pro forma statement, and figures "as per Indian GAAP" beside the restated ones, are not read.
+- A total the statement leaves out (taxes, liabilities, other equity) is added up from its printed parts only where the
+  same statement proves the sum (added_up.py), and a line whose wording is not the field's own name (row_labels.yaml
+  `another_name`) is read where the table prints none under it. Both say so in the candidate's note.
 - Column: the period from the column's header path ("For the year ended March 31, 2026" and "Fiscal ended March 31,
   2026" are FY26; "For the period ended June 30, 2026" is a stub counted from the fiscal year start; "As at ..." is an
   as-on date; a date alone is an as-on date in a balance sheet and a period ended then in a P&L or cash flow), and the
@@ -76,6 +79,7 @@ from app.models.enums import ExtractionMethod, PeriodType, ReportingBasis
 from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s2_parse.tables import HEADER_WORDS, SIGNED, Row, Table, find_unit, is_value, without_unit
+from app.pipeline.s4_extract.added_up import added_up
 from app.pipeline.s4_extract.period_basis import BasisStatement, column_bases, header_period_end
 from app.pipeline.s5_validate.normalise import (
     DATE_PATTERN,
@@ -88,7 +92,7 @@ from app.pipeline.s5_validate.normalise import (
     unit_multiplier,
 )
 
-CODE_VERSION = "table_reader.7"
+CODE_VERSION = "table_reader.8"
 log = logging.getLogger(__name__)
 ACTOR = "system:s4_extract"
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
@@ -279,6 +283,7 @@ class RowLabels:
     sum_below: dict[str, tuple[re.Pattern, frozenset[str]]] = field(default_factory=dict)
     below: dict[str, re.Pattern] = field(default_factory=dict)         # field -> a row that must stand above it
     deducted: frozenset[str] = frozenset()                             # fields a reconciliation prints in brackets
+    another_name: dict[str, re.Pattern] = field(default_factory=dict)  # field -> wording that is not its own name
 
 
 def _statements(f: dict) -> tuple[str, ...]:
@@ -329,7 +334,8 @@ def load_row_labels(path: Path | None = None) -> RowLabels:
         sum_below={k: (re.compile(f["sum_below"]["heading"]), frozenset(f["sum_below"].get("over", ())))
                    for k, f in fields.items() if "sum_below" in f},
         below={k: re.compile(f["below"]) for k, f in fields.items() if "below" in f},
-        deducted=frozenset(k for k, f in fields.items() if f.get("deducted")))
+        deducted=frozenset(k for k, f in fields.items() if f.get("deducted")),
+        another_name={k: re.compile(f["another_name"]) for k, f in fields.items() if "another_name" in f})
 
 
 def _without_suffix(head: str, suffixes: Iterable[str]) -> str:
@@ -1359,8 +1365,10 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
             out.issues.append(ReadIssue(first[1], row.page_index, row.label_bbox, row.label,
                                         f"no column of this table names a period ({heads}); none of its lines is read"))
         return out
-    for i, row in enumerate(table.rows):
-        keys = fields.get(i, ())
+    sums = added_up(table.rows, fields, statement, [canonical_label(r.label) for r in table.rows])
+    summed = {(a.field_name, c) for a in sums for c, x in enumerate(a.parts, start=1) if x}
+    for i, (row, whole) in enumerate([*((r, None) for r in table.rows), *((a.row, a) for a in sums)]):
+        keys = fields.get(i, ()) if whole is None else (whole.field_name,)
         only_columns = None
         if not keys and any(r is row for r, _ in plain.values()):
             keys, only_columns = ("financial.total_assets",), set(plain)
@@ -1407,7 +1415,12 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                     continue
                 if number.kind == NumberKind.NOT_AVAILABLE or (key in EPS_FIELDS.values() and raw.strip(" ()") in _DASHES):
                     continue                               # a dash for a share's earnings: none is given (PNGS Reva)
-                if key == OTHER_EQUITY and (part := _beside_reserves(table.rows, i, c)):
+                if whole is not None and any((d.field_name, d.period, d.basis) == (key, period, cb.basis)
+                                             for d in out.candidates):
+                    continue                               # a line of this table gives the whole of it already
+                if whole is None and key == OTHER_EQUITY and (part := _beside_reserves(table.rows, i, c)):
+                    if (key, c) in summed:
+                        continue                           # added up with that line, below
                     issue(f"{part!r} stands beside it under 'Other equity': not the whole of it")
                     continue
                 if number.kind == NumberKind.PERCENT:
@@ -1433,6 +1446,10 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
                     value, unit = value * mult, printed_unit
                 else:
                     unit = "₹"
+                if whole is not None:
+                    raw, noted = whole.parts[c - 1], (*noted, whole.note)
+                elif key in row_labels.another_name and row_labels.another_name[key].search(canonical_label(row.label)):
+                    noted = (*noted, f"printed as “{' '.join(row.label.split())}”")
                 out.candidates.append(TableCandidate(
                     key, value, raw, unit, _BASE_UNIT[kind], period, cb.basis, row.page_index, box,
                     (*row.groups, row.label, *header), cb.source, tuple(cb.evidence_pages), (*number.notes, *noted)))
@@ -1543,13 +1560,14 @@ def another_company(text_above: str, issuer: str | None) -> str | None:
     """The company named in the lines above a table when it is not the issuer: a prospectus may also print the accounts
     of a subsidiary, or a listed peer's indicators. Only a line that is nothing but one company's name counts, not a
     sentence that mentions one, and only a name that shares no word of its own with the issuer's; or the company whose
-    financial information the lines say it is, whatever words the two names share."""
+    financial information the lines say it is, whatever words the two names share. A line that opens with "of" is the end
+    of a sentence: Central Mine is a subsidiary "of Coal India Limited"."""
     own = _name_words(issuer or "")
     of = [m.group(1).strip() for m in _FIGURES_OF.finditer(" ".join(text_above.split()))]
     if own and of and (named := _name_words(of[-1])) and named - own and own - named:
         return of[-1]
     names = [m.group(1) for line in text_above.split("\n") if (m := _COMPANY_LINE.match(line.strip()))
-             and all(_NAME_WORD.match(w) for w in m.group(1).split())
+             and not m.group(1).startswith("of ") and all(_NAME_WORD.match(w) for w in m.group(1).split())
              and not re.search(r"\b(?:limited|ltd)\b", m.group(1), re.I)]
     return names[-1] if own and names and _name_words(names[-1]) and not _name_words(names[-1]) & own else None
 
@@ -1670,6 +1688,11 @@ def dedupe_key(checksum: str, c: TableCandidate, code_version: str = CODE_VERSIO
     return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
 
+def shown_note(notes: Iterable[str]) -> str | None:
+    """The notes a reviewer is shown, in words; a footnote mark ("*", "(1)") alone is not one."""
+    return "; ".join(dict.fromkeys(n for n in notes if " " in n)) or None
+
+
 def store_candidates(session: Session, case_id: Any, document: Document, result: ReadResult, *,
                      method: ExtractionMethod = ExtractionMethod.PARSER, code_version: str = CODE_VERSION,
                      action: str = "document.table_fields_read", extra: dict | None = None) -> list[FieldCandidate]:
@@ -1688,7 +1711,7 @@ def store_candidates(session: Session, case_id: Any, document: Document, result:
         fc = FieldCandidate(
             case_id=case_id, field_name=c.field_name, reporting_basis=c.basis, raw_text=c.raw_text,
             unit_as_printed=c.unit_as_printed, base_unit=c.base_unit, table_header_path=list(c.header_path),
-            method=method, code_version=code_version, dedupe_key=key, created_by=ACTOR,
+            method=method, code_version=code_version, dedupe_key=key, created_by=ACTOR, note=shown_note(c.notes),
             period_type=c.period.type, period_start=c.period.start, period_end=c.period.end,
             period_months=c.period.months, period_label=c.period.label, source_document_id=document.id,
             page_index=c.page_index, page_label=page.printed_label if page else None,
