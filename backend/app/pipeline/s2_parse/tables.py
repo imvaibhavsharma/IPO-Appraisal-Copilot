@@ -72,8 +72,9 @@ from app.pipeline.s5_validate.normalise import DATE_PATTERN
 
 ACTOR = "system:s2_parse"
 _NUM = re.compile(r"^\(?\s*[-–—]?\s*(?:₹|rs\.?)?\s*\d+(?:,\d{2,3})*(?:\.\d+)?\s*\)?\s*%?\s*[*#^†]*$", re.I)
-_NIL = {"-", "–", "—", "[●]", "nil", "na", "n.a.", "n.a", "not applicable"}
+_NIL = {"-", "–", "—", "--", "[●]", "nil", "na", "n.a.", "n.a", "not applicable"}
 _YEAR = re.compile(r"^(?:19|20)\d\d\s*[*#^†‡@]*$")
+_DAY_YEAR = re.compile(r"^(?:[1-9]|[12]\d|3[01])\s*,\s*(?:19|20)\d\d$")     # "March" over "31, 2023" (Exicom)
 _CUR = r"(?:₹|`|\brs\.?|\binr\b|\b(?:indian\s+)?rupees?\b)"
 _CURS = rf"{_CUR}(?:\s*\(\s*{_CUR}\s*\))?"                 # "Indian Rupees (₹) millions"
 _UNIT = re.compile(rf"(?:\bin\s+(?:{_CURS}\s*)?|{_CURS}\s*(?:\(?in\s+)?)"
@@ -89,13 +90,13 @@ _CLUSTER_GAP = 10.0        # pt between the words of one heading in a merged cel
 _MAX_HEADER_ROWS = 12
 _CAPTION_ABOVE = 40.0      # pt above the table searched for a units caption
 _TOP_MARGIN = 0.06         # running header band, fraction of page height
-CODE_VERSION = "v15"         # in the cache key: a change to what is parsed invalidates cached tables
+CODE_VERSION = "v16"         # in the cache key: a change to what is parsed invalidates cached tables
 STATEMENT_TITLE = re.compile(
     r"balance sheet|statements? of (?:the )?(?:assets|profit|cash|financial position)|cash flows?\b"
     r"|profit (?:and|&) loss|assets (?:and|&) liabilities", re.I)
 _TOP_TITLE = re.compile(                            # printed at the very top of a page, one of these is no running header
     rf"{STATEMENT_TITLE.pattern}|capitali[sz]ation statement|statement of capitali[sz]ation|accounting ratios", re.I)
-_NUMBERING = re.compile(r"^\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2}(?:\.\d{1,2})*)\s*[.)]{0,2}$", re.I)
+_NUMBERING = re.compile(r"^\(?(?:[ivxlc]{1,6}|[a-z]|\d{1,2}(?:\.\d{1,2})*)\s*[.):]{0,2}$", re.I)
 _SERIAL = re.compile(r"^(?:s|sr|sl|serial)\.?\s*(?:no|nos|number)?\.?$", re.I)
 HEADER_WORDS = frozenset("""as at on of for the and to from year years period periods month months monthly quarter half
     nine six three twelve ended ending end fiscal fiscals financial fy january february march april may june july august
@@ -280,11 +281,23 @@ def _body_edges(cells: list[Box], bands: list[tuple[float, float]], words: list[
     return [edges[a] for a, _ in spans] + [edges[spans[-1][1]]]
 
 
+def _runs_over(row: list[list[tuple]]) -> bool:
+    """Whether a sentence starts in the row's first column and goes on over its edge into the next."""
+    for line in _lines_of([w for ws in row[:2] for w in ws]):
+        left, right = [w for w in line if w in row[0]], [w for w in line if w in row[1]]
+        if left and right and len(line) >= 4 and min(w[0] for w in right) - max(w[2] for w in left) <= _PHRASE_GAP:
+            return True
+    return False
+
+
 def _label_columns(grid) -> tuple[int, int]:
     """(first, last) column of the row labels: the first column of words, after empty or numbering columns, and the
     columns after it that hold a label only where it has none (labels indented into their own column) or nothing but
     the item's number ("(a)" beside "Owners of the parent"). A column of numbers in which a few labels start, printed
     across both ("I Revenue" above "Revenue from operations", KSH International), goes with the labels beside it."""
+    grid = list(grid)
+    while len(grid) > 2 and not any(is_value(_text(ws)) for ws in grid[-1]) and _runs_over(grid[-1]):
+        grid.pop()                                      # a remark under the last line, printed from edge to edge
     texts = [[_text(ws) for ws in row] for row in grid]
     n = len(texts[0])
     filled = [[t[c] for t in texts if t[c]] for c in range(n)]
@@ -381,9 +394,9 @@ def _wide_labels(grid, bands, col_edges, cells: list[Box]) -> None:
 
 def _is_header_text(cells: list[str]) -> bool:
     """Only header words: a period, a basis, a unit, "Notes". Tells a plain (not bold) header from a body row."""
-    words = [w for t in cells for w in re.findall(r"[^\W\d_]+", t.lower())]
+    words = [w for t in cells for w in re.findall(r"[^\W\d_]+", t.lower().replace("(s)", ""))]           # "No(s)"
     return any(cells) and all(w in HEADER_WORDS for w in words) and (
-        bool(words) or all(_YEAR.match(t.strip()) for t in cells if t))
+        bool(words) or all(_YEAR.match(t.strip()) or _DAY_YEAR.match(t.strip()) for t in cells if t))
 
 
 _HEAD_LABEL = re.compile(r"^particulars?\b", re.I)            # the label column's own heading
@@ -628,6 +641,7 @@ def _missing_edges(grid, col_edges) -> list[float]:
     return extra
 
 
+_LETTER = re.compile(r"\(?[A-Z]\)?")
 _SPLIT_FIGURE = re.compile(r"(?<=\d)\s+(?=,\d{2,3}(?:[,.)]|$))")       # "9 ,907.93" (Sagility)
 _GROUPED = r"\(?-?\d{1,3}(?:,\d{2,3})*"
 
@@ -670,7 +684,9 @@ def _realign(grid, start: int) -> None:
                 grid[r - 1][c], grid[r][c] = grid[r][c], []
 
 
-ITEM = re.compile(r"^\(?(?:[ivx]{1,5}|[a-z]|\d{1,2})\s*[.)]\s*\(?(?=[A-Z])|^[IVX]{1,5}\s*[.)]\s*(?=\S)|^[A-Z][.)]\s+(?=[A-Z])"
+# "(ia) Lease liabilities" is Schedule III's own number
+ITEM = re.compile(r"^\(?(?:[ivx]{1,5}|i[a-c]|[a-z]|\d{1,2})\s*[.)]\s*\(?(?=[A-Z])"
+                  r"|^[IVX]{1,5}\s*[.)]\s*(?=\S)|^[A-Z][.)]\s+(?=[A-Z])"
                   r"|^\(?(?:[ivx]{1,5}|[a-z])\)\s*(?=[a-z]{3})")             # "ii) total outstanding dues of ..."
 GROUP_HEADING = re.compile(
     r"^(?:\(?[a-z\d]{1,4}[.)]\s*)?(?:(?:non\s?-?\s?)?current (?:assets|liabilities)|financial (?:assets|liabilities)|assets"
@@ -679,19 +695,26 @@ GROUP_HEADING = re.compile(
 
 def _split_stacked(grid, start: int) -> list[list[list[tuple]]]:
     """Grid rows that hold several printed lines (the finder missed a row rule): when a value column stacks two or
-    more numbers, each line of numbers is its own row, and a label line goes with the numbers beside or below it."""
+    more numbers, each line of numbers is its own row, and a label line goes with the numbers beside or below it. The
+    sign of a negative figure may stand at the left edge of its cell, apart from it ("-    85.40", Saraswati Saree), and a
+    column beside the totals may print the letter of a total ("A") among its figures."""
     out = grid[:start]
     for row in grid[start:]:
         stacks = []
         for ws in row[1:]:
-            lines = _phrases(ws)
-            if len(lines) > 1 and all(is_value(p[3]) for p in lines) and len({round(p[0]) for p in lines}) == len(lines):
-                stacks.append([p[0] for p in lines])
-        at = max(stacks, key=len, default=None)
-        if at is None:
+            lines = [(_middle(line), _text(line)) for line in _lines_of(ws)]
+            figures = [y for y, text in lines if is_value(text)]
+            if len(figures) > 1 and len({round(y) for y in figures}) == len(figures) == sum(
+                    1 for _, text in lines if not _LETTER.fullmatch(text)):
+                stacks.append(figures)
+        if not stacks:
             out.append(row)
             continue
         height = max(w[3] - w[1] for ws in row for w in ws)
+        at = []
+        for y in sorted(y for ys in stacks for y in ys):
+            if not at or y - at[-1] > height * 0.45:
+                at.append(y)
         rows: list[list[list[tuple]]] = [[[] for _ in row] for _ in at]
         for c, ws in enumerate(row):
             for w in ws:
@@ -1033,6 +1056,28 @@ def _unit_only(row: Row) -> bool:
                                 for c in beside)
 
 
+_GOES_ON = re.compile(r"(?:and|or|of|than|to|for|from|in|on|by|with)\b(?! (?:the )?(?:year|period)s?\b)")
+
+
+def _figures_one_line_low(rows: list[Row]) -> None:
+    """Figures set at the foot of their cells (Zinka): "Total outstanding dues of micro and small enterprises" has none,
+    the first line of "... creditors other than micro | and small enterprises" has them, and its second line has figures
+    too. One label cannot carry two lines of figures: the first belong to the line above, which has none."""
+    for a, b, c in zip(rows, rows[1:], rows[2:], strict=False):
+        held = [{k for k, x in enumerate(r.cells) if is_value(x)} for r in (a, b, c)]
+        if a.page_index == c.page_index and a.label and any(a.cells) and not held[0] and held[1] and held[1] == held[2] \
+                and not _starts_lower(b.label) and _GOES_ON.match(c.label):
+            for k in held[1]:
+                a.cells[k], a.boxes[k] = b.cells[k], b.boxes[k]
+                b.cells[k], b.boxes[k] = "", None
+
+
+def _note_only(row: Row) -> bool:
+    """A label line beside which stands only the number of its note ("36(a)")."""
+    beside = [c for c in row.cells if c]
+    return beside == row.cells[:1] and bool(re.fullmatch(r"\d{1,2}(?:\.\d{1,2})?\s?\([a-z]\)", beside[0])) if beside else False
+
+
 def merge_wrapped(rows: list[Row]) -> list[Row]:
     """Join a label printed over several lines (one grid row per line) into one row.
 
@@ -1040,6 +1085,7 @@ def merge_wrapped(rows: list[Row]) -> list[Row]:
     "and", a dash), the next line starts in lower case, or the next line is only a formula such as "(A+B+C)"; a
     lower-case label-only line after a row with values finishes that row's label. A line with nothing but its unit
     beside it continues the same way, and keeps the unit."""
+    _figures_one_line_low(rows)
     out: list[Row] = []
     i = 0
     while i < len(rows):
@@ -1047,7 +1093,7 @@ def merge_wrapped(rows: list[Row]) -> list[Row]:
         while (i + 1 < len(rows) and rows[i + 1].page_index == row.page_index and rows[i + 1].label
                and (row.label_only and (_starts_lower(rows[i + 1].label) or _CONNECTOR.search(row.label)
                                         or _FORMULA.match(rows[i + 1].label))
-                    or _unit_only(row) and _starts_lower(rows[i + 1].label)
+                    or (_unit_only(row) or _note_only(row)) and _starts_lower(rows[i + 1].label)
                     and not any(a and b for a, b in zip(row.cells, rows[i + 1].cells, strict=False)))):
             nxt = rows[i + 1]
             keep = row.cells if any(row.cells) and len(row.cells) == len(nxt.cells) else [""] * len(nxt.cells)

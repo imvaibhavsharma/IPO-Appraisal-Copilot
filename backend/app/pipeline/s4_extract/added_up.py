@@ -19,8 +19,8 @@ Status:   done (see docs/file-ownership.md)
 """
 
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from app.core.errors import NormalisationError
@@ -29,7 +29,8 @@ from app.pipeline.s5_validate.normalise import parse_number
 
 F = "financial."
 TAX, LIABILITIES, OTHER_EQUITY = F + "total_tax_expense", F + "total_liabilities", F + "other_equity"
-_TAX_LINE = re.compile(r"\btax\b|\bmat\b|\bprovision\b.*\b(?:earlier|prior|previous) (?:years?|periods?)\b")
+_TAX_LINE = re.compile(r"\btax\b|\bmat\b|^(?:current|earlier) years?$"
+                       r"|\bprovision\b.*\b(?:earlier|prior|previous) (?:years?|periods?)\b")
 _EQUITY_SUM = re.compile(r"\btotal\b|\battributable to\b")
 _MINORITY = re.compile(r"\bnon-controlling\b|\bminority\b")
 _REACH = 8                                                # rows a heading's lines, or the share capital above it, may take
@@ -80,8 +81,12 @@ def _sum(key: str, label: str, rows: list[Row], parts: list[int], proof: str, pr
     return AddedUp(key, row, tuple(printed), f"added up: no total is printed; {proof}")
 
 
-def added_up(rows: list[Row], fields: dict[int, tuple[str, ...]], statement: str, texts: list[str]) -> list[AddedUp]:
-    """The totals this statement leaves out and proves. `texts`: the rows' canonical labels."""
+def added_up(rows: list[Row], fields: dict[int, tuple[str, ...]], statement: str, texts: list[str],
+             notes: Collection[int] = ()) -> list[AddedUp]:
+    """The totals this statement leaves out and proves. `texts`: the rows' canonical labels. `notes`: the columns (from 1)
+    of note numbers, so that "Tax expenses | 29" over its parts is a heading and not a printed total."""
+    rows = [replace(r, cells=["" if c in notes else x for c, x in enumerate(r.cells, start=1)]) for r in rows] if notes else rows
+
     def having(key: str) -> list[int]:
         return [i for i, keys in sorted(fields.items()) if key in keys and any(rows[i].cells)]
 

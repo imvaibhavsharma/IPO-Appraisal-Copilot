@@ -40,6 +40,7 @@ from app.pipeline.s2_parse.tables import Row, Table, find_unit, text_lines
 from app.pipeline.s4_extract.period_basis import BasisStatement, column_bases
 from app.pipeline.s4_extract.statement_pages import printed_lines
 from app.pipeline.s4_extract.table_reader import (
+    ADJUSTED,
     UNADJUSTED,
     ReadIssue,
     ReadResult,
@@ -56,7 +57,7 @@ from app.pipeline.s4_extract.table_reader import (
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, unit_multiplier
 
-CODE_VERSION = "eps_note.3"
+CODE_VERSION = "eps_note.4"
 SECTION = "Restated financial information"
 FIELD = "financial.weighted_average_shares_basic"
 PROFIT = "financial.pat_attributable_to_owners"
@@ -158,7 +159,14 @@ def owners_profit(rows: list[Row], at: int) -> int | None:
     start = next((k + 1 for k in range(at - 1, -1, -1) if any(rows[k].cells) and _EPS.match(texts[k])), 0)
     end = next((k for k in range(at + 1, len(rows)) if any(rows[k].cells) and _EPS.match(texts[k])), len(rows))
     return next((k for k in range(start, end) if any(rows[k].cells) and _OWNERS.search(texts[k])
-                 and not _NOT_ALL.search(texts[k]) and not _is_count(texts[k])), None)
+                 and not _NOT_ALL.search(texts[k]) and not _is_count(texts[k]) and not _under_diluted(rows, texts, k)), None)
+
+
+def _under_diluted(rows: list[Row], texts: list[str], k: int) -> bool:
+    """Whether the nearest heading above that speaks of earnings per share is the diluted one's: the profit below it may
+    be adjusted for what is to be converted (Zinka)."""
+    return next((_side(texts[i]) == "diluted" for i in range(k - 1, -1, -1)
+                 if not any(rows[i].cells) and _EPS.match(texts[i])), False)
 
 
 def _profit_of_both(rows: list[Row], at: int) -> tuple[int, int] | None:
@@ -181,11 +189,19 @@ def page_units(pages: Iterable[tuple[int, Iterable[tuple]]]) -> dict[int, str]:
     return out
 
 
-def _unadjusted(rows: list[Row], at: int) -> bool:
-    """Whether the nearest line above that speaks of earnings per share says it is before the bonus issue."""
+def _right_above(heading: str) -> str:
+    """The line right above a table, the unit note and the label column's own heading aside."""
+    return next((line.lower() for line in reversed(heading.split("\n")) if line.strip() and not find_unit(line)
+                 and not re.fullmatch(r"particulars?", line.strip(), re.I)), "")
+
+
+def _unadjusted(rows: list[Row], at: int, above: str = "") -> bool:
+    """Whether the nearest line above that speaks of earnings per share, or the line right above the table ("(a) Before
+    giving effect of sub-division and bonus issue:", R K Swamy), says it is before the bonus issue."""
     texts = (canonical_label(rows[k].label) for k in range(at - 1, -1, -1))
-    said = next((t for t in texts if re.search(r"\bper share\b", t) and not _is_count(_text(t)) and "weighted" not in t), "")
-    return bool(UNADJUSTED.search(said))
+    said = next((t for t in texts if re.search(r"\bper share\b|\beps\b", t) and not _is_count(_text(t))
+                 and "weighted" not in t), "")
+    return bool(UNADJUSTED.search(said) or UNADJUSTED.search(_right_above(above)))
 
 
 def read_share_counts(table: Table, statements: Iterable[BasisStatement], units: Mapping[int, str] | None = None) -> ReadResult:
@@ -229,7 +245,7 @@ def read_share_counts(table: Table, statements: Iterable[BasisStatement], units:
                 (*row.groups, row.label, *table.columns[c]), cb.source, tuple(cb.evidence_pages), tuple(n.notes)))
     for at, label in counts:
         row = table.rows[at]
-        before = (_BEFORE,) if _unadjusted(table.rows, at) else ()
+        before = (_BEFORE,) if _unadjusted(table.rows, at, table.heading) else ()
         said = _SCALE.search(_text(" ".join([*row.groups, label])))
         scale = _SCALES[said.group("unit")[0]] if said else Decimal(1)
         if not periods:
@@ -276,8 +292,8 @@ def read_eps_notes(tables: Iterable[Table], statements: Iterable[BasisStatement]
             if c.field_name != FIELD:
                 continue
             key = (c.period.label, c.basis)
-            (before if _BEFORE in c.notes else beside if any(_BEFORE in o.notes for o in read.candidates) else {}
-             ).setdefault(key, set()).add(c.value)
+            other = any(_BEFORE in o.notes for o in read.candidates) or ADJUSTED.search(_right_above(t.heading))
+            (before if _BEFORE in c.notes else beside if other else {}).setdefault(key, set()).add(c.value)
         out.extend(read)
 
     def left_out(c: TableCandidate) -> bool:

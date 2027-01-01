@@ -1292,10 +1292,11 @@ def test_the_face_value_from_the_covers_own_sentence():
 
 
 def test_the_registered_office_without_india_from_the_covers_line():
+    """Park Medi ends its address with the state, in all five places that print it."""
     r = cover("Registered Office: 12, Meera Enclave Near Keshopur, Bus Depot, Outer Ring Road, New Delhi 110 018, Delhi "
               "Corporate Office: Park Tower, Plot no. 521, Udyog Vihar Phase 3, Gurugram 122 022, Haryana Contact Person: A")
     assert [c.value for c in r.candidates if c.field_name == "issuer.registered_office"] \
-        == ["12, Meera Enclave Near Keshopur, Bus Depot, Outer Ring Road, New Delhi 110018"]
+        == ["12, Meera Enclave Near Keshopur, Bus Depot, Outer Ring Road, New Delhi 110018, Delhi"]
 
 
 BESIDE = (

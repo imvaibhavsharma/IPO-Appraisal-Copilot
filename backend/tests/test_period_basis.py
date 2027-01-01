@@ -281,3 +281,44 @@ def test_the_basis_printed_over_a_column_decides_where_the_document_has_both():
     t = table([("Particulars",), ("March 31, 2024 (Standalone)",)], [])
     assert [(b.basis, b.source) for b in column_bases(t, both)] == [(S, "header")]
     assert [b.basis for b in column_bases(table([("Particulars",), ("March 31, 2024",)], []), both)] == [None]
+
+
+def test_comparative_accounts_named_beside_the_years_own():
+    """Platinum's auditor lists 2022 only as the comparatives of 2023; Krystal's as information "included in such"."""
+    platinum = ("b) the audited consolidated IndAS financial statements of the Group as at and for the years ended March 31, "
+                "2025, along with comparative audited consolidated Ind AS financial statements for the year ended March 31, "
+                "2024 (the “Consolidated Ind AS Financial Statements”) which have been approved by the Board")
+    assert {(s.period_end, s.basis) for s in find_basis_statements([(261, platinum)])} == {(MARCH_25, C), (MARCH_24, C)}
+    krystal = ("(b) The audited consolidated Ind AS financial statements of the Group as at and for the year ended March 31, "
+               "2025. The comparative information for the year ended March 31, 2024 included in such financial statements have "
+               "been prepared by making Ind AS adjustments to the audited financial statements of the Companies")
+    assert {(s.period_end, s.basis) for s in find_basis_statements([(267, krystal)])} == {(MARCH_25, C), (MARCH_24, C)}
+    elsewhere = ("the audited standalone financial statements for the year ended March 31, 2024 are available on our website at "
+                 "www.example.com")
+    assert find_basis_statements([(238, elsewhere)]) == []
+
+
+TITLES = ("RESTATED CONSOLIDATED STATEMENT OF ASSETS AND LIABILITIES\n(All amounts in ₹ Million)", "Annexure B\nRESTATED "
+          "CONSOLIDATED STATEMENT OF PROFIT AND LOSS\n(All amounts in ₹ Million)")
+LOOSE = ("Audited Ind AS financial statements of the Company as at and for the years ended March 31, 2026, 2025 and 2024 "
+         "prepared in accordance with the Indian Accounting Standards")
+
+
+def test_the_accounts_own_titles_settle_an_auditors_list_with_no_basis_word():
+    """Saraswati: every statement is titled consolidated; the auditor only says "financial statements of the Company"."""
+    found = find_basis_statements([(93, TITLES[0]), (94, TITLES[1]), (243, LOOSE)])
+    assert {end: basis for end, (basis, _) in basis_by_period(found).items()} == dict.fromkeys((MARCH_26, MARCH_25, MARCH_24), C)
+    [(page, said), *_] = basis_disagreements(found)
+    assert page == 243 and "titled consolidated" in said and "consolidated used" in said
+    plain = table([("Particulars",), ("March 31, 2026",), ("March 31, 2025",)], [])                       # a KPI table: no title
+    assert [(b.basis, b.source) for b in column_bases(plain, found)] == [(C, "document")] * 2
+
+
+def test_titles_settle_nothing_where_the_documents_words_are_express_or_the_titles_are_few():
+    def by(*pages):
+        return {end: basis for end, (basis, _) in basis_by_period(find_basis_statements(list(enumerate(pages)))).items()}
+    assert set(by(TITLES[0], LOOSE).values()) == {S}                            # one title may be a slip
+    standalone = TITLES[1].replace("CONSOLIDATED", "STANDALONE")
+    assert set(by(*TITLES, standalone, LOOSE).values()) == {S}                  # both sets of accounts are printed
+    group = "the audited consolidated financial statements of the Group as at and for the year ended March 31, 2026"
+    assert by(*TITLES, group, LOOSE.replace("March 31, 2026, 2025 and 2024", "March 31, 2025"))[MARCH_25] == S    # KRN's case

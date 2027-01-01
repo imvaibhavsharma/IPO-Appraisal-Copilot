@@ -22,7 +22,8 @@
 # between: a freely worded line known by its place: below the row `from`, above the row of the field `to`.
 # right_below: a label that says nothing alone ("Total"), read only right below a row with the given wording.
 # sum_below: a line with no label below the parts of the line that heads them ("Tax expense", "Equity"), if it is their
-# sum; `over`: the fields that may stand among the parts.
+# sum; `over`: the fields that may stand among the parts. `after` and `lines`: where no line heads them, the parts stand
+# right below the row of the field `after`, each worded as `lines`. The line may say "Sub-Total".
 # headed_total: the label may stand as a heading over its parts; then the line below that adds them up is read.
 # another_name: wording that is not the field's own name (a former partnership's "Partners' capital" for the share
 # capital): read through a fallback only, and the value says under what name it is printed.
@@ -91,14 +92,16 @@ fields:
   financial.revenue_from_operations: {statement: profit_and_loss,
                                       labels: ["revenue from operations", "revenue from operations, net",
                                                "net revenue from operations", "income from operations"],
-                                      fallback: [["total revenue from operations", "revenue from operations, gross"],
+                                      fallback: [["total revenue from operations", "revenue from operations, gross", "revenue from operations (gross)"],
                                                  ["revenue from contract with customers", "revenue from contracts with customers"]]}
   financial.other_income: {statement: profit_and_loss, labels: ["other income", "other income, net"]}
-  financial.total_income: {statement: profit_and_loss, labels: ["total income", "total revenue"]}   # Schedule III, AS
+  financial.total_income: {statement: profit_and_loss, labels: ["total income", "total revenue"],   # Schedule III, AS
+                           sum_below: {heading: "^(?:income|revenue)$", over: [financial.revenue_from_operations, financial.other_income]}}
   financial.finance_cost: {statement: profit_and_loss, labels: ["finance costs", "finance charges", "finance expenses",
                                                                 "finance expense", "financial charges", "financial costs"]}
   financial.total_expenses: {statement: profit_and_loss, labels: ["total expenses", "total expense",
-                                                                  "total expenditure"]}
+                                                                  "total expenditure"],
+                             sum_below: {heading: "^expenses?$", over: [financial.finance_cost]}}
   financial.exceptional_items: {statement: profit_and_loss, lead: true, one_part: financial.pbt,
                                 pattern: "exceptional items?(?: (?:net|income|expenses?|gains?|loss(?:es)?|charges?))*",
                                 labels: ["exceptional items", "exceptional item", "total exceptional items",
@@ -121,20 +124,21 @@ fields:
                                          "tax expense", "tax expense/(credit)", "tax expense/(benefit)", "net tax expense",
                                          "total tax (expense)/credit", "total tax (expense)/benefit",
                                          "total tax credit/(expense)"],   # the check's direction follows the printed label
-                                pattern: "(?:total|net) (?:income )?tax (?:expenses?|charges?|credit|benefit|income)(?: (?:and )?(?:expenses?|charges?|credit|benefit|income))*",
+                                pattern: "(?:total|net) (?:income )?tax (?:expenses?|charges?|credit|benefit|income)(?: (?:and )?(?:expenses?|charges?|credit|benefit|income))*(?: for year)?",
                                 right_below: {row: "(?:deferred|current|earlier years?).*tax|tax.*(?:earlier|prior|previous) (?:years?|period)",
                                               labels: ["total", "total tax", "total taxes"]},
                                 fallback: [["total tax expense of continuing operations", "total tax expense from continuing operations"]],
-                                sum_below: {heading: "^tax expenses?(?: ?:)?(?:$| (?:[a-z] )?current tax)"}}
+                                sum_below: {heading: "^tax expenses?(?: ?:)?(?:$| (?:[a-z] )?current tax)", after: financial.pbt, lines: "\\btax\\b"}}
   financial.pat: {statement: profit_and_loss,
                   labels: ["profit for the year", "profit for the year, net of tax", "net profit for the year"],
                   right_below: {row: "\\btax (?:expenses?|credit|charge)\\b", labels: ["profit/(loss)", "net profit/(loss)"]},
                   fallback: [["~(?:net )?profit (?:(?:after tax|for year|for year after tax|after tax for year) )?from (?:continuing and discontinued|discontinued and continuing|total) operations?(?: (?:after tax|for year))?", "~(?:net )?profit (?:after tax )?for year from operations"],
                              ["profit after tax", "profit after tax for the year", "profit for the year after tax",
                               "profit (after tax) for the year", "net profit after tax", "net profit after tax for the year",
-                              "~profit for year profit after tax", "~profit after tax profit for year"],
+                              "~profit for year profit after tax", "~profit after tax profit for year", "~profit (?:for year )?after tax pat"],
                              ["profit for the year from continuing operations", "profit after tax from continuing operations",
-                              "profit from continuing operations after tax", "profit from continuing operations"]]}
+                              "profit from continuing operations after tax", "profit from continuing operations",
+                              "profit for the year, net of tax from continuing operations"]]}
   financial.pat_attributable_to_owners: {
     statement: profit_and_loss, labels: ["profit attributable to owners"],
     pattern: "(?:of total comprehensive income above )?(?:net )?profit (?:for year |after tax |for year after tax )?(?:is )?attributable to ?:? ?(?:equity |ordinary )?(?:owners?|share ?holders?|holders?)(?: (?:of )?(?:company|parent|parent company|holding company))?",
@@ -164,7 +168,7 @@ fields:
                           under: {heading: "per share", labels: ["diluted", "basic and diluted", "basic/diluted", "diluted per share",
                                                                  "basic and diluted per share", "basic/diluted per share"]}}
   financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
-  financial.total_equity: {statement: balance_sheet, sum_below: {heading: "^(?:shareholders'? )?(?:equity|funds)(?: ?:)?$", over: [financial.equity_share_capital, financial.other_equity]}, labels: ["total equity", "sub total - equity", "total shareholders' funds",
+  financial.total_equity: {statement: balance_sheet, sum_below: {heading: "^(?:share ?holders?[’'`]?s?[’'`]? )?(?:equity|funds?)(?: ?:)?$", over: [financial.equity_share_capital, financial.other_equity]}, labels: ["total equity", "sub total - equity", "total shareholders' funds",
                                                               "total shareholders funds"]}
   financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company", "other equity-attributable to owners of company",
                                                               "reserves and surplus"]}
@@ -186,32 +190,32 @@ fields:
   financial.cash_and_equivalents: {statement: [balance_sheet, other_financial_information], stock: true, deducted: true,
                                    labels: ["cash and cash equivalents"]}
   financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
-  financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth"]}
+  financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth", "net worth at the end of the year", "net worth as at the end of the year"]}
   financial.total_borrowings: {statement: other_financial_information, stock: true,
                                labels: ["total borrowings", "debt/total borrowings", "debt/total borrowing"]}
   financial.current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
-                                 unless: "including (?:the )?(?:current|interest|accrued)|opening",
+                                 unless: "including (?:the )?(?:(?:non-)?current|interest|accrued|lease)|opening",
                                  labels: ["current borrowings"],
-                                 in_section: {section: current_liabilities, labels: ["borrowings", "borrowing", "short-term borrowings"]}}
+                                 in_section: {section: current_liabilities, labels: ["borrowings", "borrowing", "short-term borrowings", "short-term borrowing"]}}
   financial.non_current_borrowings: {statement: [balance_sheet, other_financial_information], stock: true,
-                                     unless: "including (?:the )?(?:current|interest|accrued)|opening",
+                                     unless: "including (?:the )?(?:(?:non-)?current|interest|accrued|lease)|opening",
                                      labels: ["non-current borrowings"],
                                      in_section: {section: non_current_liabilities,
-                                                  labels: ["borrowings", "borrowing", "long-term borrowings"]}}
+                                                  labels: ["borrowings", "borrowing", "long-term borrowings", "long-term borrowing"]}}
   # Schedule III prints two lines and no total; the sum is calculated (calculations.yaml trade_payables_derived)
   financial.trade_payables: {statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["trade payables", "trade payable", "total trade payables"]}
   financial.trade_payables_msme: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of micro enterprises and small enterprises"],
-    pattern: "(?:trade payables?:?(?: ?[-–])? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:of|to) (?:creditors? (?:of|to|being) )?)?(?:msmes?|(?:small (?:enterprises? )?and )?micro(?: enterprises?| and| small| medium)*)(?:\\s?;? and)?"}
+    pattern: "(?:trade payables?:?(?: ?[-–])? )?(?:(?:[a-z]|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:of|to) (?:creditors? (?:of|to|being) )?|towards )?(?:msmes?|(?:small (?:enterprises? )?and )?micro(?: enterprises?| and| small| medium)*)(?:\\s?;? and)?"}
   financial.trade_payables_others: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
-    right_below: {row: "^(?:(?:[a-z]|[ivx]+) )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others"]},
+    right_below: {row: "^(?:trade payables? )?(?:\\(?(?:[a-z]|[ivx]+)\\)? )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) |towards )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others", "towards others", "total outstanding dues to others", "outstanding dues to others", "total outstanding dues of others"]},
     pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
   # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
   # says only "used in" is refused
   financial.cfo: {statement: cash_flow, labels: ["net cash from operating activities"],
                   fallback: [["cash flows from operating activities"]],         # the section's title again, beside its total
-                  pattern: "net cash (?:(?:(?:in|out)?flow|generated|provided|used|utili[sz]ed|from|in|by|for|and|or|to) )+operating activit(?:y|ies)",
+                  pattern: "net cash (?:(?:(?:in|out)?flow|generated|provided|used|utili[sz]ed|from|in|by|for|and|or|to) )+operating activit(?:y|ies)|(?:net )?cash (?:(?:(?:in|out)?flow|generated|provided|used|from|in|by|and|or) )+operating activit(?:y|ies) (?:after|net of) tax(?: paid)?",
                   sum_above: {since: "\\bcash (?:generated|used|flow|inflow|outflow)\\b.*\\boperations?\\b", heading: "^(?:net )?cash (?:in|out)?flow .*\\binvesting activit"}}
   financial.cash_opening: {statement: cash_flow, lead: true, headed_total: true, above: financial.cash_acquired,
                            labels: ["cash and cash equivalents at the beginning of the year", "cash and cash equivalents (opening)", "cash and cash equivalents (opening balance)"],

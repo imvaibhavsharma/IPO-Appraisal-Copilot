@@ -42,7 +42,7 @@ class ParsedNumber:
 
 _DEVANAGARI = str.maketrans("०१२३४५६७८९", "0123456789")
 _SUPERSCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
-_NIL = {"-", "–", "—", "‒", "nil"}
+_NIL = {"-", "–", "—", "‒", "--", "nil"}
 _NA = {"na", "n.a.", "n.a", "n/a", "not available", "not applicable", "[●]", "[•]", "[*]", "●", "*"}
 _CURRENCY_PREFIX = re.compile(r"^(₹|rs\.?|inr|`)\s*", re.I)
 _GROUPED = re.compile(r"(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3}|\d+)(\.\d+)?")

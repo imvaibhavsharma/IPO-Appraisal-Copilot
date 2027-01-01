@@ -87,7 +87,7 @@ from app.models.field_candidate import FieldCandidate
 from app.pipeline.s5_validate.normalise import Period, parse_number
 
 ACTOR = "system:s5_validate"
-CODE_VERSION = "resolver.1"
+CODE_VERSION = "resolver.2"
 CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
 HIERARCHY_PATH = CATALOGUE / "source_hierarchy.yaml"
 HUMAN = {ValidationStatus.REVIEWER_CONFIRMED, ValidationStatus.OVERRIDDEN, ValidationStatus.REVIEWER_ENTERED}
@@ -226,7 +226,7 @@ def _precision(c: Cand) -> Decimal:
 def _text(s: Any) -> str:
     s = re.sub(r"(?<=[^\W\d])\.(?!\d)|\((?=[^\W\d])|(?<=[^\W\d])\)", " ", str(s))      # "Babulal D. Mehta", "Mimani (HUF)"
     s = re.sub(r"\s+", " ", s).strip().rstrip(".").casefold()
-    return re.sub(r"\bltd\b\.?", "limited", s)
+    return re.sub(r"\bpvt\b\.?(?=\s*(?:ltd|limited)\b)", "private", re.sub(r"\bltd\b\.?", "limited", s))
 
 
 _AGENCIES = {"crisil": "crisil", "care": "care", "icra": "icra", "india ratings": "ind", "ind": "ind", "acuit": "acuite",

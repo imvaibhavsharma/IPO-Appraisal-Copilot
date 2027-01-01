@@ -13,7 +13,10 @@ it in words instead, and that is what is read here, as three kinds of statement 
 - audited: the auditor's list of the financial statements the restated information is drawn from, "the audited
   consolidated financial statements of the Group as at and for the years ended March 31, 2026 and 2025";
 - company: audited financial statements "of the Company" with no basis word, which are standalone: that is what the
-  term means beside consolidated ones (Companies Act 2013, s.129). Later pages use it loosely, so it is the weakest.
+  term means beside consolidated ones (Companies Act 2013, s.129). Later pages use it loosely, so it is the weakest;
+- titled: where the auditor's list says nothing stronger than that of any period, the accounts' own titles are the only
+  basis words printed: two or more statements titled "Restated Consolidated Statement of ..." and none titled standalone
+  make those periods consolidated, and basis_disagreements reports it (Saraswati Saree);
 - defined: the restated accounts' own definition with no basis word, "the restated statement of assets and liabilities as
   at September 30, 2025 ... of our Company", in a document that names no consolidated accounts anywhere (ICICI
   Prudential AMC): a company's own accounts are the standalone ones.
@@ -51,13 +54,13 @@ from app.pipeline.s2_parse.tables import STATEMENT_TITLE, Table
 from app.pipeline.s5_validate.normalise import DATE_PATTERN, parse_date
 
 _BASIS = {"consolidated": ReportingBasis.CONSOLIDATED, "standalone": ReportingBasis.STANDALONE}
-_KINDS = ("presented", "audited", "company", "defined")
+_KINDS = ("presented", "audited", "titled", "company", "defined")
 FY_END_MONTH, FY_END_DAY = 3, 31
 _DATE = re.compile(DATE_PATTERN, re.I)
 _FISCAL = r"(?:fiscals?|financial\s+years?|fys?)"
-_ENDED = (r"(?:(?:the\s+)?(?:(?:three|six|nine|twelve|\d{1,2})[\s-]*months?|quarters?|half[\s-]years?|(?:financial\s+"
-          r"|fiscal\s+)?years?|periods?|fiscals?)(?:[\s-]+periods?)?\s+ended|as\s+at)\s+(?:on\s+)?")
-_MORE = r"(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)"
+_ENDED = (r"(?:(?:the\s+)?(?:(?:three|six|nine|twelve|\d{1,2})(?:\s*\(\d{1,2}\))?[\s-]*months?|quarters?|half[\s-]years?"
+          r"|(?:financial\s+|fiscal\s+)?years?|periods?|fiscals?)(?:[\s-]+periods?)?\s+end(?:ed|ing)|as\s+at)\s+(?:on\s+)?")
+_MORE = r"(?:\s*,\s*(?:and\s+)?|(?:\s+|(?<=\d))and\s+|\s*&\s*)"      # "September 30, 2023and for" (BLS)
 # One period, or a list sharing its lead word: "Fiscals 2026, 2025 and 2024", "years ended March 31, 2026 and 2025".
 _ONE = (rf"(?:{_ENDED}{DATE_PATTERN}(?:{_MORE}(?:{DATE_PATTERN}|(?:19|20)\d{{2}}\b))*"
         rf"|{_FISCAL}\s*(?:19|20)\d{{2}}(?:{_MORE}(?:19|20)\d{{2}}\b)*)")
@@ -94,6 +97,17 @@ _NO_SUBSIDIARY = re.compile(
     r"(?:(?:associate|holding|joint\s+venture)s?(?:\s+compan(?:y|ies))?\s*(?:,|and|or|/)\s*)*subsidiar(?:y|ies)\b",
     re.I,
 )
+_COMPARATIVE = re.compile(                              # the year before, named beside the year's own accounts (Platinum)
+    r"\bcomparative\s+audited\s+(consolidated|standalone)\s+(?:ind\s?as\s+)?financial\s+statements\s+"
+    r"(?:as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)(?:the\s+)?", re.I)
+# "comparative information for the year ended March 31, 2022 included in such financial statements"
+_COMPARATIVE_IN = re.compile(r"\bcomparative\s+(?:financial\s+)?information\s+(?:as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)"
+                             r"(?:the\s+)?", re.I)
+_ACCOUNTS_TITLE = re.compile(
+    r"(?:annexure\s*[-–:]?\s*[\dIVXA-Z]{1,5}\s*[-–:.]?\s*)?restated\s+(consolidated|standalone)\s+(?:ind\s?as\s+)?"
+    r"(?:summary\s+)?"
+    r"(?:statements?\s+of\s+(assets\s+(?:and|&)\s+liabilities|profits?\s+(?:and|&)\s+loss|cash\s*flows?)|(balance\s+sheet|cash\s*flow))\b"
+    r"[^.;,]{0,40}", re.I)
 _BOTH_AUDITED = re.compile(                             # both sets for one year: the restated accounts' name settles which
     r"\baudited\s+(?:special\s+purpose\s+)?(?:ind\s?as\s+)?(?:consolidated\s+and\s+standalone|standalone\s+and\s+consolidated)\s+"
     r"(?:ind\s?as\s+)?financial\s+statements\s+(?:of\s+(?:the|our)\s+(?:company|issuer)\s+)?"
@@ -112,7 +126,7 @@ class BasisStatement:
     basis: ReportingBasis
     page_index: int
     quote: str
-    kind: str = "presented"              # presented | audited | company | defined, strongest first; named: settles a tie only
+    kind: str = "presented"              # presented | audited | titled | company | defined, strongest first; named: a tie only
 
 
 @dataclass(frozen=True)
@@ -165,6 +179,7 @@ def _presented(text: str, page_index: int) -> list[BasisStatement]:
 def _audited(text: str, page_index: int) -> tuple[list[BasisStatement], bool]:
     """(statements of the auditor's list on this page, whether the list names a subsidiary's own accounts)."""
     out, inputs = [], False
+    lists: list[tuple[int, ReportingBasis]] = []          # where a set of accounts is named, and its basis
     for m in _SOURCE.finditer(text):
         after = _AFTER.match(text, m.end())
         if not after:
@@ -190,6 +205,19 @@ def _audited(text: str, page_index: int) -> tuple[list[BasisStatement], bool]:
         kind = "audited" if "consolidated" in lead or "standalone" in lead or m.group(1) or together else "company"
         quote = " ".join(text[m.start() - len(lead):after.end()].split())
         out += [BasisStatement(end, basis, page_index, quote, kind) for end in period_ends(after.group(0))]
+        if kind == "audited":
+            lists.append((after.end(), basis))
+    for m in _COMPARATIVE.finditer(text):
+        if (after := _AFTER.match(text, m.end())) and not re.search(r"website|www\.", text[after.end():after.end() + 200], re.I):
+            out += [BasisStatement(end, _BASIS[m.group(1).lower()], page_index, text[m.start():after.end()], "audited")
+                    for end in period_ends(after.group(0))]
+    for m in _COMPARATIVE_IN.finditer(text):              # "such": the set of accounts named just before
+        after = _AFTER.match(text, m.end())
+        before = [basis for end, basis in lists if 0 <= m.start() - end <= 400]
+        if after and before and re.match(r"\s*,?\s*(?:as\s+)?included\s+in\s+such\s+(?:\w+\s+){0,4}financial\s+statements",
+                                         text[after.end():], re.I):
+            out += [BasisStatement(end, before[-1], page_index, text[m.start():after.end()], "audited")
+                    for end in period_ends(after.group(0))]
     for m in _BOTH_AUDITED.finditer(text):
         after = _AFTER.match(text, m.end())
         if after and not re.search(r"website|www\.", text[after.end():after.end() + 200], re.I):
@@ -243,6 +271,35 @@ def _by_turns(named: list[BasisStatement]) -> list[BasisStatement]:
     return said if len(split) > max(1, both) and not set.intersection(*ends) else []
 
 
+def _titles(raw: str) -> set[tuple[str, str]]:
+    """(basis word, statement) of each title of the restated accounts printed on a line of its own."""
+    lines = [" ".join(line.split()) for line in raw.split("\n")]
+    return {(m.group(1).lower(), "".join((m.group(2) or m.group(3)).lower().split())[:8])
+            for line in lines if (m := _ACCOUNTS_TITLE.fullmatch(line))}
+
+
+def _by_title(said: list[BasisStatement], titles: dict[tuple[str, str], int]) -> list[BasisStatement]:
+    """The auditor's list with the accounts' own titles for basis, where it has no basis word of its own."""
+    if not said or any(s.kind != "company" for s in said) or {b for b, _ in titles} != {"consolidated"} or len(titles) < 2:
+        return said
+    page = min(titles.values())
+    quote = f"the restated accounts are titled consolidated (page index {page}); the auditor's list: "
+    return [BasisStatement(s.period_end, ReportingBasis.CONSOLIDATED, s.page_index, quote + s.quote, "titled") for s in said]
+
+
+def _by_name(named: list[BasisStatement], titles: dict[tuple[str, str], int]) -> list[BasisStatement]:
+    """Where the document has no auditor's list that could be read, and no other sentence on any period's basis: the periods
+    the restated accounts' own definition names, if it and the titles of at least two of those statements all say
+    consolidated (BLS E-Services, SRM). Reported to the reviewer like the other use of the titles."""
+    if {b for b, _ in titles} != {"consolidated"} or len(titles) < 2 or {s.basis for s in named} != {ReportingBasis.CONSOLIDATED}:
+        return []
+    page = min(titles.values())
+    quote = f"no auditor's list was read; the restated accounts are titled consolidated (page index {page}) and defined so: "
+    first = {s.period_end: s for s in reversed(named)}
+    return [BasisStatement(end, ReportingBasis.CONSOLIDATED, s.page_index, quote + s.quote, "titled")
+            for end, s in sorted(first.items())]
+
+
 def _defined_plain(text: str, page_index: int) -> list[BasisStatement]:
     """The same definition with no basis word. Kept only where nothing in the document is consolidated, or where the
     issuer says it has no subsidiary and one stray phrase does (BMW Ventures' definition: "the restated consolidated
@@ -282,6 +339,7 @@ def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStateme
     named: list[BasisStatement] = []
     group_accounts, alone = 0, False
     skipped: set[int] = set()
+    titles: dict[tuple[str, str], int] = {}
     for page_index, raw in pages:
         text = " ".join(raw.split())
         low = text.lower()
@@ -294,6 +352,8 @@ def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStateme
                 skipped |= {page_index - 1, page_index, page_index + 1}
         if "restated consolidated" in low or "restated standalone" in low:
             out += _defined(text, page_index)
+            for title in _titles(raw):
+                titles.setdefault(title, page_index)
         if "restated" in low:
             plain += _defined_plain(text, page_index)
             named += _named_for(text, page_index)
@@ -303,6 +363,8 @@ def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStateme
         out += plain
     if not any(s.kind == "presented" for s in out):
         out += _by_turns(named)
+    express = [s for s in out if s.kind != "named"]
+    out = (_by_title(express, titles) or _by_name([*out, *named], titles)) + [s for s in out if s.kind == "named"]
     return [s for s in out if s.kind in ("presented", "named") or s.basis != ReportingBasis.STANDALONE
             or s.page_index not in skipped]
 
@@ -331,11 +393,13 @@ def basis_by_period(statements: Iterable[BasisStatement]) -> dict[date, tuple[Re
 
 def basis_disagreements(statements: Iterable[BasisStatement]) -> list[tuple[int, str]]:
     """(page, what to tell the reviewer) for each period the auditor's list puts on another basis than the one the
-    document says it presents."""
+    document says it presents, and once where the accounts' titles alone gave the basis."""
+    statements = list(statements)
     by_kind: dict[tuple[str, date], dict[ReportingBasis, set[int]]] = {}
     for s in statements:
         by_kind.setdefault((s.kind, s.period_end), {}).setdefault(s.basis, set()).add(s.page_index)
-    out = []
+    out = [(s.page_index, f"reporting basis: {s.quote}; consolidated used")
+           for s in [s for s in statements if s.kind == "titled"][:1]]
     for (kind, end), by_basis in sorted(by_kind.items(), key=lambda kv: kv[0][1]):
         said = by_kind.get(("presented", end), {})
         if kind != "audited" or len(said) != 1:

@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.6"
+CODE_VERSION = "text_fields.7"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -336,6 +336,7 @@ def _lead_managers(raw: str) -> list[str]:
     out: list[str] = []
     for a, b in companies(raw):
         name = _CIN_FIRST.sub("", re.sub(r"\s+", " ", raw[a:b]).strip())
+        name = re.sub(r"^[^()]*\)\s*(?=[A-Z])", "", name)      # "... to view the RHP) JEFFERIES INDIA" (Entero)
         if name not in out and not _TITLE_NEXT.match(raw, b):
             out.append(name)
     if not out:
@@ -501,8 +502,13 @@ def name_list(raw: str) -> list[str]:
     return [spelt(n) if n == n.upper() and not initials(n) else n for n in names if n]
 
 
+# "the Individual Promoters, i.e., A, B and Corporate Promoter, i.e., C": what they are is no part of a name (Krystal)
+_KIND_OF_PROMOTER = re.compile(r"\b(?:the\s+|our\s+)?(?:individual|corporate)\s+promoters?\b\s*,?\s*"
+                               r"(?:i\.?\s?e\b\.?|namely|being)?\s*[,:]?\s*", re.I)
+
+
 def _promoters(raw: str) -> list[str]:
-    names = name_list(raw)
+    names = name_list(_KIND_OF_PROMOTER.sub("", raw))
     if not names or any(len(n) > 90 or len(n.split()) > 12 for n in names):
         raise Refused(f"not a list of names: {raw[:120]!r}")
     return names
@@ -584,10 +590,14 @@ _REACH = r"(?:E-?\s?MAIL|TELEPHONE|TEL\.?)(?:\s+(?:ID|NO\.?|NUMBER))?"
 _CONTACT = rf"CONTACT(?:\s+PERSONS?(?:\s?\(S\))?)?\s+{_REACH}(?:\s*(?:AND|&|/)?\s*{_REACH})?"
 _REGISTRAR_TITLE = rf"(?:DETAILS\s+OF\s+(?:THE\s+)?)?REGISTRAR\s+TO\s+THE\s+{_OFFER}"
 
+_GROUPED = r"\d{1,3}(?:,\d{2,3})*,\d{3}(?![\d,])"   # a count printed whole: "35,880,560"
 _SPLIT = r"\d[\d,]*(?:\s[\d,]+){0,3}(?<=\d)"       # a count a narrow cell may break: "1,298,109,44 5", "19,28 0, 000"
 # An address in a sentence: up to its PIN and, if printed, the state and "India" after it.
+_INDIAN_STATE = (r"(?:Andhra\s+Pradesh|Arunachal\s+Pradesh|Assam|Bihar|Chhattisgarh|Delhi|Goa|Gujarat|Haryana|Himachal\s+Pradesh"
+                 r"|Jharkhand|Karnataka|Kerala|Madhya\s+Pradesh|Maharashtra|Manipur|Meghalaya|Mizoram|Nagaland|Odisha|Punjab|Rajasthan|Sikkim"
+                 r"|Tamil\s?nadu|Telangana|Tripura|Uttar\s+Pradesh|Uttarakhand|West\s+Bengal)\b")
 _ADDRESS = (r"(?P<office>(?=[\w#])[^“”;]{10,260}?(?<!\d)\d{3}\s?\d{3}(?!\d)"
-            r"(?:\s*[,-]?\s*(?:[A-Z(][\w().&-]*[\s,]+){0,6}?India\b)?)(?=\s*[.,“]|\s+[A-Z]|$)")
+            r"(?:\s*[,-]?\s*(?:[A-Z(][\w().&-]*[\s,]+){0,6}?India\b|\s*,?\s*" + _INDIAN_STATE + r")?)(?=\s*[.,“]|\s+[A-Z]|$)")
 
 RULES: tuple[Rule, ...] = (
     Rule("cover.name_cin", _OFFER_DOCS, _COVER,
@@ -638,7 +648,8 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.brlms", "brlms", _company_names, cite=("names",)),)),
     Rule("definitions.registrar", _OFFER_DOCS, _DEFINITIONS,
          _rx(rf"(?i:REGISTRAR\s+TO\s+THE\s+{_OFFER})”?(?:\s*(?:/|or|,)\s*“?Registrar”?)?\s+(?:(?i:THE\s+REGISTRAR\s+TO\s+THE\s+"
-             rf"{_OFFER}),?\s+)?(?:(?:being|namely|is)[,:]?\s+)?(?P<registrar>{COMPANY})(?=\s*(?:\(|\.|“|$|[A-Z]))"),
+             rf"{_OFFER}),?\s+)?(?:(?:being|namely|is)[,:]?\s+)?(?!(?i:(?:peer\s+reviewed\s+)?(?:statutory\s+)?auditors?\b))"
+             rf"(?P<registrar>{COMPANY})(?=\s*(?:\(|\.|“|$|[A-Z]))"),
          (Output("issue.registrar", "registrar", lambda s: _company_names(s)[0]),)),
     Rule("definitions.promoters", _OFFER_DOCS, _DEFINITIONS,
          _rx(r"(?<![Ii]ndividual )(?<![Cc]orporate )(?:“?(?:[Oo]ur\s+)?Promoters?(?:\s?\(s\))?”?\s+(?:(?:The|Our)\s+)?|\bThe\s+)"
@@ -683,7 +694,7 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.refund_date", "refund", _date),), if_missing=True, in_a_row=True),
     Rule("timetable.listing", _OFFER_DOCS | _AD, None,
          _rx(rf"Commencement\s+of\s+trading(?:\s+of\s+(?:the\s+)?Equity\s+Shares(?:[^.]{{0,60}}?on\s+(?:the(?:\s+Stock\s+Exchanges?)?|BSE|NSE))?)?"
-             rf"{_MARKS}\s+"
+             rf"(?:\s?\(?T\s?\+\s?\d\)?)?{_MARKS}\s+"
              rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
          (Output("issue.listing_date", "listing", _date),), if_missing=True, in_a_row=True),
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
@@ -693,6 +704,13 @@ RULES: tuple[Rule, ...] = (
          _rx(rf"{_spaced('REGISTERED')}\s+(?:(?:AND|&)\s+CORPORATE\s+)?OFFICE\s+(?:CORPORATE\s+OFFICE\s+)?CONTACT\s+PERSON"
              r".{0,60}?WEBSITE\s+(?P<office>[^:]{10,300}?,?\s*India\b(?:\s*,?\s*[–—-]?\s*[1-9]\d{2}\s?\d{3}(?!\d))?)"),
          (Output("issuer.registered_office", "office", _address),)),
+    # ... or up to its PIN and the state after it, where "India" is not printed ("Mumbai – 400093, Maharashtra. Not
+    # Applicable", Platinum; "Maharashtra – 412-109 Niharika ...", Patil).
+    Rule("cover.registered_office_pin", _OFFER_DOCS, _COVER,
+         _rx(rf"{_spaced('REGISTERED')}\s+(?:(?:AND|&)\s+CORPORATE\s+)?OFFICE\s+(?:CORPORATE\s+OFFICE\s+)?CONTACT\s+PERSON"
+             r".{0,60}?WEBSITE\s+(?P<office>[^:]{10,260}?[–—-]\s*[1-9]\d{2}[\s-]?\d{3}(?!\d)"
+             rf"(?:\s*,?\s*{_INDIAN_STATE})?)(?=\s*\.|\s+[A-Z])"),
+         (Output("issuer.registered_office", "office", _address),), if_missing=True),
     # "The face value of the Equity Shares is ₹10", where the table of the offer does not say it (BMW Ventures): tried
     # page by page after the cover's own rules, so only then.
     Rule("cover.face_value", _OFFER_DOCS, _AFTER_THE_REST,
@@ -701,7 +719,7 @@ RULES: tuple[Rule, ...] = (
     # Where the cover prints neither in a form read above, the definitions do: "“Our Company” ... “the Issuer” BLS
     # Polymers Limited, a company incorporated under ...", "The registered office of our Company, situated at ...".
     Rule("definitions.company", _OFFER_DOCS, _DEFINITIONS,
-         _rx(rf"(?i:\b(?:our\s+company|the\s+company|issuer)\b).{{0,200}}?(?P<name>(?!(?:Issuer|Company|Description|Term)\b)"
+         _rx(rf"(?i:\b(?:our\s+company|the\s+company|issuer)\b).{{0,200}}?(?P<name>(?!(?:(?:The\s+)?(?:Issuer|Company)|Description|Term)\b)"
              rf"{_ISSUER})\s*,?\s*{_FORMER_NAME},?\s*(?:an?\s+)?(?i:public|private|limited|company)\b[^.“]{{0,120}}?"
              r"\b(?i:incorporated)\b"),
          (Output("issuer.legal_name", "name", lambda s: _name(_without_alias(s))),), if_missing=True),
@@ -719,6 +737,12 @@ RULES: tuple[Rule, ...] = (
              rf"(?P<names>[A-Z](?:[A-Z0-9 .,’'&()/-]|(?<=S\.)p(?=\.A\b))+?)\s+(?:DETAILS\s+OF\s+(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}"
              r"|INITIAL\s+PUBLIC\s+OFFER)"),
          (Output("issuer.promoters", "names", _promoters),)),
+    # An SME issue's cover prints the names in ordinary letters: "PROMOTERS OF THE COMPANY Manoj Pandurang Patil, ... and
+    # Prafulla Pandurang Patil DETAILS OF THE ISSUE".
+    Rule("cover.promoters_mixed", _OFFER_DOCS, _COVER,
+         _rx(rf"PROMOTERS?\s+OF\s+(?:OUR|THE)\s+COMPANY\s*:?\s*(?P<names>[A-Z][a-z](?:(?!\bDETAILS\s+OF\b)[^:;●]){{3,600}}?)\.?\s+DETAILS\s+OF\s+"
+             rf"(?:THE\s+)?(?:PUBLIC\s+)?{_OFFER}\b"),
+         (Output("issuer.promoters", "names", _promoters),), if_missing=True),
     # "ACEVECTOR LIMITED (FORMERLY KNOWN AS SNAPDEAL LIMITED), ... AND ROHIT KUMAR BANSAL ARE THE PROMOTERS OF OUR
     # COMPANY", after the website or the company's number (Unicommerce).
     Rule("cover.promoters_are", _OFFER_DOCS, _COVER,
@@ -732,13 +756,19 @@ RULES: tuple[Rule, ...] = (
          (Output("issue.objects", "objects", lambda s: " ".join(s.split())),)),
     Rule("cover.listing", _OFFER_DOCS, _COVER,
          _rx(r"proposed\s+to\s+be\s+listed\s+on\s+(?:the\s+)?(?:(?i:STOCK\s+EXCHANGES?),?\s+(?:being|namely|i\.e\.),?\s+)?(?:the\s+)?"
-             r"(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock).{0,220}?(?:Limited|Ltd\.?|NSE|BSE))(?=(?:\s*\([^()]*\))*(?:\s*[.;]|\s+in\s+terms\s+of\b|\s+as\s+an?\s))"),
+             r"(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock).{0,220}?(?:Limited|Ltd\.?|NSE|BSE))(?=(?:\s*\([^()]*\))*(?:\s*[.;]|\s+in\s+terms\s+of\b|\s+as\s+an?\s)"
+             r"|\s*\([^()]{0,200}?Stock\s+Exchanges[’'”\"\s]*\.)"),        # a bracket never closed (Jyoti)
          (Output("issue.listing_exchanges", "ex", _exchanges),)),
+    # "... proposed to be listed on the SME Platform of NSE (“NSE Emerge”)": an SME issue is listed on one exchange.
+    Rule("cover.sme_listing", _OFFER_DOCS, _COVER,
+         _rx(r"proposed\s+to\s+be\s+listed\s+on\s+(?:the\s+)?(?:SME|EMERGE|NSE\s+EMERGE|BSE\s+SME)\s+PLATFORM\s+OF\s+(?:the\s+)?"
+             r"(?P<ex>BSE|NSE|National\s+Stock\s+Exchange\s+of\s+India|Bombay\s+Stock\s+Exchange)\b", re.I),
+         (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     # "... in-principle approvals from BSE Limited (“BSE”) and National Stock Exchange of India Limited (“NSE”, together
     # with BSE, the “Stock Exchanges”) ... are proposed to be listed on the Stock Exchanges" (Glottis).
     Rule("cover.approvals", _OFFER_DOCS, _COVER,
-         _rx(r"in[-\s]?principle\W{0,3}\s*approvals?\s+from\s+(?:each\s+of\s+)?(?:the\s+)?(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock)[^.]{0,200}?)"
-             r"\s+for\s+the\s+listing\b", re.I),
+         _rx(r"in[-\s]?principle\W{0,3}\s*approvals?(?:,?\s+(?:both\s+|each\s+)?dated\s+[^.]{5,60}?)?\s+from\s+(?:each\s+of\s+)?(?:the\s+)?(?P<ex>(?:BSE|NSE|National\s+Stock|Bombay\s+Stock)[^.]{0,200}?)"
+             r"\s+for\s+(?:the\s+)?listing\b", re.I),
          (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     Rule("ad.listing", _AD, None,
          _rx(rf"LISTED\s+ON\s+(?:THE\s+)?(?:(?:MAIN\s?BOARDS?|SME)\s+(?:PLATFORMS?\s+)?OF\s+)?{_EXCHANGES_NAMED}", re.I),
@@ -763,7 +793,10 @@ RULES: tuple[Rule, ...] = (
              rf"(?P<brlms>(?!.{{0,40}}?(?:CONTACT|NAME)\b).{{20,2500}}?)\s+BID\s?/\s?{_OFFER}\s+(?:PROGRAMME|PERIOD)"),
          (Output("issue.brlms", "brlms", _managers_then_registrar),), if_missing=True),
     Rule("cover.registrar", _OFFER_DOCS, _COVER,
-         _rx(rf"(?i:{_REGISTRAR_TITLE}\s.{{0,160}}?{_CONTACT})\s+(?P<registrar>{COMPANY})"),
+         # not the heading over both ("BOOK RUNNING LEAD MANAGERS AND REGISTRAR TO THE OFFER NAME OF BRLMS ..."): its first
+         # contact is a lead manager
+         _rx(rf"(?:(?<![Aa][Nn][Dd]\s)(?i:{_REGISTRAR_TITLE}\s.{{0,160}}?{_CONTACT})"
+             rf"|(?i:NAME\s+OF\s+(?:THE\s+)?REGISTRAR(?:\s+AND\s+LOGO)?\s+{_CONTACT}))\s+(?P<registrar>{COMPANY})"),
          (Output("issue.registrar", "registrar", lambda s: _company_names(s)[0]),)),
     Rule("ad.price_band", _AD, None,
          _rx(rf"PRICE\s+BAND\s*:\s*(?P<lower>{_AD_AMOUNT})(?:\s?/-)?\s+TO\s+(?P<upper>{_AD_AMOUNT}){_PER_SHARE}"
@@ -862,8 +895,8 @@ RULES: tuple[Rule, ...] = (
     # promoter group holding (design §6); a row for promoters alone is a different figure and gives nothing.
     Rule("capital.promoter_group_pct", _OFFER_DOCS, frozenset({"Capital structure"}),
          _rx(rf"(?P<label>\(A\)\s*(?i:{_spaced('Promoter')}\s?s?\s*(?:and|&)\s*{_spaced('Promoter')}\s?s?’?\s*{_spaced('Group')}))\.?%?{_MARKS}\s+"
-             rf"\d{{1,4}}{_MARKS}\s+(?P<held>{_SPLIT}){_MARKS}\s+(?:(?:[-–—]{{1,2}}|0|Nil|NIL|N\.?A\.?)\s+){{2}}"
-             rf"(?P<total>(?P=held)|{_SPLIT}){_MARKS}\s+"
+             rf"\d{{1,4}}{_MARKS}\s+(?P<held>{_GROUPED}|{_SPLIT}){_MARKS}\s+(?:(?:[-–—]{{1,2}}|0|Nil|NIL|N\.?A\.?)\s+){{2}}"
+             rf"(?P<total>(?P=held)|{_GROUPED}|{_SPLIT}){_MARKS}\s+"
              r"(?P<pct>\d{1,3}(?:\.\d{1,2})?)(?:\s?%)?(?![\d.,])"),
          (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),
           Output("shareholding.promoter_pre_shares", "held", _count, cite=("label", "held"), base_unit="shares")),
@@ -1661,7 +1694,7 @@ def offer_paragraph(rt: ReadingText, out: TextResult) -> None:
 # "The Offer less the Employee Reservation Portion is hereinafter referred to as the "Net Offer"" names what the
 # split leaves out.
 _RESERVED = _rx(r"\bRESERVATION\s+(?:OF\s+|(?=UP\s?TO\b))"
-                rf"(?P<body>(?:(?!\bRESERVATION\s+(?:OF|UP\s?TO)\b|\bNET\s+{_OFFER}\b).){{10,520}}?)[“\"'‘]\s*"
+                rf"(?P<body>(?:(?!\bRESERVATION\s+(?:OF|UP\s?TO)\b|\bNET\s+{_OFFER}\b).){{10,520}}?)[“\"'‘(]\s*"
                 r"(?P<who>[^”\"’“]{0,40}?RESERVATION\s+PORTION)", re.I)
 _RESERVED_SUM = _rx(rf"{_spaced('aggregating')}\s+{_AMOUNT}", re.I)
 _NET_OFFER = _rx(rf"\b(?P<phrase>{_OFFER},?\s+LESS\s+(?P<what>(?:(?!\bNET\s+{_OFFER}\b)[^.]){{5,170}}?RESERVATION\s+PORTION)"
@@ -1711,7 +1744,7 @@ _SHARE_OF = (
 )
 _CATEGORY = {"issue.qib_pct": _rx(_SHARE_OF + r"(?:Qualified\s+Institutional|QIB)", re.I),
              "issue.nib_pct": _rx(_SHARE_OF + r"(?:Non\s?-?\s?Institutional|NIB|NII)", re.I),
-             "issue.retail_pct": _rx(_SHARE_OF + r"(?:Retail|RIB|RII)", re.I)}
+             "issue.retail_pct": _rx(_SHARE_OF + r"(?:Retail|RIB|RII|(?P<sme>Individual\s+(?:Investors?|Bidders?)))", re.I)}
 SPLIT_RULE = "offer.reservation"
 _PORTION = re.compile(r"[“\"](?:QIB|Retail|Non[\s-]+Institutional)\s+Portion[”\"]\s+The\s+portion\b", re.I)
 _RESERVATION_PORTION = re.compile(r"\bReserv(?:ation|ed)\s+Portion\b", re.I)
@@ -1733,7 +1766,8 @@ def category_split(texts: Iterable[tuple[int, ReadingText]], out: TextResult,
             seen = seen or (rt, hits, shares)
             continue
         for f, m in hits.items():
-            _add(out, rt, 0, SPLIT_RULE, f, shares[f], m.group("pct"), [m.span("pct")], None, "ratio")
+            if not m.groupdict().get("sme"):               # an SME issue's individual investors are not the retail category
+                _add(out, rt, 0, SPLIT_RULE, f, shares[f], m.group("pct"), [m.span("pct")], None, "ratio")
         net = any(m.group("net") for m in hits.values())
         nothing = any(map(_PORTION.search, document)) and not any(map(_RESERVATION_PORTION.search, document))
         if not any(c.field_name == "issue.reservations" or c.rule == RESERVED_RULE for c in out.candidates) and (

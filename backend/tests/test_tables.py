@@ -256,6 +256,16 @@ def test_serial_numbers_and_labels_indented_into_their_own_column():
     assert t.rows[1].cells == ["1.00", "2.00"]
 
 
+def test_a_remark_under_the_last_line_is_no_reason_to_take_the_numbers_for_the_labels():
+    """Saraswati Saree: "SIGNIFICANT ACCOUNTING POLICIES & NOTES ..." stands inside the frame, across its columns."""
+    edges = (0, 40, 220, 300, 380)
+    rows = [["Sr. No.", "Particulars", "March 31, 2026", "March 31, 2025"], ["A.", "Inventories", "10.00", "20.00"],
+            ["(1)", "Trade receivables", "1.00", "2.00"], ["B.", "Total assets", "11.00", "22.00"]]
+    t = built([*rows, ["SCHEDULE D", "TO THE RESTATED FINANCIAL STATEMENTS", "", ""]], edges)
+    assert [r.label for r in t.rows][:3] == ["Inventories", "Trade receivables", "Total assets"]
+    assert t.rows[0].cells == ["10.00", "20.00"]
+
+
 def test_a_label_that_runs_over_the_edge_of_the_numbers_column_is_one_label():
     """Krishna Buildspace: "(a)" stands in a narrow column of its own, "Revenue from operations" runs over its edge."""
     def lines(second, *cells):
@@ -278,6 +288,13 @@ def test_lines_the_finder_left_in_one_row_are_rows_of_their_own():
                ["Inventories\nTrade receivables\nOther assets", "1.00\n3.00\n5.00", "2.00\n4.00\n6.00"]])
     assert read(t) == [("Inventories", ["1.00", "2.00"]), ("Trade receivables", ["3.00", "4.00"]),
                        ("Other assets", ["5.00", "6.00"])]
+    # details in one column, totals in the next (Saraswati's cash flow): the minus sign stands apart from its figure, and
+    # the total's letter among the details
+    t = built([["Particulars", "March 31, 2026", "March 31, 2025"],
+               ["Depreciation\nTrade payables\nCash from operations\nInterest\nTax", "9.78\n-\t136.56\n \n24.68\nA",
+                " \n \n-\t85.40\n \n6.31"]])
+    assert read(t) == [("Depreciation", ["9.78", ""]), ("Trade payables", ["- 136.56", ""]),
+                       ("Cash from operations", ["", "- 85.40"]), ("Interest", ["24.68", ""]), ("Tax", ["A", "6.31"])]
     # a heading and its first line in one cell: the figures belong to the line they stand beside
     t = built([["Particulars", "March 31, 2026", "March 31, 2025"], ["Current assets\n(a) Inventories", "\n1.00", "\n2.00"]])
     assert read(t) == [("Current assets", ["", ""]), ("(a) Inventories", ["1.00", "2.00"])]
