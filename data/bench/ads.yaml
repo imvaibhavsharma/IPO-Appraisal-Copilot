@@ -1,0 +1,117 @@
+# Price band ads of other companies, and what each one prints (scripts/bench_ads.py). All are public, from the websites of the
+# lead managers, the companies and BSE; the PDFs are not in git: python scripts/bench_ads.py --download
+#
+# split: dev = the rules were widened on these nine (the key was read from the ad's text). blind = nine ads of Axis Capital's
+# website, run once on 1 Jan 2027 on rules frozen before any of them was opened; the key was typed from pictures of the printed ad
+# before the output was looked at. sme = three SME issues, run once after one SME ad (Leapfrog, dev) had been read; their band and
+# lot had been seen in a search result, the rules were not changed for them before that run. What each first run scored:
+# docs/evaluation-report.md 5.1. The rules were improved on all of them afterwards.
+#
+# band, pe: [lower end, upper end]. split: percent of the net offer for [QIB, non-institutional, retail]. A line that is left out, or
+# null, is not printed: a value read for it counts as wrong.
+ads:
+  - slug: ajax-engineering
+    split: dev
+    url: "https://www.citigroup.com/rcs/citigpa/storage/public/India/regulatory-disclosures/ajax-engineering-limited-price-band-ad.pdf"
+    sha256: 4b32d666fb923d5f174d677c0d79a4e9efffcd669ff188221801137627e5ceb5
+    printed: {band: [599, 629], face: 1, lot: 23, pe: [null, 32.12], discount: 59, split: [50, 15, 35], anchor: 2025-02-07, opens: 2025-02-10, closes: 2025-02-12, exchanges: [BSE, NSE]}
+  - slug: leapfrog-engineering
+    split: dev
+    url: "https://www.bseindia.com/downloads/ipo/Adv_Price%20Band_160620261828.pdf"
+    sha256: e9837f32ceaadb1e83ec174fa62e9990948c44e33a5223871d20fc46f01d5b46
+    printed: {band: [21, 23], face: 1, lot: 6000, pe: [13.38, 14.65], split: [1.03, 38.90, null], opens: 2026-06-17, closes: 2026-06-19, exchanges: [BSE]}
+  - slug: indo-mim
+    split: dev
+    url: "https://www.sbicaps.com/wp-content/uploads/2025/09/INDO-MIM-Limited-Price-Band-Ad.pdf"
+    sha256: 4b23d865f2c8ab8e0cc795045e6525ab58b85d22ec09bea848a673fb33bbe14b
+    printed: {band: [461, 485], face: 1, lot: 30, pe: [42.41, 44.62], discount: 45, split: [50, 15, 35], anchor: 2026-07-22, opens: 2026-07-23, closes: 2026-07-27, listing: 2026-07-30, exchanges: [BSE, NSE]}
+  - slug: jio-platforms
+    split: dev
+    url: "https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/personal-banking/discover-products/wholesale-banking/investment-banking/offer-documents/2026/Jio-Platforms-Limited-Price-Band-Ad.pdf"
+    sha256: eec82bad5bc0525253a524d5fc7f8d8b9b262116afdffd692a147c66afb965af
+    printed: {band: [1065, 1119], face: 10, lot: 12, pe: [31.71, 33.31], discount: 54, split: [50, 15, 35], anchor: 2026-10-19, opens: 2026-10-21, closes: 2026-10-23, listing: 2026-10-28, exchanges: [BSE, NSE]}
+  - slug: nse
+    split: dev
+    url: "https://indiaipo.jpmorgan.com/content/dam/jpmorgan/documents/india-private-limited/price-band-ad.pdf"
+    sha256: 2380c9418e0d659f09c495527b15c5f8f6970bdd096fea6eb4b0d20e6bbe1ce0
+    printed: {band: [1700, 1785], face: 1, lot: 8, pe: [40.85, 42.89], discount: 170, split: [50, 15, 35], anchor: 2026-09-16, opens: 2026-09-17, closes: 2026-09-21, listing: 2026-09-24, exchanges: [BSE]}
+  - slug: nsdl
+    split: dev
+    url: "https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/personal-banking/discover-products/wholesale-banking/investment-banking/offer-documents/accordion-pdf/National-Securities-Depository-Limited-Price-Band-Advt.pdf"
+    sha256: 56ab60a9a573251f93430a80b7df7e02fe04b3a3305eda81970e7d712b359fba
+    printed: {band: [760, 800], face: 2, lot: 18, pe: [44.29, 46.62], discount: 76, split: [50, 15, 35], anchor: 2025-07-29, opens: 2025-07-30, closes: 2025-08-01, listing: 2025-08-06, exchanges: [BSE]}
+  - slug: schloss-bangalore
+    split: dev
+    url: "https://www.sbicaps.com/wp-content/uploads/2024/09/Price-Band-Advertisement.pdf"
+    sha256: a82275b49fc3db57a48a8ee14586fedf1909c2017ee0a09cd98f1465e68dffe9
+    printed: {band: [413, 435], face: 10, lot: 34, pe: [209.64, 220.81], split: [75, 15, 10], anchor: 2025-05-23, opens: 2025-05-26, closes: 2025-05-28, listing: 2025-06-02, exchanges: [BSE, NSE]}
+  - slug: svatantra-microfin
+    split: dev
+    url: "https://www.axiscapital.co.in/contents/Svatantra%20Microfin%20Limited%20-%20Price%20Band%20Advertisement-1796966208.pdf"
+    sha256: 1ab45df34744a613e7a6d6cf31334367a9c7e4c739160822d7929ba5ef3b9eec
+    printed: {band: [104, 110], face: 10, lot: 136, pe: [11.39, 12.05], discount: 10, split: [50, 15, 35], anchor: 2026-12-15, opens: 2026-12-16, closes: 2026-12-18, listing: 2026-12-23, exchanges: [BSE, NSE]}
+  - slug: transrail-lighting
+    split: dev
+    url: "https://www.hdfc.bank.in/content/dam/hdfcbankpws/in/en/personal-banking/discover-products/wholesale-banking/investment-banking/offer-documents/accordion-pdf/transrail-lighting-limited-price-band-advt.pdf"
+    sha256: 4bce9249dd69d221efec13e7bd281d6b2ead9cf44da638b385b201d303530833
+    printed: {band: [410, 432], face: 2, lot: 34, pe: [null, 22.05], split: [50, 15, 35], anchor: 2024-12-18, opens: 2024-12-19, closes: 2024-12-23, exchanges: [BSE, NSE]}
+  - slug: azad-engineering
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Azad-Engineering-Limited-Price-Band-Ad.pdf"
+    sha256: a310a02b4a02aa1d692f1b94e48c549ff3e40926871b100d8cdac9092a7ba14a
+    printed: {band: [499, 524], face: 2, lot: 28, pe: [278.77, 292.74], split: [50, 15, 35], anchor: 2023-12-19, opens: 2023-12-20, closes: 2023-12-22, exchanges: [BSE, NSE]}
+  - slug: euro-pratik
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Euro%20Pratik%20Sales%20Limited%E2%80%93Price%20Band%20Advertisment-1757486509.pdf"
+    sha256: 157f2ccb2293301884372f1cb621b58c495cd760439558ef82c521dfaaf43074
+    printed: {band: [235, 247], face: 1, lot: 60, pe: [31.21, 32.80], discount: 13, split: [50, 15, 35], anchor: 2025-09-15, opens: 2025-09-16, closes: 2025-09-18, listing: 2025-09-23, exchanges: [BSE, NSE]}
+  - slug: icici-pru-amc
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/ICICI%20Prudential%20Asset%20Management%20Company%20Limited-Price%20Band%20Ad-1765179059.pdf"
+    sha256: 6d65cbcd682c1709c798d20197cb93a667932db3034d9c91ac7bfa4eeb30e3e8
+    printed: {band: [2061, 2165], face: 1, lot: 6, pe: [38.5, 40.4], split: [50, 15, 35], anchor: 2025-12-11, opens: 2025-12-12, closes: 2025-12-16, listing: 2025-12-19, exchanges: [BSE, NSE]}
+  - slug: integris-medtech
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Integris%20Medtech%20Limited%20-%20Pre-Offer%20and%20Price%20Band%20Advertisement-1796013414.pdf"
+    sha256: 2bb4c19637f192314ddef350c00a99bf0c79d5fb928041f831acce6b2292a27b
+    printed: {band: [450, 473], face: 1, lot: 31, pe: [16.65, 17.50], split: [75, 15, 10], anchor: 2026-12-03, opens: 2026-12-04, closes: 2026-12-08, listing: 2026-12-11, exchanges: [NSE, BSE]}
+  - slug: sedemac-mechatronics
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Sedemac%20Mechatronics%20Limited%E2%80%93Price%20Band%20Ad-1772100503.pdf"
+    sha256: b05e6dfa344d798adbca5e0465f691fbee2ea1d54cd4e2d25f228c1ddb63e09a
+    printed: {band: [1287, 1352], face: 10, lot: 11, pe: [118.95, 124.95], discount: 128, split: [50, 15, 35], anchor: 2026-03-02, opens: 2026-03-04, closes: 2026-03-06, listing: 2026-03-11, exchanges: [BSE, NSE]}
+  - slug: tata-capital
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Tata%20Capital%20Limited-Price%20Band%20Ad-1759983964.pdf"
+    sha256: 7b598a5d1b12b2b29dcf04370e6eb9798b3569252f48c01e07da9b80d8a1719a
+    printed: {band: [310, 326], face: 10, lot: 46, pe: [33.3, 35.1], split: [50, 15, 35], anchor: 2025-10-03, opens: 2025-10-06, closes: 2025-10-08, exchanges: [BSE, NSE]}
+  - slug: tbo-tek
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/TBO-TEK-LTD-PRICE-BAND-AD.pdf"
+    sha256: ad9b1911d44394f0a185936f3a30744cfa5bc4ea7b354e93f571f030fa4b2d4a
+    printed: {band: [875, 920], face: 1, lot: 16, pe: [62.19, 65.39], split: [75, 15, 10], anchor: 2024-05-07, opens: 2024-05-08, closes: 2024-05-10, exchanges: [BSE, NSE]}
+  - slug: wakefit
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Wakefit%20Innovations%20Limited-Price%20Band%20Ad-1764670299.pdf"
+    sha256: 0628668b120919a8676b6ed63cd6c567804c4e49c59d6ab364e3dca68dc351ef
+    printed: {band: [185, 195], face: 1, lot: 76, pe: [160.87, 169.57], split: [75, 15, 10], anchor: 2025-12-05, opens: 2025-12-08, closes: 2025-12-10, listing: 2025-12-15, exchanges: [BSE, NSE]}
+  - slug: zinka-logistics
+    split: blind
+    url: "https://www.axiscapital.co.in/contents/Zinka-Logistics-Solutions-Limited-Price-Band-Ad.pdf"
+    sha256: a29986fd2131622312317cda2c3aaf88efe819c44a9e8fd746716699837357fc
+    printed: {band: [259, 273], face: 1, lot: 54, discount: 25, split: [75, 15, 10], anchor: 2024-11-12, opens: 2024-11-13, closes: 2024-11-18, exchanges: [BSE, NSE]}
+  - slug: gallard-steel
+    split: sme
+    url: "https://gallardsteel.com/assets/ipo/Price%20Band%20Advertisement.pdf"
+    sha256: b7f5bcaffe7dfa698445922ad228f93db8a73b47fdab011be5ea484dc4b6a13a
+    printed: {band: [142, 150], face: 10, lot: 1000, pe: [16.38, 17.31], split: [49.81, 15.16, null], anchor: 2025-11-18, opens: 2025-11-19, closes: 2025-11-21, exchanges: [BSE]}
+  - slug: msafe-equipments
+    split: sme
+    url: "https://serencapital.in/downloads/offer_documents/Price%20band%20ad%20-%20Msafe%20Equipments%20Limited.pdf"
+    sha256: 26bc8a906ba3cfdbb00c586a00ad7780e057366ae04c5908b61bb3f273002a43
+    printed: {band: [116, 123], face: 10, lot: 1000, pe: [14.27, 15.13], split: [49.82, 15.17, null], anchor: 2026-01-27, opens: 2026-01-28, closes: 2026-01-30, exchanges: [BSE]}
+  - slug: sampark-india
+    split: sme
+    url: "https://www.bseindia.com/downloads/ipo/Price%20Band%20Ad_Sampark_Layout_Final_290620261808.pdf"
+    sha256: f0a281e97fd8f427a6a9e5d7086ae59b7c1085d960a4184ea3fffa12e511cc87
+    printed: {band: [80, 84], face: 10, lot: 1600, pe: [8.24, 8.65], split: [49.82, 15.13, null], anchor: 2026-06-29, opens: 2026-06-30, closes: 2026-07-02, exchanges: [BSE]}
