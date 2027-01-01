@@ -12,7 +12,7 @@ IPO Working and IC Note are Confidential: they stay in `data/private/` and no fi
 | Run | Inputs | Scored against | Reproducible by |
 | --- | --- | --- | --- |
 | **A. Bank package** | The official input package for Tonbo (RHP, the English and Jansatta price band ads as scans, anchor intimation letter, two NSE filings, rating rationale), all filed as Confidential, and the bank's exposure summary and commitment ledger | The bank's expected IPO Working and IC Note, entered value by value as an answer key (`eval_gold.py --expected`) | Team only (the package is Confidential) |
-| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `80cc87fa18de8724`) |
+| **B. Public demo** | The Public Tonbo documents in `data/raw/` (RHP, DRHP, English and Jansatta price band ads, the anchor letter and a scanned copy of it) and the bank files in `data/simulated/`, labelled Simulated data | The team's hand-labelled gold set `data/gold/tonbo_gold.yaml`: 31 values, each confirmed against the RHP with page and box | Anyone: `make demo` (seed fingerprint `1928a73c7e116b93`) |
 
 Both runs use the same code and the same Docker image: SQLite, the `mock` LLM provider replaying recorded
 answers (no network during the run), LibreOffice headless to recalculate the workbook, Tesseract for scanned
@@ -89,7 +89,8 @@ rows, so the limits tables fill. On 18 Dec it was re-frozen as `0e97fc4bd82b0a34
 the strengths and strategies are read as the RHP's own headings, and the simulated exposure summary lists each
 holding. On 28 Dec it was re-frozen as `80cc87fa18de8724` (two loads on SQLite; not repeated on PostgreSQL): the
 widened readers (§5.1) read more fields, and the two AI sections were recorded again, because their request lists more
-values. No reading of a gold-set field changed, so the gold-set scores below still hold. Gold set:
+values. On 1 Jan 2027 it was re-frozen as `1928a73c7e116b93` (one load on SQLite): four total tax values are now added up from
+their printed parts (§5.1); nothing else changed. No reading of a gold-set field changed, so the gold-set scores below still hold. Gold set:
 30 / 31 correct (97%) and 30 / 30 cited on the gold page and box (100%). The one missing value is the
 issuer-reported revenue growth (§5, case 3).
 
@@ -182,10 +183,50 @@ Four of the 14 wrong values of test 2 are figures stored where the RHP prints no
 - **After fixing what each run showed,** the nine of test 2 score 1,431 of 1,483 (2 wrong, 6 flagged, 44 not found), and
   the nine of test 1 1,127 of 1,133 (none wrong). That is no evidence for a new company: the code has now seen them. The
   two still wrong are the "Prof." and the cash flow printed two ways.
-- **The code in this repository is newer than test 2.** It has the fixes above, which no blind test has measured, and no
-  unopened RHP is left (`data/bench/manifest.yaml`): the next blind test needs RHPs from outside these lists.
-- **The Tonbo demo was reloaded with this code** on 1 Jan 2027 (once, on SQLite): the same fingerprint
-  `80cc87fa18de8724`, and all 418 fields, 233 metrics, 13 policy checks and 25 open exceptions as in the load of 28 Dec.
+- **The code in this repository is newer than test 2.** It has the fixes above and those of 1 Jan 2027 below, which no
+  blind test on RHPs has measured, and no unopened RHP is left (`data/bench/manifest.yaml`): the next blind test needs
+  RHPs from outside these lists.
+- **The Tonbo demo was reloaded with this code** on 1 Jan 2027 (once, on SQLite). Against the load of 28 Dec, four of 418
+  fields changed: total tax for FY24, FY25, FY26 and the three months to June 2026, before Not available and now added
+  up. Their four Missing field exceptions closed (25 open to 21). All 233 metrics and 13 policy checks are the same. The
+  fingerprint is now `1928a73c7e116b93`.
+
+**Five definitions widened (1 Jan 2027).** Most of the 44 values still not found were not misread: the RHP prints them in
+parts or under another name. The team lead approved five rules (design §14.1). Each such value carries a note, "added up:
+no total is printed" or "printed as “…”", on the review screen and in the Excel's Inputs sheet.
+
+| After the change, on RHPs the code has seen | Before | After |
+| --- | --- | --- |
+| The nine of test 2 | 1,431 / 1,483; 2 wrong, 6 flagged, 44 not found | 1,475 / 1,483; 2 wrong, 6 flagged, 0 not found |
+| The 27 other RHPs with a key | 3,985 / 4,004; 0 wrong, 17 flagged, 2 not found | the same |
+
+- This is no evidence for a new company: these are the RHPs the rules were written for. It shows that nothing right was
+  lost.
+- A total is added up only where the same statement proves it in that column (total liabilities against total assets less
+  equity, tax against profit before and after tax, other equity against total equity), so a wrong sum is refused.
+- On 150 RHPs and DRHPs, 333 values were gained. The 294 added-up ones all agree with the other lines of their accounts.
+  Two wrong values were found and corrected this way: Arisinfra's other equity at March 2022 and 2023, where one part had
+  been stored as the whole.
+
+**Price band ads (1 Jan 2027).** The price band, lot size and printed P/E stand only in the price band ad, and until now
+the rules had been tried on two companies' ads. They were widened on nine public ads and then, frozen, run once on nine
+others that nobody had opened (`data/bench/ads.yaml`, `scripts/bench_ads.py`). The keys of the nine were typed from
+pictures of the printed ads before the output was looked at:
+
+| First run, rules unchanged | Right | Wrong | Not found |
+| --- | --- | --- | --- |
+| **Nine unopened Mainboard ads** | **114 / 123 (93%)** | 0 | 9 |
+| Three SME ads | 29 / 36 (81%) | 0 | 7 |
+
+- **The price band, face value and lot size were right in all 12.** The 16 not found were printed P/Es in two other
+  wordings, investor splits, an anchor date, a listing date and one exchange. All are read since the fixes.
+- **One key is counted as right although its order differed:** Integris prints "NSE and BSE", and our key had them the other
+  way round. The app compares exchanges as a set.
+- **The three SME ads were not fully blind:** their price band and lot size had been seen in a search result. The rules were
+  not changed for them before the run.
+- **A fault the first SME ad showed:** an SME issue's smallest bid is two lots ("a minimum of 12,000 equity shares and in
+  multiples of 6,000"). The app had read 12,000 as the lot; it now reads 6,000.
+- **Scanned ads** go through OCR and were not part of this test.
 
 The rest of this section describes the earlier test, of 28 Dec.
 
@@ -233,12 +274,12 @@ strategies are in no answer key: they were read by eye, and that found faults th
 What still does not read, each shown as Not available or raised as an exception, never guessed:
 
 - **What an RHP does not print:** price band, lot size, printed P/E and the employee discount come from the price band
-  ad, and only Tonbo's and APPL's ads have been tried.
+  ad, so they stay Not available until the ad is uploaded.
 - **Profit attributable to the owners** where it is printed nowhere (13 of the 58 documents read before the
   second check).
 - **Ratings in a table** whose dates and grades cannot be paired from the text: a note names the page.
 - **Contents pages or statements that are pictures,** on a machine without Tesseract.
-- **SME issues, banks and lenders:** not tested.
+- **RHPs of SME issues, banks and lenders:** not tested (of SME issues, only four price band ads).
 
 ## 6. Productivity: method
 

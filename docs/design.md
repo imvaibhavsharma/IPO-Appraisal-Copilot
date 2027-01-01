@@ -683,6 +683,19 @@ Public sources show useful test material: the offer size changed between the DRH
   highest and lowest P/E match the RHP's own summary is used, else the consolidated one, and a note says so. Names and
   figures cut over two printed lines are joined by their position. The industry is the RHP's own description of the
   company, not of its parent or its customers.
+- **Values printed in parts or under another name (1 Jan 2027, approved by the team lead).** Five rules, each labelled on the
+  value (`field_candidates.note`, shown on the review screen and in the Inputs sheet): (1) total tax is current plus deferred
+  tax (and the lines beside them) where no total is printed; (2) "partners' capital" is the equity share capital of a company
+  that was a partnership; (3) total liabilities and other equity are added up from their parts where no total is printed;
+  (4) EBITDA "excluding other income" is used where it is the only EBITDA in the document; (5) "trade and unbilled receivables"
+  are the trade receivables where no line has them alone. A sum (`s4_extract/added_up.py`) is stored only in the columns where
+  the same statement proves it (profit before tax less the parts is the profit after tax; total assets less equity; total
+  equity), its raw text is the printed parts and its box is drawn round them. A printed total always wins.
+- **Price band ads (1 Jan 2027).** The ad's rules accept the wordings of 21 other companies' ads. The rupee sign may be missing
+  from the figure's own text run. A band whose cap is below the floor, or above 120% of it (SEBI ICDR), is an issue and not a
+  value. The lot size is the figure bids are made in multiples of: an SME issue's minimum bid is two lots. An SME ad's
+  "individual investors" share is not stored as the retail share, because they bid for at least two lots; whether to treat the
+  two as the same is open.
 - **Sanity checks and exports (28 Dec 2026).** Five plausibility checks (for example, a peer's printed P/E against its own
   price and EPS) now run on every case. In the Excel working, the split of the non-institutional portion into two
   categories follows the desk's formulas when that portion is 15%, and the two-thirds and one-third rule otherwise.

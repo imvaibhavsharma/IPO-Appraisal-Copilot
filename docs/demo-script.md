@@ -11,7 +11,7 @@ recommends. Every number has a source a judge can click.
 
 1. Start Docker Desktop. Put the Tonbo PDFs in `data/raw/tonbo/` (never in git; see `data/sources.yaml`).
 2. `docker compose up -d --build`, then `make demo`. It takes nine to twelve minutes on PostgreSQL and ends with
-   `fingerprint 80cc87fa18de8724 (as expected)` and a summary of the case (measured on SQLite). A
+   `fingerprint 1928a73c7e116b93 (as expected)` and a summary of the case (measured on SQLite). A
    different fingerprint means an input or the code changed: stop and check before presenting.
 3. Frontend: `cd frontend && npm install && npm run dev`. With no `frontend/.env` it calls the live API. The sign-in
    page lists the four demo roles: click one. Switch or sign out later from the top bar (or set `VITE_DEMO_USER` to an

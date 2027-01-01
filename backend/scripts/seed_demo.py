@@ -58,7 +58,7 @@ def uid(*parts: str) -> uuid.UUID:
 
 
 DEMO_CASE_ID = uid("case", "tonbo")
-FINGERPRINT = "80cc87fa18de8724"                     # what this commit's code gives on the Tonbo inputs
+FINGERPRINT = "1928a73c7e116b93"                     # what this commit's code gives on the Tonbo inputs
 USERS = {   # key: (name, role, clearance)
     "analyst": ("Demo Analyst", "Analyst", "Internal"),
     "reviewer": ("Demo Reviewer", "Reviewer", "Confidential"),

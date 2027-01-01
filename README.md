@@ -58,7 +58,7 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 | Policy compliance (15%) | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's |
 | Output completeness (10%) | **20 / 22 sections (91%)** | A section counts only if it is present and prints no gap. The 2 gaps are stated in the report (§2, §5) |
 | Productivity (10%) | **296 s** for one full run, upload to outputs; **2.7 s** to regenerate after a reviewer input | The system's time is measured. The timed manual baseline is reported separately; no percentage saving is claimed |
-| Usability and audit (10%) | Scripted walkthrough and **1,591 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
+| Usability and audit (10%) | Scripted walkthrough and **1,641 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
 
 **Matched against the bank's expected files, cell by cell** (layout and values; evaluation report §2.1):
 
@@ -73,6 +73,8 @@ two tests of nine, the first run read **2,498 of 2,616 printed values correctly 
 the rest as conflicts or Not available. That is after correcting slips in our own answer keys: with the keys as first
 made it is 92.3%, and the report shows both. The same test gave 88.5% on 28 Dec, and the code of 18 Dec read 14%. The
 keys and the benchmark are in this repository ([`data/bench`](data/bench), [`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
+On nine price band ads it had never seen, the first run read **114 of 123 facts, none wrongly**, with every price band and
+lot size right (1 Jan 2027, [`scripts/bench_ads.py`](scripts/bench_ads.py)).
 
 A separate check on the public documents, against our own hand-labelled key of 31 values confirmed against the
 RHP page by page ([`data/gold/tonbo_gold.yaml`](data/gold/tonbo_gold.yaml)): **30 / 31 correct**. The one missing
@@ -389,7 +391,7 @@ make demo                         # loads the Tonbo demo case once (prints a fin
 
 Without `make`: `docker compose run --rm -v ./data:/data:ro api sh -c "alembic upgrade head && python scripts/seed_demo.py --data /data"`.
 The Tonbo PDFs are not in git: put them in `data/raw/tonbo/` first (sources in [`data/sources.yaml`](data/sources.yaml)).
-The load is reproducible: with the mock AI it prints the fingerprint `80cc87fa18de8724`.
+The load is reproducible: with the mock AI it prints the fingerprint `1928a73c7e116b93`.
 `docker compose down -v` drops the database to start again.
 
 **3. The review screens:**
@@ -436,7 +438,7 @@ GPU server is the production path.
 
 ```bash
 cd backend
-pytest -q                         # 1,591 passed, 2 skipped (about 6 minutes)
+pytest -q                         # 1,641 passed, 2 skipped (about 6 minutes)
 ruff check .                      # lint
 ```
 
@@ -522,8 +524,8 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 **Known limits, stated plainly:**
 
 - **Not every RHP reads in full.** On unseen Mainboard RHPs about 4% of the printed values are not read or need a
-  reviewer, and 0.7% are read wrongly (evaluation report §5.1). SME issues, banks and lenders are not tested. The price
-  band comes from the price band ad, and only two companies' ads have been tried.
+  reviewer, and 0.7% are read wrongly (evaluation report §5.1). RHPs of SME issues, banks and lenders are not tested. The
+  price band, lot size and printed P/E come from the price band ad, which has to be uploaded too.
 - **Sign-in is a demo role picker,** not the bank's identity provider (Entra ID or Cognito). Roles, clearance and
   masking are enforced on every screen; only the identity source changes.
 - **No job queue yet.** Runs execute inside the API process (`QUEUE_BACKEND=inline`); production needs a queue and
@@ -537,8 +539,8 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 
 - **Phase 2, pilot inside the bank:** the bank's model server or Azure OpenAI tenant, a queue and worker, the bank's
   sign-in, run alongside the manual process with the DCM desk.
-- **Phase 3, breadth:** SME issues and lenders, price band ads of more companies, the bank's data feeds instead of
-  files.
+- **Phase 3, breadth:** SME issues and lenders, scanned price band ads of more companies, the bank's data feeds instead
+  of files.
 - **Phase 4, extend:** a pipeline radar from new filings, post-listing stop-loss and lock-in alerts.
 
 ## Team
