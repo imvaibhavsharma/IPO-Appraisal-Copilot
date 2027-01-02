@@ -205,7 +205,8 @@ def run_extraction(session: Session, storage: Storage, case_id: Any, *, llm_prov
                 out.table_candidates += len(table_reader.store_candidates(session, case_id, doc, read))
                 out.issues += [f"{doc.file_name} p{i.page_index}: {i.field_name}: {i.reason}" for i in read.issues]
                 read_pages.update({c.page_index: only for c in read.candidates})
-            kpi_pages = kpi_table.kpi_pages((p.page_index, p.words) for p in text_pages if p.section in kpi_table.SECTIONS)
+            kpi_pages = kpi_table.kpi_pages((p.page_index, p.words) for p in text_pages
+                                            if kpi_table.may_print_kpis(p.section, p.words))
             if kpi_pages:                                  # printed KPIs (ROE, ROCE): not re-read by the vision reader
                 read = kpi_table.read_kpi_tables(extract_tables(data, kpi_pages), found, issuer=issuer, units=units, own=own)
                 out.table_candidates += len(table_reader.store_candidates(

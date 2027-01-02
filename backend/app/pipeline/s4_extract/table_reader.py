@@ -93,7 +93,7 @@ from app.pipeline.s5_validate.normalise import (
     unit_multiplier,
 )
 
-CODE_VERSION = "table_reader.9"
+CODE_VERSION = "table_reader.10"
 log = logging.getLogger(__name__)
 ACTOR = "system:s4_extract"
 _CATALOGUE = Path(__file__).resolve().parents[2] / "catalogue"
@@ -175,6 +175,9 @@ _CANONICAL = [(re.compile(pattern), to) for pattern, to in (
     (r"\(\s*(?:see|refer)\s+(?:to\s+)?notes?\b[^()]*(?:\([a-z\d]{1,3}\)[^()]*)*\)", " "),      # "(see Note (c) below)"
     (r"(?<=\S)\s+(?:(?:material|significant|summary(?: of)?)\s+)*accounting polic.*$", ""),     # the line below the last one
     (r"\btotal\s*[-–:]\s*(?=[a-z])", "total "),                          # "Total - non-current liabilities"
+    (r"\bre\s?-\s?(?=stated\b)", "re"),                                # "Re-stated Profit" (Bharti Hexacom)
+    (r"/\s*\(\s*(increase|decrease)(?=\s+in\b)", r"/(\1)"),             # a bracket never closed (Vraj)
+    (r"\s\d{1,2}\s?\([a-z]\)\s+to\s+\d{1,2}\s?\([a-z]\)$", ""),         # "Total Expenses 4(a) to 4(g)" (Karbonsteel)
     (r"\b(?:restated|the)\b", " "),
     (r"\(?\bloss(?:es)?\)?\s*/\s*\(?(profit|earnings?|gain|income)s?\b\)?", r"\1"),
     (r"\b(profit|earnings?|gain|income)s?\s*/?\s*\(\s*loss(?:es)?\s*\)", r"\1"),
@@ -702,6 +705,8 @@ def _only_parts(rows: list[Row], fields: dict[int, tuple[str, ...]], row_labels:
     return out
 
 
+_ATTRIBUTABLE = re.compile(r"\battributable to\b")
+_MINORITY_LINE = re.compile(r"\bnon-controlling\b|\bminority\b")
 _PLAIN_TOTAL = re.compile(r"(?:sub[\s-]?)?total(?: \(?[a-e]\)?)?")     # "Total A" (Indo Farm)
 
 
@@ -770,6 +775,13 @@ def _wordless_totals(rows: list[Row], found: list[dict[str, int]], row_labels: R
         i = next((i for i in range(top + 1, len(rows)) if any(rows[i].cells) and (
             not rows[i].label or _PLAIN_TOTAL.fullmatch(split_label(canonical_label(rows[i].label))[0]))), 0)
         first = top if held[top] and heading.search(canonical_label(rows[top].label)) else top + 1
+        inner = next((k for k in range(first + 2, i) if not found[k] and any(rows[k].cells) and adds_up(rows[first:k], rows[k])
+                      and _ATTRIBUTABLE.search(canonical_label(rows[k].label))), None)
+        if inner:                                          # "Equity attributable to owners" before the minority's line (Rashi)
+            if not any(keys.keys() & over for keys in found[i + 1:]) and adds_up(rows[inner:i], rows[i]) \
+                    and all(_MINORITY_LINE.search(canonical_label(r.label)) for r in rows[inner + 1:i] if any(r.cells)):
+                found[i][key] = 0
+            continue
         if any(keys.keys() & over for keys in found[i + 1:]):
             continue                                       # one of its parts stands below it: a part of the whole only
         if i and all(keys.keys() <= over for keys in found[first + 1:i]) and adds_up(rows[first:i], rows[i]):
@@ -1483,7 +1495,7 @@ def read_table(table: Table, statements: Iterable[BasisStatement], *, row_labels
             keys, only_columns = ("financial.total_assets",), set(plain)
         elif not keys and i in only_parts:
             keys, only_columns = (only_parts[i][0],), only_parts[i][1]
-        if another_basis(row):
+        if another_basis(row) or statement == "other_financial_information" and any(_OPENING_GROUP.search(g) for g in row.groups):
             continue
         printed_unit = find_unit(row.label) or (unit_column and find_unit(row.cells[unit_column - 1])) or table.unit
         for key in keys:
@@ -1624,6 +1636,8 @@ def another_basis(row: Row) -> bool:
     return any(_ANOTHER_BASIS.search(g.lower()) for g in row.groups)
 
 
+# "Net debt (opening)": the year before's figures (Bharti Hexacom)
+_OPENING_GROUP = re.compile(r"\(\s*opening\s*\)|^opening\b", re.I)
 _CARVED_OUT = re.compile(r"\bcarved?[\s-]*out\b[^.]{0,60}\b(?:statements?|balance\s+sheet|assets\s+and\s+liabilities)\b", re.I)
 
 
@@ -1671,6 +1685,25 @@ _FIGURES_OF = re.compile(
     r"((?:(?!(?:and|of|for|as|our|the)\b)[^\W_][\w&.’'()-]* ){1,7}?)(?:private |pvt\.? )?(?:limited|ltd)\b", re.I)
 
 
+# "The financial details of TCIL for the financial years ... are as follows" (Bharti Hexacom, on a shareholder);
+# "For MPHPL: Reconciliation of Equity Share Capital to Net worth for MPHPL" (Ventive, on a subsidiary)
+_SHORT_NAME = re.compile(r"\b(?i:financial\s+(?:details|information|performance|results)|net\s?worth|ebitda"
+                         r"|for\s+\w[\w&. ]{1,12}:.{0,120}?)"
+                         r"\s+(?i:of|for)\s+([A-Z][A-Z&]{2,9})\b(?!\s+(?:Limited|LIMITED|Ltd))")
+_NOT_A_NAME = frozenset("EBITDA EBIT EBITDAM PAT PBT ROE ROCE RONW NAV EPS KPI KPIS IPO INR USD GAAP IND CAGR MSME OUR THE RHP "
+                        "DRHP SEBI ICDR FYE".split())
+
+
+def _short_named(text_above: str, issuer: str | None) -> str | None:
+    """The short name in capitals the lines right above a table say its figures are of, when it cannot be the issuer's: one
+    that opens with the issuer's own first letter, or is a word of its name, may be."""
+    lines = [line.strip() for line in text_above.split("\n") if line.strip()][-4:]
+    names = [n for n in _SHORT_NAME.findall(" ".join(lines)) if n not in _NOT_A_NAME]
+    if not names or not issuer:
+        return None
+    return names[-1] if names[-1][0] != issuer.strip()[:1].upper() and names[-1].lower() not in issuer.lower() else None
+
+
 def another_company(text_above: str, issuer: str | None) -> str | None:
     """The company named in the lines above a table when it is not the issuer: a prospectus may also print the accounts
     of a subsidiary, or a listed peer's indicators. Only a line that is nothing but one company's name counts, not a
@@ -1685,7 +1718,7 @@ def another_company(text_above: str, issuer: str | None) -> str | None:
              and not m.group(1).startswith("of ") and all(_NAME_WORD.match(w) for w in m.group(1).split())
              and not re.search(r"\b(?:limited|ltd)\b", m.group(1), re.I)]
     if not (own and names and (named := _name_words(names[-1]))):
-        return None
+        return _short_named(text_above, issuer)
     if not named & own:
         return names[-1]
     # "Stanley Retail Limited" right above the table, in the prospectus of Stanley Lifestyles Limited: a subsidiary. A name
@@ -1819,7 +1852,21 @@ def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *
                 replace(c, notes=(*c.notes, source)) if c.unit_as_printed == t.unit else c for c in read.candidates
             ]
         out.extend(read)
+    _only_the_closing_cash(out)
     return out
+
+
+_BANK_TOO = re.compile(r"\bbank balances?\b(?!.*\bcash equivalent)")
+
+
+def _only_the_closing_cash(out: ReadResult) -> None:
+    """"Cash and bank balances", the one line an old layout of the balance sheet has (Karbonsteel), may hold deposits
+    that are no cash equivalents. It is kept as the cash and cash equivalents only where the cash flow statement ends
+    on the same figure on that day."""
+    closing = {(c.period.end, c.basis, c.value) for c in out.candidates if c.field_name == "financial.cash_closing"}
+    out.candidates = [c for c in out.candidates if c.field_name != "financial.cash_and_equivalents"
+                      or not any("the cash flow statement ends" in n or _BANK_TOO.search(canonical_label(n)) for n in c.notes)
+                      or (c.period.end, c.basis, c.value) in closing]
 
 
 def dedupe_key(checksum: str, c: TableCandidate, code_version: str = CODE_VERSION) -> str:

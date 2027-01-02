@@ -68,7 +68,7 @@ from app.pipeline.s4_extract.table_reader import (
 )
 from app.pipeline.s5_validate.normalise import NumberKind, parse_number, parse_period, unit_multiplier
 
-CODE_VERSION = "kpi_table.7"
+CODE_VERSION = "kpi_table.8"
 SECTIONS = frozenset({"Offer document summary", "Basis for offer price", "Other financial information", "Our business",
                       "Regulatory disclosures"})
 ROE, ROCE, EBITDA = "financial.roe_printed", "financial.roce_printed", "financial.ebitda"
@@ -78,9 +78,11 @@ _GROWTH = r"(?:(?:year on year|yoy|y o y|annual) )?growth"
 _OWNERS = (r"(?: of (?:our )?company)?(?: attributable to (?:equity )?(?:share ?holders?|owners?|holders?)"
            r"(?: of (?:our |parent |holding )*(?:company|parent|group))?)?")
 LABELS = {                                              # field -> the whole label, brackets and units aside
-    ROE: re.compile(r"(?:reported )?(?:return on (?:average )?(?:total )?equity|roa?e)(?: ratio)?(?: roa?e)?"
+    ROE: re.compile(r"(?:reported )?(?:return on (?:average )?(?:total )?equity|roa?e(?: return on (?:average )?equity)?)"
+                    r"(?: ratio)?(?: roa?e)?"
                     r"(?: based on average equity)?"),
-    ROCE: re.compile(r"(?:return on (?:average )?capital employed|roa?ce)(?: ratio)?(?: roa?ce)?"),
+    ROCE: re.compile(r"(?:return on (?:average )?capital employed|roa?ce(?: return on (?:average )?capital employed)?)"
+                     r"(?: ratio)?(?: roa?ce)?"),
     EBITDA: re.compile(rf"{_EBITDA}(?: {_EBITDA})?"),
     "financial.net_worth": re.compile(rf"(?:total |closing )?net ?worth{_OWNERS}"),
     "financial.revenue_growth_issuer_reported": re.compile(
@@ -95,10 +97,12 @@ _NOT_GIVEN = re.compile(r"n\s?\.?\s?[a/]\.?\s*(?:[*#^&@†‡]|\(?\d{1,2}\)?|\s)
 _UNITS_HEADER = re.compile(r"(?:units?|unit of measure(?:ment)?|uom)(?: (?:in|rs|inr|millions?|lakhs?|lacs?|crores?))*")
 # a column that is neither a period nor the name of someone else
 _SIDE_COLUMN = re.compile(r"(?:units?|unit of measure(?:ment)?|uom|notes?(?: no\.?)?|s(?:r|l)?\.? ?no\.?|particulars?|metrics?"
-                          r"|kpis?|parameters?|key performance indicators?|description|formula|definition|cagr.*|change.*"
+                          r"|kpis?|parameters?|key performance indicators?|description|formula|definition"
+                          r"|(?:information and )?explanations?|remarks?|cagr.*|change.*"
                           r"|growth.*|variance.*|%.*)?")
 
 
+_RATIOS_TITLE = re.compile(r"\bstatement\s+of\s+(?:\w+\s+){0,2}accounting\s+ratios?\b", re.I)
 _LETTER = r"(?:\d{1,2}|[a-z]|[ivx]{1,5})"
 _MARKER = re.compile(rf"[(\[]\s*{_LETTER}(?:\s*[+/*×,&–-]\s*{_LETTER})*\s*[)\]]")      # "(9)", "(a)", "(19,21)", "(A + B - C)"
 _FORMULA = re.compile(rf"[(\[]\s*{_LETTER}\s*=")                                       # "(D = A + B - C)", "(P = E / (O + N"
@@ -142,6 +146,15 @@ def _field_for(label: str) -> str | None:
     if len(hits) == 1:
         return hits[0]
     return None if hits else "ronw" if RONW.fullmatch(label) else "ebitda_alone" if EBITDA_ALONE.fullmatch(label) else None
+
+
+def may_print_kpis(section: str | None, words: Iterable[tuple]) -> bool:
+    """A page of the sections that print indicators, or the annexure of accounting ratios that an SME issuer has among its
+    restated statements ("RESTATED STATEMENT OF MANDATORY ACCOUNTING RATIOS", Karbonsteel), known by its title."""
+    if section != "Restated financial information":
+        return section in SECTIONS
+    top = " ".join(w[4] for w in sorted(words, key=lambda w: (w[5], w[6], w[7]))[:60])
+    return _RATIOS_TITLE.search(top) is not None
 
 
 def kpi_pages(pages: Iterable[tuple[int, Iterable[tuple]]]) -> tuple[int, ...]:

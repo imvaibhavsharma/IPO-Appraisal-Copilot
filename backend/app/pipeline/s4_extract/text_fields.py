@@ -73,7 +73,7 @@ from app.models.field_candidate import FieldCandidate
 from app.models.page import Page
 from app.pipeline.s5_validate.normalise import NumberKind, parse_date, parse_number
 
-CODE_VERSION = "text_fields.7"
+CODE_VERSION = "text_fields.8"
 ACTOR = "system:s4_extract"
 Box = tuple[float, float, float, float]
 
@@ -261,6 +261,7 @@ def _name(raw: str) -> str:
     """A name printed in capitals on the cover is stored in title case ("TONBO IMAGING INDIA LIMITED" ->
     "Tonbo Imaging India Limited"); the raw text keeps the capitals."""
     raw = re.sub(r"\s+", " ", raw).strip()
+    raw = re.sub(r"^[^()]*\)\s+(?=\S)", "", raw)             # "view the RHP) VRAJ IRON AND STEEL LIMITED": a bracket's end
     if len(raw.split()) > 12:
         raise Refused(f"not a company name: {raw[:120]!r}")
     if raw != raw.upper():
@@ -690,12 +691,15 @@ RULES: tuple[Rule, ...] = (
     # The same rows where the timetable runs over a page or prints others between them.
     Rule("timetable.refund", _OFFER_DOCS | _AD, None,
          _rx(rf"(?:Initiation\s+of\s+(?:Allotment\s?/\s?)?Refunds?|Unblocking\s+of\s+funds)\b[^.]{{0,160}}?"
-             rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<refund>{DATE})", re.I),
-         (Output("issue.refund_date", "refund", _date),), if_missing=True, in_a_row=True),
+             rf"(?:(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<refund>{DATE})"
+             rf"|(?P<refund_bare>{DATE})(?=\s+Credit\s+of\s+(?:the\s+)?Equity\s+Shares))", re.I),
+         (Output("issue.refund_date", "refund", _date), Output("issue.refund_date", "refund_bare", _date)),
+         if_missing=True, in_a_row=True),
     Rule("timetable.listing", _OFFER_DOCS | _AD, None,
          _rx(rf"Commencement\s+of\s+trading(?:\s+of\s+(?:the\s+)?Equity\s+Shares(?:[^.]{{0,60}}?on\s+(?:the(?:\s+Stock\s+Exchanges?)?|BSE|NSE))?)?"
              rf"(?:\s?\(?T\s?\+\s?\d\)?)?{_MARKS}\s+"
-             rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A})(?P<listing>{DATE})", re.I),
+             rf"(?:On\s+or\s+(?:about|around|before),?\s+{_WEEKDAY}|{_ON_A}|(?<=\bExchange\s)|(?<=\bExchanges\s))"
+             rf"(?P<listing>{DATE})", re.I),
          (Output("issue.listing_date", "listing", _date),), if_missing=True, in_a_row=True),
     # The cover's header row "REGISTERED OFFICE | CORPORATE OFFICE | CONTACT PERSON | TELEPHONE AND E-MAIL |
     # WEBSITE" followed by the cells in that order: the first address, up to its "India" and the PIN that may follow it
@@ -780,7 +784,8 @@ RULES: tuple[Rule, ...] = (
              + _EXCHANGES_NAMED, re.I),
          (Output("issue.listing_exchanges", "ex", _exchanges),), if_missing=True),
     Rule("cover.brlms", _OFFER_DOCS, _COVER,
-         _rx(rf"(?i:BOOK\s+RUNNING\s+LEAD\s+MANAGERS?\s.{{0,200}}?{_CONTACT})\s+(?P<brlms>.{{5,4000}}?)\s+(?i:{_REGISTRAR_TITLE})"),
+         _rx(rf"(?i:(?:BOOK\s+RUNNING\s+LEAD\s+MANAGERS?\s|\bBRLMS?\s+(?=NAMES?\s+OF\s)).{{0,200}}?{_CONTACT})\s+(?P<brlms>.{{5,4000}}?)\s+"
+             rf"(?i:{_REGISTRAR_TITLE})"),
          (Output("issue.brlms", "brlms", _lead_managers, cite=("names",)),)),
     # The name over its contact row: "BOOK RUNNING LEAD MANAGER GYR Capital Advisors Private Limited Contact Person
     # Telephone and Email ..." (Sunshine Pictures).
@@ -901,6 +906,15 @@ RULES: tuple[Rule, ...] = (
          (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),
           Output("shareholding.promoter_pre_shares", "held", _count, cite=("label", "held"), base_unit="shares")),
          check=_same_shares_check),
+    # Where the pattern gives promoters and their group apart, the total of both, before the offer: "Total Promoters &
+    # Promoters Group (A +B) 22,00,00,000 100.00 22,00,00,000 [●]" (Mukka).
+    Rule("capital.promoters_total", _OFFER_DOCS, frozenset({"Capital structure"}),
+         _rx(rf"(?P<label>Total\s+Promoters?\s+(?:and|&)\s+Promoters?[’']?\s+Group(?:\s+(?:Shareholding|Holding))?)\s*"
+             rf"(?:\(\s?A\s?\+\s?B\s?\)\s*)?{_MARKS}\s*"
+             rf"(?P<held>\d[\d,]{{5,}}){_MARKS}\s+(?P<pct>\d{{1,3}}(?:\.\d{{1,2}})?)(?:\s?%)?\s+(?=(?P=held)|{_BLANK})", re.I),
+         (Output("shareholding.promoter_pre_pct", "pct", _pct_cell, cite=("label", "pct"), base_unit="ratio"),
+          Output("shareholding.promoter_pre_shares", "held", _count, cite=("label", "held"), base_unit="shares")),
+         if_missing=True),
 )
 
 # Promoter and promoter group rows of the price band ad's "Pre-Offer and post-Offer shareholding" table: name,
@@ -1559,12 +1573,14 @@ _SIZE_CELL = _rx(
     rf"(?:\s*\([^()]{{0,120}}\))?)?{_DEFINED_AS}"
     rf"(?:,?\s*{_spaced('aggregating')}\s+(?:up\s?to\s+|to\s+)?{_AMOUNT})?", re.I)
 _AMOUNT_CELL = _rx(rf"[\s.,;]*(?:(?:Fresh\s+(?:Issue|Offer)|Offer\s+for\s+Sale)\s+of\s+)?{_AMOUNT}", re.I)
+# the last cell, before "The Offer is being made ..." (Credo)
+_BLANK_CELL = _rx(rf"[\s.,;]*(?P<n>{_BLANK}){_MARKS}(?=\s+The\s+(?i:{_OFFER})\b)")
 OFFER_RULE = "cover.offer_row"
 _SCALE = {"m": 6, "l": 5, "c": 7}
 
 
 def _cell(text: str, pos: int) -> re.Match | None:
-    return next((m for rx in (_NIL_CELL, _SIZE_CELL, _AMOUNT_CELL) if (m := rx.match(text, pos))), None)
+    return next((m for rx in (_NIL_CELL, _SIZE_CELL, _AMOUNT_CELL, _BLANK_CELL) if (m := rx.match(text, pos))), None)
 
 
 @dataclass(frozen=True)

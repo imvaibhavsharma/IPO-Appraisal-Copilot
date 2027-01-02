@@ -168,7 +168,7 @@ fields:
                           under: {heading: "per share", labels: ["diluted", "basic and diluted", "basic/diluted", "diluted per share",
                                                                  "basic and diluted per share", "basic/diluted per share"]}}
   financial.total_assets: {statement: balance_sheet, labels: ["total assets"]}
-  financial.total_equity: {statement: balance_sheet, sum_below: {heading: "^(?:share ?holders?[’'`]?s?[’'`]? )?(?:equity|funds?)(?: ?:)?$", over: [financial.equity_share_capital, financial.other_equity]}, labels: ["total equity", "sub total - equity", "total shareholders' funds",
+  financial.total_equity: {statement: balance_sheet, sum_below: {heading: "^(?:share ?holders?[’'`]?s?[’'`]? )?(?:equity|funds?)(?: ?:)?$", over: [financial.equity_share_capital, financial.other_equity, financial.non_controlling_interests]}, labels: ["total equity", "sub total - equity", "total shareholders' funds",
                                                               "total shareholders funds"]}
   financial.other_equity: {statement: balance_sheet, labels: ["other equity", "other equity - attributable to owners of the company", "other equity-attributable to owners of company",
                                                               "reserves and surplus"]}
@@ -188,7 +188,9 @@ fields:
                                 fallback: [["~trade (?:receivables? )?and unbilled receivables?"]],
                                 another_name: "\\bunbilled\\b"}
   financial.cash_and_equivalents: {statement: [balance_sheet, other_financial_information], stock: true, deducted: true,
-                                   labels: ["cash and cash equivalents"]}
+                                   labels: ["cash and cash equivalents"],
+                                   fallback: [["cash and bank balances", "cash and bank balance"]],   # kept only where the cash flow ends on it
+                                   another_name: "\\bbank balances?\\b"}
   financial.ebitda: {statement: other_financial_information, labels: ["ebitda"]}
   financial.net_worth: {statement: other_financial_information, stock: true, labels: ["net worth", "net worth at the end of the year", "net worth as at the end of the year"]}
   financial.total_borrowings: {statement: other_financial_information, stock: true,
@@ -210,7 +212,7 @@ fields:
   financial.trade_payables_others: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
     right_below: {row: "^(?:trade payables? )?(?:\\(?(?:[a-z]|[ivx]+)\\)? )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) |towards )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others", "towards others", "total outstanding dues to others", "outstanding dues to others", "total outstanding dues of others"]},
-    pattern: "(?:trade payables?:? |enterprises and small enterprises )?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
+    pattern: "(?:trade payables?:? |enterprises (?:and small enterprises )?)?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
   # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
   # says only "used in" is refused
   financial.cfo: {statement: cash_flow, labels: ["net cash from operating activities"],

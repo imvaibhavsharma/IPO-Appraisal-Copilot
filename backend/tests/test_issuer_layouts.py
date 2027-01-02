@@ -1,4 +1,4 @@
-"""Layouts and wordings that the check of 1 January 2027 on unread RHPs showed (docs/evaluation-report.md §5.1): each test
+"""Layouts and wordings that the checks of 1 January 2027 on unread RHPs showed (docs/evaluation-report.md §5.1): each test
 prints the lines of one issuer as its prospectus does, and what must be read, or refused, from them."""
 
 from datetime import date
@@ -9,6 +9,15 @@ import pytest
 from app.models.enums import ReportingBasis
 from app.pipeline.s2_parse.tables import Row, Table, _header_extent, _label_columns, merge_wrapped
 from app.pipeline.s4_extract.eps_note import read_eps_notes
+from app.pipeline.s4_extract.kpi_table import (
+    ROCE,
+    ROE,
+    _SIDE_COLUMN,
+    _field_for,
+    _label_text,
+    may_print_kpis,
+    read_kpi_table,
+)
 from app.pipeline.s4_extract.period_basis import BasisStatement, basis_by_period, basis_disagreements, find_basis_statements
 from app.pipeline.s4_extract.table_reader import (
     another_company,
@@ -397,3 +406,130 @@ def test_an_sme_issue_is_listed_on_the_platform_its_cover_names():
 def test_one_company_written_with_its_legal_form_short_and_in_full():
     assert _text("Bigshare Services Pvt. Ltd.") == _text("Bigshare Services Private Limited")
     assert _text("Pvt Lines Limited") != _text("Private Lines Limited")                       # only the legal form
+
+
+# --- the eight RHPs of the blind test that followed -------------------------------------------------------------------
+@pytest.mark.parametrize("label, field, statement", [
+    ("Re-stated Profit/(Loss) before tax", "pbt", "profit_and_loss"),                                   # Bharti Hexacom
+    ("Re-stated Profit/(Loss) for the period/year", "pat", "profit_and_loss"),                          # Bharti Hexacom
+    ("Total Expenses 4(a) to 4(g)", "total_expenses", "profit_and_loss"),                               # Karbonsteel
+    ("Net increase/(decrease in Cash and Cash Equivalents", "net_cash_flow", "cash_flow"),              # Vraj
+])
+def test_wordings_of_the_second_check(label, field, statement):
+    assert F + field in ranked_fields(label, LABELS, statement)
+
+
+def test_the_debt_at_the_start_of_the_year_is_not_the_debt_at_its_end():
+    """Bharti Hexacom: "Net debt (opening)" and "Net debt (closing)" list the same lines under one column."""
+    def line(label, value, group):
+        r = row(label, value)
+        r.groups = [group]
+        return r
+    rows = [line("Cash and cash equivalents", "1,234.00", "Net debt (opening)"),
+            line("Cash and cash equivalents", "867.00", "Net debt (closing)")]
+    got = read_table(table(rows, OTHER, columns=("As at March 31, 2026",)), STATEMENTS).candidates
+    assert D("1234") * 10**6 not in {c.value for c in got}
+
+
+@pytest.mark.parametrize("above, named", [
+    ("The financial details of TCIL for the financial years 2023, 2022 and 2021 are as follows:", "TCIL"),          # Bharti
+    ("For MPHPL:\nReconciliation of Equity Share Capital to Net worth for MPHPL", "MPHPL"),                         # Ventive
+])
+def test_a_table_of_a_company_called_by_its_short_name(above, named):
+    assert another_company(above, "Hexacom India Limited") == named
+
+
+@pytest.mark.parametrize("above", [
+    "Reconciliation of Net worth for HIL",                                             # may be the issuer's own short name
+    "Reconciliation of restated profit to EBITDA for EBIT and PAT", "Reconciliation of EBITDA for FYE", "Net worth for the year",
+    "The financial details of our Company are as follows:"])
+def test_a_measure_or_the_issuer_is_not_another_company(above):
+    assert another_company(above, "Hexacom India Limited") is None
+
+
+def test_the_sum_of_the_taxes_under_a_name_of_its_own():
+    """Karbonsteel prints current tax, deferred tax and then "Net Current Tax Expenses", their sum."""
+    rows = [row("Profit/(Loss) Before Tax", "1,911.09", "1,269.02"), row("Tax Expense:", "", ""),
+            row("(a) Current tax", "476.49", "312.82"), row("(b) Deferred Tax", "18.67", "13.71"),
+            row("Net Current Tax Expenses", "495.16", "326.53"),
+            row("Profit/(Loss) for the Year", "1,415.93", "942.49")]
+    assert read(rows, "total_tax_expense") == [D("495.16"), D("326.53")]
+    rows[4] = row("Net Current Tax Expenses", "400.00", "300.00")                       # not their sum: nothing is taken
+    assert not read(rows, "total_tax_expense")
+
+
+def test_the_equity_is_the_subtotal_after_the_minority_not_the_one_before_it():
+    """Rashi: "Equity attributable to owners", "Non-controlling interest", "SUB-TOTAL (A)"."""
+    rows = [row("EQUITY AND LIABILITIES", "", ""), row("EQUITY", "", ""), row("Equity share capital", "208.90", "208.90"),
+            row("Other equity", "6,760.00", "5,560.00"),
+            row("EQUITY ATTRIBUTABLE TO OWNERS OF THE COMPANY", "6,968.90", "5,768.90"),
+            row("Non-Controlling interest", "13.78", "14.39"), row("SUB-TOTAL (A)", "6,982.68", "5,783.29"),
+            row("LIABILITIES", "", ""), row("Trade payables", "100.00", "90.00")]
+    assert read(rows, "total_equity", BALANCE) == [D("6982.68"), D("5783.29")]
+
+
+def test_cash_and_bank_balances_are_the_cash_only_where_the_cash_flow_ends_on_them():
+    """Karbonsteel's balance sheet has no other cash line; elsewhere the line also holds deposits."""
+    sheet = table([row("Current Assets", "", ""), row("(c) Cash & Bank Balances", "105.12", "94.06")], BALANCE)
+    def cash(end):
+        flows = table([row("Cash and cash equivalents at the end of the year", end, "94.06")], CASH)
+        out = read_tables([sheet, flows], STATEMENTS).candidates
+        return {c.period.end.year: c.value / 10**6 for c in out if c.field_name == F + "cash_and_equivalents"}
+    assert cash("105.12") == {2026: D("105.12"), 2025: D("94.06")}
+    assert cash("60.00") == {2025: D("94.06")}                                         # 45.12 of it is no cash equivalent
+
+
+def test_a_ratio_with_its_name_in_brackets_and_a_column_of_explanations():
+    assert _field_for(_label_text(["ROE (Return on Equity)11"])) == ROE                                     # Credo
+    assert _field_for(_label_text(["ROCE (Return on Capital Employed)10"])) == ROCE
+    assert _field_for(_label_text(["Adjusted ROE (Return on Equity)"])) is None
+    assert _SIDE_COLUMN.fullmatch("information and explanation") and not _SIDE_COLUMN.fullmatch("redington limited")  # Rashi
+
+
+def test_a_cover_with_a_type_of_offer_and_an_offer_for_sale_only():
+    got = text("DETAILS OF THE OFFER Type of Offer Offer for Sale Size Total Offer size Eligibility and Share Reservation among "
+               "QIBs, NIBs and RIBs Offer for Sale Up to 19,634,960 Equity Shares of face value of ₹ 2 each aggregating up to "
+               "₹ [●] million [●] The Offer is being made pursuant to Regulation 6(1) of SEBI ICDR Regulations.")      # Credo
+    assert got["issue.type"] == "ofs" and got["issue.ofs_shares"] == D("19634960") and "issue.fresh_issue_shares" not in got
+
+
+def test_a_name_after_the_end_of_a_bracket_and_a_heading_of_one_lead_manager():
+    """Vraj."""
+    got = text("Book Built Issue (Please use this QR Code to view the RHP) VRAJ IRON AND STEEL LIMITED CORPORATE IDENTITY "
+               "NUMBER: U27101CT2004PLC016701 REGISTERED OFFICE CONTACT PERSON EMAIL AND TELEPHONE WEBSITE",
+               "BRLM Name of BRLM and logo Contact Persons Email and Telephone Aryaman Financial Services Limited Vatsal "
+               "Ganatra/ Deepak Biyani Tel: +91-22-6216 6999 Email: ipo@afsl.co.in REGISTRAR TO THE ISSUE Name of Registrar "
+               "Contact Person Email and Telephone Bigshare Services Private Limited")
+    assert got["issuer.legal_name"] == "Vraj Iron and Steel Limited"
+    assert got["issue.brlms"] == ["Aryaman Financial Services Limited"]
+
+
+def test_a_timetable_of_bare_dates():
+    """Karbonsteel."""
+    got = text("Issue Closes On 11th September, 2025 Initiation of Allotment / Refunds / Unblocking of Funds from ASBA "
+               "Account or UPI ID linked bank account 12th September, 2025 Credit of Equity Shares to Demat accounts of "
+               "Allottees 12th September, 2025 Commencement of trading of the Equity Shares on the Stock Exchange "
+               "15th September, 2025 (1) Our Company",
+               section="General information", index=70)
+    assert (got["issue.refund_date"], got["issue.listing_date"]) == (date(2025, 9, 12), date(2025, 9, 15))
+
+
+def test_promoters_and_their_group_in_one_total():
+    """Mukka: the share pattern gives them apart."""
+    got = text("Total Promoters Shareholding (A) 18,74,87,600 85.22 18,74,87,600 [●] Promoter Group Total Promoters Group "
+               "Shareholding (B) 3,25,12,400 14.78 3,25,12,400 [●] Total Promoters & Promoters Group (A +B) 22,00,00,000 100.00 "
+               "22,00,00,000 [●]", section="Capital structure", index=136)
+    assert got["shareholding.promoter_pre_shares"] == D("220000000") and got["shareholding.promoter_pre_pct"] == 1
+
+
+def test_an_sme_issuers_accounting_ratios_stand_among_its_statements():
+    """Karbonsteel prints its net worth only there."""
+    inside = "Restated financial information"
+    title = words("ANNEXURE – W", "RESTATED STATEMENT OF MANDATORY ACCOUNTING RATIOS", "(Amount in Lakh Rs.)")
+    assert may_print_kpis(inside, title) and not may_print_kpis(inside, words("RESTATED STATEMENT OF PROFIT AND LOSS"))
+    assert may_print_kpis("Basis for offer price", []) and not may_print_kpis("Cover page", title)
+    ratios = table([row("Net Worth (A)", "6,036.97", "4,379.56"), row("Return on Net worth (%) (B/A)", "23.45%", "21.52%")],
+                   "RESTATED STATEMENT OF MANDATORY ACCOUNTING RATIOS", unit="₹ lakh")
+    got = read_kpi_table(ratios, STATEMENTS).candidates
+    worth = {c.period.end.year: c.value for c in got if c.field_name == F + "net_worth"}
+    assert worth == {2026: D("603697000"), 2025: D("437956000")}

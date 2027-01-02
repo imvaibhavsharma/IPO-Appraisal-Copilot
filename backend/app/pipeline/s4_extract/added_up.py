@@ -98,6 +98,20 @@ def added_up(rows: list[Row], fields: dict[int, tuple[str, ...]], statement: str
     return [x for x in found if x is not None]
 
 
+def _adds_up(rows: list[Row], parts: list[int], total: int) -> bool:
+    """Whether a row is the sum of others in every column where it has a figure, and has one."""
+    seen = 0
+    for c in range(len(rows[total].cells)):
+        whole = _figure(rows[total], c)
+        figures = [x for i in parts if (x := _figure(rows[i], c)) is not None]
+        if whole is None:
+            continue
+        if not figures or not _same(sum(figures, Decimal(0)), whole, figures):
+            return False
+        seen += bool(whole)
+    return seen > 0
+
+
 def _tax(rows: list[Row], texts: list[str], before: list[int], after: list[int]) -> AddedUp | None:
     pat = after[0] if after else 0
     pbt = max((i for i in before if i < pat), default=None)
@@ -106,11 +120,15 @@ def _tax(rows: list[Row], texts: list[str], before: list[int], after: list[int])
     parts = [i for i in range(pbt + 1, pat) if any(rows[i].cells)]
     if len(parts) < 2 or not all(_TAX_LINE.search(texts[i]) for i in parts):
         return None
+    whole = parts[-1] if len(parts) > 2 and _adds_up(rows, parts[:-1], parts[-1]) else None
 
     def proved(c: int, total: Decimal, figures: list[Decimal]) -> bool:
         a, b = _figure(rows[pbt], c), _figure(rows[pat], c)
         return a is not None and b is not None and _same(a - total, b, figures)
 
+    if whole is not None:                                  # their sum under a name of its own ("Net Current Tax Expenses")
+        got = _sum(TAX, rows[whole].label, rows, [whole], "", proved)
+        return got and replace(got, note=f"printed as “{' '.join(rows[whole].label.split())}”: the sum of the tax lines above it")
     return _sum(TAX, "Tax expense", rows, parts, "the profit before tax less the profit after tax gives the same", proved)
 
 
