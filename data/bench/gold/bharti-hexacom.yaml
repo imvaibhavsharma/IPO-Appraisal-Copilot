@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 438; pre-offer shares page 93; promoters and promoter group page 101
+  issuer.legal_name: Bharti Hexacom Limited
+  issuer.cin: U74899DL1995PLC067527
+  issuer.registered_office: "Bharti Crescent, 1, Nelson Mandela Road, Vasant Kunj, Phase II, New Delhi 110 070, India"
+  issuer.promoters: [Bharti Airtel Limited]
+  issue.type: ofs
+  issue.face_value: "5"
+  issue.ofs_shares: "75000000"
+  issue.anchor_date: 2024-04-02
+  issue.bid_open: 2024-04-03
+  issue.bid_close: 2024-04-05
+  issue.refund_date: 2024-04-10
+  issue.listing_date: 2024-04-12
+  issue.brlms: [SBI Capital Markets Limited, Axis Capital Limited, BOB Capital Markets Limited, ICICI Securities Limited, IIFL Securities Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "500000000"
+  shareholding.promoter_pre_pct: "0.7"
+  shareholding.promoter_pre_shares: "350000000"
+statements:
+  # pages 76-83; the company has no subsidiary (page 425), so standalone. The totals of income, tax, equity and liabilities are lines without a name; the total of all expenses is not printed
+  - unit: million
+    basis: [standalone, standalone, standalone, standalone, standalone]
+    periods:
+      - {flow: 9M ended 31-Dec-2023, as_at: As at 31-Dec-2023}
+      - {flow: 9M ended 31-Dec-2022, as_at: As at 31-Dec-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.trade_receivables: ["2,316", "1,474", "1,489", "20,958", "1,429"]
+      financial.cash_and_equivalents: ["247", "337", "555", "885", "277"]
+      financial.total_assets: ["196,030", "179,339", "182,529", "166,743", "150,035"]
+      financial.equity_share_capital: ["2,500", "2,500", "2,500", "2,500", "2,500"]
+      financial.other_equity: ["41,661", "37,575", "39,595", "34,105", "17,360"]
+      financial.total_equity: ["44,161", "40,075", "42,095", "36,605", "19,860"]
+      financial.non_current_borrowings: ["26,923", "60,649", "47,299", "48,078", "36,926"]
+      financial.total_non_current_liabilities: ["61,917", "90,865", "79,013", "68,348", "55,288"]
+      financial.current_borrowings: ["35,607", "2,849", "15,394", "23,905", "22,826"]
+      financial.trade_payables_msme: ["56", "46", "26", "20", "31"]
+      financial.trade_payables_others: ["16,291", "15,965", "14,380", "14,932", "22,209"]
+      financial.total_current_liabilities: ["89,952", "48,399", "61,421", "61,790", "74,887"]
+      financial.total_liabilities: ["151,869", "139,264", "140,434", "130,138", "130,175"]
+      financial.revenue_from_operations: ["52,208", "48,465", "65,790", "54,052", "46,023"]
+      financial.other_income: ["2,000", "959", "1,402", "888", "1,020"]
+      financial.total_income: ["54,208", "49,424", "67,192", "54,940", "47,043"]
+      financial.finance_cost: ["4,787", "4,895", "6,388", "5,718", "5,166"]
+      financial.exceptional_items: ["3,030", "-", "-", "(19,511)", "3,417"]
+      financial.pbt: ["6,223", "4,637", "7,338", "18,411", "(9,891)"]
+      financial.total_tax_expense: ["3,405", "1,164", "1,846", "1,665", "448"]
+      financial.pat: ["2,818", "3,473", "5,492", "16,746", "(10,339)"]
+      financial.basic_eps: ["5.64", "6.95", "10.98", "33.49", "(20.68)"]
+      financial.diluted_eps: ["5.64", "6.95", "10.98", "33.49", "(20.68)"]
+      financial.cfo: ["29,303", "43,530", "51,084", "12,580", "15,172"]
+      financial.net_cash_flow: ["(277)", "(526)", "(339)", "586", "305"]
+      financial.cash_opening: ["524", "863", "863", "277", "(28)"]
+      financial.cash_closing: ["247", "337", "524", "863", "277"]
+      # EBITDA page 109; net worth and return on capital page 195. Return on net worth (page 360) is the only return on equity printed
+      financial.ebitda: ["25,764", "20,910", "28,884", "18,985", "11,373"]
+      financial.net_worth: ["39,788", "39,202", "39,722", "35,732", "18,987"]
+      financial.roe_printed: ["7.08%", "8.86%", "13.83%", "46.87%", "(54.45)%"]
+      financial.roce_printed: ["10.68%", "7.58%", "10.72%", "4.10%", "(1.58)%"]

@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 354; pre-offer shares page 88; promoters and promoter group page 98
+  issuer.legal_name: P N Gadgil Jewellers Limited
+  issuer.cin: U36912PN2013PLC149288
+  issuer.registered_office: "694, Narayan Peth, Pune, Maharashtra, India – 411 030"
+  issuer.promoters: [Saurabh Vidyadhar Gadgil, Radhika Saurabh Gadgil, SVG Business Trust]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "8500000000"
+  issue.ofs_amount: "2500000000"
+  issue.anchor_date: 2024-09-09
+  issue.bid_open: 2024-09-10
+  issue.bid_close: 2024-09-12
+  issue.refund_date: 2024-09-17
+  issue.listing_date: 2024-09-18
+  issue.brlms: [Motilal Oswal Investment Advisors Limited, Nuvama Wealth Management Limited, BOB Capital Markets Limited]
+  issue.registrar: Bigshare Services Private Limited
+  issue.listing_exchanges: [NSE, BSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "118000000"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "118000000"
+statements:
+  # pages 74-76, consolidated; the 628.00 million of instruments entirely equity in nature stand apart from the equity share capital
+  - unit: million
+    basis: [consolidated, consolidated, consolidated]
+    periods:
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+    values:
+      financial.inventories: ["9,588.58", "5,968.83", "7,035.41"]
+      financial.trade_receivables: ["377.07", "394.99", "288.16"]
+      financial.cash_and_equivalents: ["260.87", "175.64", "123.83"]
+      financial.total_assets: ["14,649.79", "10,625.52", "11,102.39"]
+      financial.equity_share_capital: ["1,180.00", "552.00", "552.00"]
+      financial.other_equity: ["4,163.77", "2,555.26", "1,912.20"]
+      financial.non_controlling_interests: ["-", "(77.92)", "(272.07)"]
+      financial.total_equity: ["5,343.77", "3,657.34", "2,820.13"]
+      financial.non_current_borrowings: ["919.41", "941.63", "764.55"]
+      financial.total_non_current_liabilities: ["1,497.04", "1,377.83", "1,196.76"]
+      financial.current_borrowings: ["3,045.55", "1,890.47", "2,184.94"]
+      financial.trade_payables_msme: ["64.21", "-", "-"]
+      financial.trade_payables_others: ["1,424.67", "1,317.46", "1,697.20"]
+      financial.total_current_liabilities: ["7,808.98", "5,590.35", "7,085.50"]
+      financial.revenue_from_operations: ["61,109.45", "45,075.19", "25,556.34"]
+      financial.other_income: ["81.59", "517.93", "306.71"]
+      financial.total_income: ["61,191.04", "45,593.12", "25,863.05"]
+      financial.finance_cost: ["458.69", "348.99", "351.44"]
+      financial.total_expenses: ["59,107.40", "44,412.28", "25,012.75"]
+      financial.exceptional_items: ["-", "-", "-"]
+      financial.pbt: ["2,083.64", "1,180.84", "850.30"]
+      financial.total_tax_expense: ["540.21", "243.83", "155.16"]
+      financial.pat: ["1,543.43", "937.01", "695.15"]
+      financial.pat_attributable_to_owners: ["1,543.43", "742.85", "576.03"]
+      financial.basic_eps: ["21.59", "16.97", "12.59"]
+      financial.diluted_eps: ["13.08", "7.94", "5.89"]
+      financial.cfo: ["63.23", "1,047.72", "727.55"]
+      financial.net_cash_flow: ["85.24", "51.80", "54.46"]
+      financial.cash_opening: ["175.64", "123.83", "69.37"]
+      financial.cash_closing: ["260.87", "175.64", "123.83"]
+      # indicators page 116; net worth page 20
+      financial.ebitda: ["2,774.26", "1,745.20", "1,419.83"]
+      financial.net_worth: ["5,343.77", "3,657.34", "2,820.13"]
+      financial.roe_printed: ["28.88%", "25.09%", "22.48%"]
+      financial.roce_printed: ["27.31%", "23.29%", "19.89%"]

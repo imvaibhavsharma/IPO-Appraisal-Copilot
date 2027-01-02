@@ -1,0 +1,70 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 473; pre-issue shares page 105; promoters and promoter group page 112
+  issuer.legal_name: Rashi Peripherals Limited
+  issuer.cin: U30007MH1989PLC051039
+  issuer.registered_office: "Ariisto House, 5th Floor, Corner of Telli Galli, Andheri (E), Mumbai 400 069, Maharashtra, India"
+  issuer.promoters: [Krishna Kumar Choudhary, Sureshkumar Pansari, Kapal Suresh Pansari, Keshav Krishna Kumar Choudhary, Chaman Pansari, Krishna Kumar Choudhary (HUF), Suresh M Pansari HUF]
+  issue.type: fresh
+  issue.face_value: "5"
+  issue.fresh_issue_amount: "6000000000"
+  issue.anchor_date: 2024-02-06
+  issue.bid_open: 2024-02-07
+  issue.bid_close: 2024-02-09
+  issue.refund_date: 2024-02-13
+  issue.listing_date: 2024-02-14
+  issue.brlms: [JM Financial Limited, ICICI Securities Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "46607061"
+  shareholding.promoter_pre_pct: "0.8965"
+  shareholding.promoter_pre_shares: "41783490"
+statements:
+  # pages 88-93, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: 6M ended 30-Sep-2022, as_at: As at 30-Sep-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["21,562.63", "17,938.16", "14,933.97", "11,993.03", "5,725.32"]
+      financial.trade_receivables: ["13,775.26", "12,143.44", "8,716.20", "11,521.47", "7,923.76"]
+      financial.cash_and_equivalents: ["185.22", "378.17", "346.09", "451.75", "289.29"]
+      financial.total_assets: ["40,586.37", "34,165.09", "27,985.99", "26,701.58", "15,943.90"]
+      financial.equity_share_capital: ["208.92", "208.92", "208.92", "208.92", "9.95"]
+      financial.other_equity: ["7,519.16", "6,269.69", "6,792.96", "5,542.50", "3,932.63"]
+      financial.non_controlling_interests: ["(67.91)", "(7.72)", "(19.20)", "31.87", "27.44"]
+      financial.total_equity: ["7,660.17", "6,470.89", "6982.68", "5,783.29", "3,970.02"]
+      financial.non_current_borrowings: ["245.06", "404.95", "324.16", "607.79", "651.06"]
+      financial.total_non_current_liabilities: ["449.51", "553.70", "529.16", "766.07", "784.38"]
+      financial.current_borrowings: ["13,706.98", "9,607.76", "10,333.41", "8,209.60", "4,238.87"]
+      financial.trade_payables_msme: ["2.94", "0.74", "3.28", "3.00", "2.52"]
+      financial.trade_payables_others: ["18,311.32", "16,867.19", "9,558.30", "11,281.39", "6,636.28"]
+      financial.total_current_liabilities: ["32,476.69", "27,140.50", "20,474.15", "20,152.22", "11,189.50"]
+      financial.revenue_from_operations: ["54,685.10", "50,239.36", "94,542.79", "93,134.38", "59,250.48"]
+      financial.other_income: ["47.59", "85.49", "146.68", "84.83", "66.87"]
+      financial.total_income: ["54,732.69", "50,324.85", "94,689.47", "93,219.21", "59,317.35"]
+      financial.finance_cost: ["539.90", "398.36", "863.16", "536.84", "288.51"]
+      financial.total_expenses: ["53,706.58", "49,430.77", "93,043.21", "90,820.74", "57,528.67"]
+      financial.pbt: ["1,026.11", "894.08", "1,646.26", "2,398.47", "1,788.68"]
+      financial.total_tax_expense: ["305.93", "220.33", "412.83", "573.36", "425.18"]
+      financial.pat: ["720.18", "673.75", "1,233.43", "1,825.11", "1,363.50"]
+      financial.pat_attributable_to_owners: ["762.12", "705.97", "1,232.51", "1,820.70", "1,303.75"]
+      financial.basic_eps: ["18.24", "16.90", "29.50", "43.57", "31.20"]
+      financial.diluted_eps: ["18.24", "16.90", "29.50", "43.57", "31.20"]
+      financial.cfo: ["(2,856.73)", "(989.17)", "(1,145.53)", "(3,152.05)", "(1,097.54)"]
+      financial.net_cash_flow: ["(160.41)", "(64.94)", "(105.28)", "158.63", "236.92"]
+      financial.cash_opening: ["346.09", "451.94", "451.75", "289.29", "49.52"]
+      financial.cash_fx_difference: ["(0.46)", "(8.83)", "(0.38)", "3.83", "2.85"]
+      financial.cash_closing: ["185.22", "378.17", "346.09", "451.75", "289.29"]
+      # EBITDA page 229 (years first there); returns page 149 (page 229 prints 39.48% for FY21); net worth page 25
+      financial.ebitda: ["1,656.64", "1,365.12", "2,676.12", "3,052.17", "2,152.27"]
+      financial.net_worth: ["7,727.39", "6,477.92", "7,001.19", "5,750.73", "3,941.89"]
+      financial.roe_printed: ["10.35%", "11.54%", "19.33%", "37.56%", "39.69%"]
+      financial.roce_printed: ["7.22%", "7.82%", "14.21%", "20.13%", "23.46%"]

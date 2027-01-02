@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates pages 385-386 (the listing date is left out: page 386 prints it as July 3, 2023, a misprint of the year); pre-issue shares page 94; promoters and promoter group page 103
+  issuer.legal_name: Vraj Iron and Steel Limited
+  issuer.cin: U27101CT2004PLC016701
+  issuer.registered_office: "First Floor, Plot No 63 & 66, Ph No 113, Mother Teresa Ward No. 43, Jalvihar Colony, Raipur, Chhattisgarh, India, 492001"
+  issuer.promoters: [Vijay Anand Jhanwar, Kusum Lata Maheshwari, Gopal Sponge and Power Private Limited, V.A. Transport Private Limited, Kirti Ispat Private Limited, Bhinaswar Commercial Private Limited, Utkal Ispat Private Limited]
+  issue.type: fresh
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "1710000000"
+  issue.anchor_date: 2024-06-25
+  issue.bid_open: 2024-06-26
+  issue.bid_close: 2024-06-28
+  issue.refund_date: 2024-07-02
+  issue.brlms: [Aryaman Financial Services Limited]
+  issue.registrar: Bigshare Services Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "24721750"
+  shareholding.promoter_pre_pct: "0.9999"
+  shareholding.promoter_pre_shares: "24721720"
+statements:
+  # pages 79-84, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 9M ended 31-Dec-2023, as_at: As at 31-Dec-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["503.51", "317.10", "319.30", "224.91"]
+      financial.trade_receivables: ["136.69", "128.96", "118.34", "69.86"]
+      financial.cash_and_equivalents: ["1.77", "2.64", "2.78", "1.08"]
+      financial.total_assets: ["2,530.49", "1,915.39", "1,507.74", "1,263.34"]
+      financial.equity_share_capital: ["247.22", "49.44", "49.44", "49.44"]
+      financial.other_equity: ["1,627.77", "1,359.71", "821.94", "528.50"]
+      financial.total_equity: ["1,874.99", "1,409.15", "871.39", "577.94"]
+      financial.non_current_borrowings: ["353.88", "79.91", "170.92", "282.40"]
+      financial.total_non_current_liabilities: ["404.87", "126.28", "215.63", "320.46"]
+      financial.current_borrowings: ["139.10", "149.92", "254.22", "175.41"]
+      financial.trade_payables_msme: ["0.04", "2.38", "0.11", "0.39"]
+      financial.trade_payables_others: ["48.50", "132.60", "78.88", "119.28"]
+      financial.total_current_liabilities: ["250.64", "379.95", "420.72", "364.94"]
+      financial.revenue_from_operations: ["3,013.21", "5,156.71", "4,140.43", "2,907.06"]
+      financial.other_income: ["34.87", "17.50", "3.40", "2.26"]
+      financial.total_income: ["3,048.08", "5,174.21", "4,143.84", "2,909.32"]
+      financial.finance_cost: ["19.44", "29.88", "39.49", "59.83"]
+      financial.total_expenses: ["2,490.93", "4,484.23", "3,771.95", "2,765.25"]
+      financial.share_of_associates: ["30.66", "28.86", "13.42", "14.45"]
+      financial.exceptional_items: ["-", "-", "-", "-"]
+      financial.pbt: ["587.81", "718.84", "385.31", "158.51"]
+      financial.total_tax_expense: ["142.02", "178.87", "98.26", "48.66"]
+      financial.pat: ["445.80", "539.97", "287.04", "109.85"]
+      financial.basic_eps: ["18.03", "21.84", "11.61", "4.44"]
+      financial.diluted_eps: ["18.03", "21.84", "11.61", "4.44"]
+      financial.cfo: ["(101.94)", "628.73", "87.44", "222.08"]
+      financial.net_cash_flow: ["(0.87)", "(0.14)", "1.70", "0.58"]
+      financial.cash_opening: ["2.64", "2.78", "1.08", "0.50"]
+      financial.cash_closing: ["1.77", "2.64", "2.78", "1.08"]
+      # indicators page 128; net worth page 26
+      financial.ebitda: ["651.04", "813.14", "496.61", "291.00"]
+      financial.net_worth: ["1,874.99", "1,409.15", "871.39", "577.94"]
+      financial.roe_printed: ["23.78%", "38.32%", "32.94%", "19.01%"]
+      financial.roce_printed: ["25.34%", "44.98%", "32.14%", "20.68%"]

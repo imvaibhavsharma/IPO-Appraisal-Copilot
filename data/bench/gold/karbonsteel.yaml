@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 70, anchor date page 0; pre-offer shares page 76; promoters and promoter group page 83
+  issuer.legal_name: Karbonsteel Engineering Limited
+  issuer.cin: U74120MH2011PLC216558
+  issuer.registered_office: "B-8; Ratnadeep Cosmopolitan Chs Ltd, 140-141 S.V. Road, Nr. Shoppers Stop, Andheri (W), Mumbai, Maharashtra, India-400058"
+  issuer.promoters: [Shrenik Kirit Shah, Mittal Shrenik Shah]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_shares: "3039600"
+  issue.ofs_shares: "690000"
+  issue.anchor_date: 2025-09-04
+  issue.bid_open: 2025-09-08
+  issue.bid_close: 2025-09-10
+  issue.refund_date: 2025-09-12
+  issue.listing_date: 2025-09-15
+  issue.brlms: [Seren Capital Private Limited]
+  issue.registrar: Maashitla Securities Private Limited
+  issue.listing_exchanges: [BSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "11102222"
+  shareholding.promoter_pre_pct: "0.7217"
+  shareholding.promoter_pre_shares: "8012000"
+statements:
+  # pages 58-63, lakh, old Indian GAAP layout; the company has no subsidiary (page 189), so standalone. Totals of equity and liabilities are lines without a name; cash and cash equivalents page 63
+  - unit: lakh
+    basis: [standalone, standalone, standalone]
+    periods:
+      - {flow: FY25, as_at: As at 31-Mar-2025}
+      - {flow: FY24, as_at: As at 31-Mar-2024}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+    values:
+      financial.inventories: ["11,163.27", "8,055.31", "8,245.86"]
+      financial.trade_receivables: ["6,049.99", "4,682.41", "2,169.53"]
+      financial.cash_and_equivalents: ["1,051.16", "940.57", "1,342.96"]
+      financial.total_assets: ["23,275.51", "17,613.64", "14,375.60"]
+      financial.equity_share_capital: ["1,110.22", "538.46", "499.60"]
+      financial.other_equity: ["4,926.75", "3,841.10", "2,374.03"]
+      financial.total_equity: ["6,036.97", "4,379.56", "2,873.63"]
+      financial.non_current_borrowings: ["1,579.01", "1,934.59", "2,174.58"]
+      financial.total_non_current_liabilities: ["1,678.70", "2,004.24", "2,226.41"]
+      financial.current_borrowings: ["6,276.18", "4,048.86", "2,677.30"]
+      financial.trade_payables_msme: ["270.01", "177.95", "110.93"]
+      financial.trade_payables_others: ["8,270.95", "6,381.92", "6,260.53"]
+      financial.total_current_liabilities: ["15,559.84", "11,229.84", "9,275.56"]
+      financial.revenue_from_operations: ["27,305.35", "21,833.76", "15,558.03"]
+      financial.other_income: ["85.47", "43.54", "30.76"]
+      financial.total_income: ["27,390.81", "21,877.30", "15,588.79"]
+      financial.finance_cost: ["1,525.89", "1,117.65", "797.10"]
+      financial.total_expenses: ["25,479.72", "20,608.28", "14,907.86"]
+      financial.exceptional_items: ["-", "-", "-"]
+      financial.pbt: ["1,911.10", "1,269.02", "680.92"]
+      financial.total_tax_expense: ["495.16", "326.53", "170.23"]
+      financial.pat: ["1,415.93", "942.49", "510.70"]
+      financial.basic_eps: ["12.78", "9.42", "5.11"]
+      financial.diluted_eps: ["12.78", "9.42", "5.11"]
+      financial.cfo: ["468.32", "639.44", "1,346.16"]
+      financial.net_cash_flow: ["110.58", "(402.39)", "837.31"]
+      financial.cash_opening: ["940.57", "1,342.96", "505.66"]
+      financial.cash_closing: ["1,051.16", "940.57", "1,342.96"]
+      # indicators page 110; net worth page 268
+      financial.ebitda: ["3,660.93", "2,578.80", "1,622.17"]
+      financial.net_worth: ["6,036.97", "4,379.56", "2,873.63"]
+      financial.roe_printed: ["27.19%", "25.99%", "19.51%"]
+      financial.roce_printed: ["24.63%", "22.93%", "19.05%"]

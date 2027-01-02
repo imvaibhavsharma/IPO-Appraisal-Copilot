@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1 (QIB not more than 50%; the definition on page 15 says not less than 50%); dates page 509; pre-issue shares page 125; promoters and promoter group page 33
+  issuer.legal_name: Mukka Proteins Limited
+  issuer.cin: U05004KA2010PLC055771
+  issuer.registered_office: "Mukka Corporate House, Door, No. 18-2-16/4, First Cross, NG Road, Attavara, Dakshina, Kannada, Mangaluru – 575001, Karnataka, India"
+  issuer.promoters: [Kalandan Mohammed Haris, Kalandan Mohammad Arif, Kalandan Mohammed Althaf]
+  issue.type: fresh
+  issue.face_value: "1"
+  issue.fresh_issue_shares: "80000000"
+  issue.anchor_date: 2024-02-28
+  issue.bid_open: 2024-02-29
+  issue.bid_close: 2024-03-04
+  issue.refund_date: 2024-03-06
+  issue.listing_date: 2024-03-07
+  issue.brlms: [Fedex Securities Private Limited]
+  issue.registrar: Cameo Corporate Services Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "220000000"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "220000000"
+statements:
+  # pages 112-114, consolidated. Total tax is the sum of the three printed tax lines (no total is printed)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["2,303.61", "2,297.66", "1,648.61", "1,498.69"]
+      financial.trade_receivables: ["1,484.91", "1,132.71", "613.31", "478.86"]
+      financial.cash_and_equivalents: ["191.35", "265.48", "115.35", "31.53"]
+      financial.total_assets: ["6,411.77", "5,751.64", "3,922.96", "3,539.28"]
+      financial.equity_share_capital: ["220.00", "220.00", "220.00", "55.00"]
+      financial.other_equity: ["1,579.42", "1,258.03", "763.67", "601.57"]
+      financial.non_controlling_interests: ["86.64", "80.42", "47.11", "34.01"]
+      financial.total_equity: ["1,886.06", "1,558.45", "1,030.78", "690.58"]
+      financial.non_current_borrowings: ["49.25", "53.59", "68.80", "140.68"]
+      financial.total_non_current_liabilities: ["141.76", "165.20", "128.06", "177.37"]
+      financial.current_borrowings: ["3,128.02", "2,494.70", "1,666.18", "1,451.25"]
+      financial.trade_payables_msme: ["646.21", "650.42", "371.06", "381.60"]
+      financial.trade_payables_others: ["458.26", "657.67", "604.40", "618.99"]
+      financial.total_current_liabilities: ["4,383.96", "4,028.00", "2,764.12", "2,671.34"]
+      financial.revenue_from_operations: ["6,060.94", "11,771.22", "7,705.03", "6,038.34"]
+      financial.other_income: ["67.87", "66.82", "56.43", "61.18"]
+      financial.total_income: ["6,128.81", "11,838.04", "7,761.45", "6,099.52"]
+      financial.finance_cost: ["123.25", "164.77", "96.80", "80.21"]
+      financial.total_expenses: ["5,698.90", "11,193.22", "7,411.77", "5,983.17"]
+      financial.share_of_associates: ["-0.90", "14.60", "10.12", "38.21"]
+      financial.pbt: ["429.01", "659.43", "359.80", "154.56"]
+      financial.total_tax_expense: ["99.21", "184.18", "101.61", "44.45"]
+      financial.pat: ["329.81", "475.25", "258.19", "110.10"]
+      financial.pat_attributable_to_owners: ["323.36", "440.75", "242.08", "89.76"]
+      financial.basic_eps: ["1.47", "2.00", "1.10", "0.41"]
+      financial.diluted_eps: ["1.47", "2.00", "1.10", "0.41"]
+      financial.cfo: ["-201.19", "-543.95", "48.08", "59.49"]
+      financial.net_cash_flow: ["-74.13", "150.13", "83.82", "16.63"]
+      financial.cash_opening: ["265.48", "115.35", "31.53", "14.91"]
+      financial.cash_closing: ["191.35", "265.48", "115.35", "31.53"]
+      # indicators page 158 (EBITDA, not the adjusted EBITDA printed below it); net worth page 430
+      financial.ebitda: ["613.06", "943.11", "542.39", "318.19"]
+      financial.net_worth: ["1,591.05", "1,289.16", "872.45", "645.41"]
+      financial.roe_printed: ["19.15%", "36.71%", "30.00%", "17.37%"]
+      financial.roce_printed: ["9.41%", "17.62%", "13.86%", "5.86%"]

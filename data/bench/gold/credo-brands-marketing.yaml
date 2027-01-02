@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 323; pre-offer shares page 87; promoters and promoter group page 101
+  issuer.legal_name: Credo Brands Marketing Limited
+  issuer.cin: U18101MH1999PLC119669
+  issuer.registered_office: "B-8, MIDC Central Road, Marol, Next to MIDC Police Station, Andheri (E), Mumbai - 400093, Maharashtra, India"
+  issuer.promoters: [Kamal Khushlani, Poonam Khushlani]
+  issue.type: ofs
+  issue.face_value: "2"
+  issue.ofs_shares: "19634960"
+  issue.anchor_date: 2023-12-18
+  issue.bid_open: 2023-12-19
+  issue.bid_close: 2023-12-21
+  issue.refund_date: 2023-12-26
+  issue.listing_date: 2023-12-27
+  issue.brlms: [DAM Capital Advisors Limited, ICICI Securities Limited, Keynote Financial Services Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [NSE, BSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "64301880"
+  shareholding.promoter_pre_pct: "0.6882"
+  shareholding.promoter_pre_shares: "44252800"
+statements:
+  # pages 75-78, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 3M ended 30-Jun-2023, as_at: As at 30-Jun-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["1,122.61", "1,134.03", "657.38", "586.09"]
+      financial.trade_receivables: ["1,468.50", "1,373.11", "1,235.87", "1,224.24"]
+      financial.cash_and_equivalents: ["14.66", "81.35", "506.54", "252.48"]
+      financial.total_assets: ["5,923.77", "5,744.80", "4,760.49", "4,169.90"]
+      financial.equity_share_capital: ["128.60", "32.15", "31.92", "31.92"]
+      financial.other_equity: ["2,770.20", "2,781.36", "2,325.34", "1,891.41"]
+      financial.total_equity: ["2,898.80", "2,813.51", "2,357.26", "1,923.33"]
+      financial.non_current_borrowings: ["59.24", "67.55", "100.79", "134.04"]
+      financial.total_non_current_liabilities: ["2,115.19", "1,973.48", "1,563.71", "1,503.80"]
+      financial.current_borrowings: ["53.71", "33.24", "33.85", "18.23"]
+      financial.trade_payables_msme: ["62.48", "118.26", "85.11", "57.32"]
+      financial.trade_payables_others: ["207.91", "306.42", "281.40", "289.61"]
+      financial.total_current_liabilities: ["909.78", "957.81", "839.52", "742.77"]
+      financial.total_liabilities: ["3,024.97", "2,931.29", "2,403.23", "2,246.57"]
+      financial.revenue_from_operations: ["1,184.90", "4,981.82", "3,411.72", "2,448.26"]
+      financial.other_income: ["9.40", "111.40", "136.63", "163.28"]
+      financial.total_income: ["1,194.30", "5,093.22", "3,548.35", "2,611.54"]
+      financial.finance_cost: ["53.72", "177.48", "150.42", "167.20"]
+      financial.total_expenses: ["1,081.18", "4,055.10", "3,070.02", "2,571.46"]
+      financial.pbt: ["113.12", "1,038.12", "478.33", "40.08"]
+      financial.total_tax_expense: ["27.37", "262.98", "120.93", "5.67"]
+      financial.pat: ["85.75", "775.14", "357.40", "34.41"]
+      financial.basic_eps: ["1.33", "12.06", "5.60", "0.54"]
+      financial.diluted_eps: ["1.33", "12.06", "5.56", "0.54"]
+      financial.cfo: ["139.36", "724.10", "783.82", "956.38"]
+      financial.net_cash_flow: ["(62.59)", "(285.46)", "113.92", "236.34"]
+      financial.cash_opening: ["77.24", "362.70", "248.78", "12.44"]
+      financial.cash_closing: ["14.65", "77.24", "362.70", "248.78"]
+      # indicators page 115 (the June 2023 figures stand one line away from the others); net worth page 21
+      financial.ebitda: ["302.52", "1,638.50", "950.97", "484.82"]
+      financial.net_worth: ["2,898.80", "2,813.51", "2,357.26", "1,923.33"]
+      financial.roe_printed: ["3.00%", "29.98 %", "16.70 %", "1.81 %"]
+      financial.roce_printed: ["3.44%", "28.16 %", "17.31 %", "5.86 %"]

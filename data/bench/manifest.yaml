@@ -25,6 +25,10 @@
 # list (December 2023 to December 2024, newest first) that had never been downloaded, lenders and insurers left out. The
 # last two are the first SME RHPs tried: the second and the fifth of seven on a merchant banker's page, in page order.
 #
+# heldout5 (52-59): the sixth blind set, run once on 1 Jan 2027 on the readers as improved after heldout4 and frozen before any
+# of these files was downloaded. By a rule written down first: every third, from the first, of 19 RHPs of 2023 and 2024 on the
+# same list that had been set aside unread, and the first of two SME RHPs set aside from the same merchant banker's page.
+#
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
   - slug: shriram-food
@@ -486,6 +490,78 @@ companies:
     page: https://serencapital.in/offer-documents
     pdf: https://serencapital.in/downloads/offer_documents/RHP%20RECODE%20STUDIOS%20LIMITED.pdf
     sha256: ccb5e57178dcb2fa9ee596741affbbff15d83c024c6065f59ee408875d8a249b
+  - slug: ventive-hospitality
+    company: Ventive Hospitality Limited
+    position: 52
+    split: heldout5
+    filed: 2024-12-14
+    pages: 736
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2024/ventive-hospitality-limited-rhp_89974.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2024/1734351858229.pdf
+    sha256: 669404ecea103033704ac4b9a6a48c96859e70ad14fc5638a5fbcfe757b0b41e
+  - slug: p-n-gadgil-jewellers
+    company: P N Gadgil Jewellers Limited
+    position: 53
+    split: heldout5
+    filed: 2024-09-11
+    pages: 412
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2024/p-n-gadgil-jewellers-limited-rhp_86571.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2024/1726037454249.pdf
+    sha256: dad5eb8b0b5ec6e24411ba10e73bc89ceef3542201d1f5f5a9976202d5465661
+  - slug: vraj-iron-and-steel
+    company: Vraj Iron and Steel Limited
+    position: 54
+    split: heldout5
+    filed: 2024-06-19
+    pages: 441
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2024/vraj-iron-and-steel-limited-rhp_84266.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2024/1718797837949.PDF
+    sha256: 028ccd1bc0a1ab0ac6d066a6481440e1bfec686512f3ddf4de2bab94f5d48757
+  - slug: bharti-hexacom
+    company: Bharti Hexacom Limited
+    position: 55
+    split: heldout5
+    filed: 2024-03-22
+    pages: 536
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2024/bharti-hexacom-limited-rhp_82540.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2024/1711455735825.pdf
+    sha256: a2b1445d2677d116ecff6763bade583ff6edee82e752f1cc059b37f58fd5d899
+  - slug: mukka-proteins
+    company: Mukka Proteins Limited
+    position: 56
+    split: heldout5
+    filed: 2024-02-27
+    pages: 554
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/mukka-proteins-limited-rhp_81753.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1709007228279.pdf
+    sha256: 8dc628737d936b0dc1de2a87c066c72e4d89ddf6ce359a45562975e7bbdc2f77
+  - slug: rashi-peripherals
+    company: Rashi Peripherals Limited
+    position: 57
+    split: heldout5
+    filed: 2024-01-31
+    pages: 522
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2024/rashi-peripherals-limited-rhp_80971.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1706701635997.pdf
+    sha256: 9a1e665123d26c1876e0fbc15736a55c037b494df76e9b6de99a02425d468026
+  - slug: credo-brands-marketing
+    company: Credo Brands Marketing Limited
+    position: 58
+    split: heldout5
+    filed: 2023-12-13
+    pages: 397
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2023/credo-brands-marketing-limited-rhp_79859.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1702530365688.pdf
+    sha256: 865e5dc7b4343fba880bb76fedfe6873f8a6f81dfe1f13af682a0335c9bcd661
+  - slug: karbonsteel
+    company: Karbonsteel Engineering Limited
+    position: 59
+    split: heldout5
+    filed: 2025-09-01
+    pages: 407
+    page: https://serencapital.in/offer-documents
+    pdf: https://serencapital.in/downloads/offer_documents/Karbonsteel_RHP.pdf
+    sha256: 9fdf9bf952b716714d227f5445c6b515740b78ca49a6bfa6caff8a720edf1a79
 
 # No set is sealed any more: a new blind test needs RHPs that none of this has read.
 sealed: []
