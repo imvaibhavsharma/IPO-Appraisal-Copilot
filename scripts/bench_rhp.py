@@ -375,7 +375,7 @@ def report(results: dict[str, dict], entries: list[dict], *, detail: bool = Fals
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "heldout4", "heldout5", "heldout6",
-                                                 "all"), default="dev")
+                                                 "heldout7", "all"), default="dev")
     ap.add_argument("--only", help="comma-separated company slugs")
     ap.add_argument("--tag", default="latest", help="name of the saved run")
     ap.add_argument("--jobs", type=int, default=4)

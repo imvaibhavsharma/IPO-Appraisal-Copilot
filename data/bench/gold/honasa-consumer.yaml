@@ -1,0 +1,73 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 383; pre-offer shares page 76; promoters and promoter group page 99, where the printed share is 37.41%; employees' amount page 2
+  issuer.legal_name: Honasa Consumer Limited
+  issuer.cin: U74999DL2016PLC306016
+  issuer.registered_office: "Unit No. 404, 4th Floor, City Centre, Plot No. 05, Sector - 12, Dwarka – South West Delhi, New Delhi – 110 075, India"
+  issuer.promoters: [Varun Alagh, Ghazal Alagh]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "3650000000"
+  issue.ofs_shares: "41248162"
+  issue.employee_reservation_amount: "10000000"
+  issue.anchor_date: 2023-10-30
+  issue.bid_open: 2023-10-31
+  issue.bid_close: 2023-11-02
+  issue.refund_date: 2023-11-08
+  issue.listing_date: 2023-11-10
+  issue.brlms: [Kotak Mahindra Capital Company Limited, Citigroup Global Markets India Private Limited, JM Financial Limited, J.P. Morgan India Private Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "310479227"
+  shareholding.promoter_pre_pct: "0.3741"
+  shareholding.promoter_pre_shares: "117002850"
+statements:
+  # pages 79-82; page 233 heads the FY21 column Standalone and the other four Consolidated. The exceptional item is the line under that heading
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, standalone]
+    periods:
+      - {flow: 3M ended 30-Jun-2023, as_at: As at 30-Jun-2023}
+      - {flow: 3M ended 30-Jun-2022, as_at: As at 30-Jun-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["1,413.57", "1,017.58", "1,139.27", "658.52", "413.47"]
+      financial.trade_receivables: ["1,385.58", "708.80", "1,277.04", "727.86", "338.43"]
+      financial.cash_and_equivalents: ["110.08", "244.51", "82.55", "337.45", "97.59"]
+      financial.total_assets: ["10,480.27", "11,046.76", "9,664.15", "10,350.12", "3,026.39"]
+      financial.equity_share_capital: ["1,363.36", "1,360.46", "1,363.36", "0.13", "0.13"]
+      financial.other_equity: ["(12,910.09)", "(12,280.12)", "(13,233.71)", "(10,873.25)", "(17,651.56)"]
+      financial.non_controlling_interests: ["-", "116.33", "-", "-", "-"]
+      financial.total_equity: ["6,382.63", "7,126.03", "6,059.01", "7,056.24", "(17,651.43)"]
+      financial.non_current_borrowings: ["-", "-", "-", "-", "19,539.99"]
+      financial.total_non_current_liabilities: ["556.56", "1,331.51", "814.09", "1,217.91", "19,749.62"]
+      financial.current_borrowings: ["67.90", "59.24", "36.09", "35.86", "-"]
+      financial.trade_payables_msme: ["110.83", "106.34", "86.59", "34.99", "121.27"]
+      financial.trade_payables_others: ["2,579.25", "2,077.38", "1,880.13", "1,668.53", "682.15"]
+      financial.total_current_liabilities: ["3,541.08", "2,589.22", "2,791.05", "2,075.97", "928.20"]
+      financial.total_liabilities: ["4,097.64", "3,920.73", "3,605.14", "3,293.88", "20,677.82"]
+      financial.revenue_from_operations: ["4,644.87", "3,122.45", "14,927.48", "9,434.65", "4,599.90"]
+      financial.other_income: ["126.10", "43.13", "225.20", "208.80", "121.11"]
+      financial.total_income: ["4,770.97", "3,165.58", "15,152.68", "9,643.45", "4,721.01"]
+      financial.finance_cost: ["14.75", "10.94", "66.63", "30.05", "9.75"]
+      financial.total_expenses: ["4,431.44", "3,305.89", "15,016.11", "9,419.06", "17,967.10"]
+      financial.exceptional_items: ["-", "-", "(1,546.97)", "-", "-"]
+      financial.pbt: ["339.53", "(140.31)", "(1,410.40)", "224.39", "(13,246.09)"]
+      financial.total_tax_expense: ["92.38", "(25.05)", "99.26", "79.96", "76.06"]
+      financial.pat: ["247.15", "(115.26)", "(1,509.66)", "144.43", "(13,322.15)"]
+      financial.pat_attributable_to_owners: ["259.62", "(92.96)", "(1,428.09)", "157.15", "(13,322.15)"]
+      financial.basic_eps: ["0.85", "(0.30)", "(4.66)", "0.53", "(98.35)"]
+      financial.diluted_eps: ["0.83", "(0.30)", "(4.66)", "0.52", "(98.35)"]
+      financial.cfo: ["486.62", "78.79", "(515.54)", "445.88", "297.26"]
+      financial.net_cash_flow: ["(4.28)", "(82.86)", "(227.47)", "256.28", "78.43"]
+      financial.cash_opening: ["46.46", "303.88", "303.88", "97.59", "19.16"]
+      financial.cash_acquired: ["-", "(29.95)", "(29.95)", "(49.99)", "-"]
+      financial.cash_closing: ["42.18", "191.07", "46.46", "303.88", "97.59"]
+      # EBITDA page 128; net worth page 31; return on net worth (the only return on equity printed) page 314
+      financial.ebitda: ["293.10", "(124.35)", "227.64", "114.59", "(13,340.33)"]
+      financial.net_worth: ["6,382.63", "7,009.70", "6,059.01", "7,056.24", "(17,651.43)"]
+      financial.roe_printed: ["4.07%", "(1.33)%", "(23.57)%", "2.23%", "-"]

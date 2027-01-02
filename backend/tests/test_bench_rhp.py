@@ -157,8 +157,8 @@ def test_the_answer_keys_and_the_split():
     companies = bench.manifest()
     assert [c["position"] for c in companies] == list(range(1, len(companies) + 1))
     def split(p):
-        late = next((name for start, name in ((60, "heldout6"), (52, "heldout5"), (42, "heldout4"), (33, "reserve3"),
-                                              (24, "heldout3"), (19, "heldout2")) if p >= start), None)
+        late = next((name for start, name in ((73, "heldout7"), (60, "heldout6"), (52, "heldout5"), (42, "heldout4"),
+                                              (33, "reserve3"), (24, "heldout3"), (19, "heldout2")) if p >= start), None)
         return late or ("dev" if p % 2 else "heldout")
     assert all(c["split"] == split(c["position"]) for c in companies)
     keys = {p.stem for p in (REPO / "data" / "bench" / "gold").glob("*.yaml")}

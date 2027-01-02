@@ -19,7 +19,7 @@ The principles do not change in any phase: the LLM extracts, code computes, rule
 | Work | Why |
 | --- | --- |
 | **Answers to the open questions** (design §14.2) | Profit definition for the three-year profitability check, free float definition, which band end applies, snapshot staleness threshold. Until answered, the affected checks stay at Manual review. |
-| **More issue types and ads** (an SME issue, a lender, price band ads of other companies) | On 49 unseen RHPs, four of them SME, the first run read 86.2% of the printed values correctly and 0.6% wrongly (evaluation-report.md §5.1). RHPs of banks and lenders are not tested. On nine unseen price band ads the first run read 114 of 123 facts, none wrongly. |
+| **More issue types and ads** (an SME issue, a lender, price band ads of other companies) | On 59 unseen RHPs, seven of them SME, the first run read 86.1% of the printed values correctly and 0.6% wrongly; the seven SME ones alone 58% (evaluation-report.md §5.1). RHPs of banks and lenders are not tested. On nine unseen price band ads the first run read 114 of 123 facts, none wrongly. |
 | **Productivity measurement** | A timed manual draft against the reviewed system draft (method in evaluation-report.md §6). |
 | **Bank's data feeds** | The exposure summary and commitment ledger are files today. A feed from the bank's treasury system removes re-keying and stale figures. |
 | **Exchange data as approved snapshots** | NSE and BSE pages are captured by hand today and flagged when stale. An approved, time-stamped capture job is needed. |

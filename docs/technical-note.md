@@ -150,8 +150,8 @@ whether it matches the frozen one.
 - Jobs run inline in the API process; the SQS queue and workers are for AWS.
 - OCR uses Tesseract; Amazon Textract is the AWS plan.
 - The demo's bank figures, pending commitments and policy overlay are simulated and labelled so.
-- The readers were measured on 49 RHPs they had not seen, four of them SME: 86.2% of the printed values correct on the
-  first run, 0.6% wrong, the rest flagged or Not available (evaluation-report.md §5.1). RHPs of banks and lenders are not
+- The readers were measured on 59 RHPs they had not seen, seven of them SME: 86.1% of the printed values correct on the
+  first run (58% on the SME ones), 0.6% wrong, the rest flagged or Not available (evaluation-report.md §5.1). RHPs of banks and lenders are not
   tested. The website says so when a new case is created.
 
 The plan to production is in `docs/roadmap.md`, and the AWS deployment and cost per IPO in `infra/aws-plan.md`.

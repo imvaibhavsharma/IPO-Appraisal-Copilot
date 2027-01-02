@@ -152,18 +152,50 @@ financial figure. The readers were then widened, and measured on RHPs they had n
 the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
 The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
 
-**Latest result.** Five times the readers were frozen and run once on RHPs they had never read, each time before any fix:
+**Latest result.** Six times the readers were frozen and run once on RHPs they had never read, each time before any fix:
 
 | First run on unopened RHPs | Right | Wrong | Flagged as conflicts | Not found |
 | --- | --- | --- | --- | --- |
+| **2 Jan 2027, test 6**: 7 Mainboard RHPs of 2023, 3 SME | **1,205 / 1,413 (85.3%)** | 6 (0.4%) | 37 | 165 |
 | **2 Jan 2027, test 5**: 12 Mainboard RHPs of 2024, 1 SME | **1,558 / 2,169 (71.8%)** | 10 (0.5%) | 38 | 571 |
 | **1 Jan 2027, test 4**: 7 Mainboard RHPs of 2023 and 2024, 1 SME | **1,153 / 1,233 (93.5%)** | 2 (0.2%) | 28 | 50 |
 | **1 Jan 2027, test 3**: 8 Mainboard RHPs of 2024, 2 SME | **1,269 / 1,495 (84.9%)** | 14 (0.9%) | 27 | 194 |
 | 31 Dec 2026, tests 1 and 2: 18 Mainboard RHPs of 2026 | 2,498 / 2,616 (95.5%) | 18 (0.7%) | 16 | 88 |
-| **All 49 companies** | **6,478 / 7,513 (86.2%)** | **44 (0.6%)** | 109 | 903 |
-| The same, with our keys as first made | 6,245 / 7,499 (83.3%) | 277 (3.7%) | | |
+| **All 59 companies** | **7,683 / 8,926 (86.1%)** | **50 (0.6%)** | 146 | 1,068 |
+| The same, with our keys as first made | 7,450 / 8,912 (83.6%) | 283 (3.2%) | | |
 
-- **Test 5 measured the last fixes of test 4, and the result is uneven** (code of commit `a4af7b1`; the rule was written down
+- **Test 6 measured the fixes of test 5** (code of commit `15217e9`; the rule was written down before any company was drawn,
+  and the keys were locked before the output was opened). No RHP crashed, and **no key needed a correction**, so the score
+  with the keys as first made is the same.
+
+  | Test 6, first run | Right | Wrong | Flagged | Not found |
+  | --- | --- | --- | --- | --- |
+  | Senco Gold | 121 / 121 (100%) | 0 | 0 | 0 |
+  | R R Kabel | 182 / 183 (99%) | 1 | 0 | 0 |
+  | Updater Services | 123 / 124 (99%) | 0 | 1 | 0 |
+  | Motisons Jewellers | 147 / 149 (99%) | 0 | 2 | 0 |
+  | Avalon Technologies | 183 / 197 (93%) | 5 | 9 | 0 |
+  | Honasa Consumer | 181 / 198 (91%) | 0 | 4 | 13 |
+  | Aeroflex Industries | 103 / 119 (87%) | 0 | 4 | 12 |
+  | **The seven Mainboard RHPs** | **1,040 / 1,091 (95.3%)** | 6 | 20 | 25 |
+  | LAPL Automotive (SME) | 84 / 105 (80%) | 0 | 0 | 21 |
+  | Bench Mark Infotech (SME) | 46 / 106 (43%) | 0 | 15 | 45 |
+  | Robokidz Eduventures (SME) | 35 / 111 (32%) | 0 | 2 | 74 |
+  | **The three SME RHPs** | **165 / 322 (51.2%)** | 0 | 17 | 140 |
+
+  - *The six wrong values.* Five are Avalon's net change in cash: below the real line its RHP prints a second one of dashes only,
+    which was read as zero. The sixth is R R Kabel's name, read as "R Kabel Limited".
+  - *The SME RHPs are the weak spot.* All three come from one merchant banker and share one layout: the company's letterhead
+    stands above each statement, so the cash flow statements were not recognised, and totals are spelled "T O T A L". Robokidz's
+    profit and loss account also prints no unit, and the readers never assume one. They are one layout met three times, not three
+    independent samples.
+  - *On the Mainboard RHPs,* most of what is missing is Honasa's earnings per share (its lines say only "Equity shares, Nominal value
+    of ₹10 each"), Aeroflex's profit, operating and closing cash (unusual line names), and its promoters' holding (the number is
+    cut in two in the table).
+  - *Not checked:* the values that have no key (industry, peers, directors, strengths and the like) were not read against the page
+    this time. Nothing is fixed yet.
+
+- **Test 5 measured the last fixes of test 4, and its result was uneven** (code of commit `a4af7b1`; the rule was written down
   before any file was downloaded, and the keys were locked before the output was opened). Eight of the 13 companies scored 92%
   or more: Vishal Mega Mart 186 of 186, Swiggy 185 of 185, Ola Electric 119 of 122, EPACK 158 of 162, Popular Vehicles 151 of
   155, Indegene 190 of 200, J.G.Chemicals 146 of 158, Gala 107 of 116. Medi Assist got 163 of 191, and four failed: GPT
@@ -191,9 +223,8 @@ The public Tonbo demo was: no figure it had read before changed, and neither did
   wrong, and test 3 1,231 of 1,494 (82.4%) with 52 wrong. Each correction was checked on the page, and no figure was
   changed to fit the app.
 - **After fixing what each run showed,** all 54 RHPs with a key score 8,155 of 8,215 (99.3%): 3 wrong, 39 flagged,
-  19 not found. That is no evidence for a new company, as test 5 then showed. No unopened RHP is left: another blind
-  test needs new downloads.
-- **The four failures of test 5 are fixed since** (2 Jan 2027, after the run above; no evidence for a new company):
+  19 not found. That is no evidence for a new company, as test 5 then showed.
+- **The four failures of test 5 are fixed since** (2 Jan 2027, after that run; test 6 then measured them):
   - *DEE, 0 to 150 of 151.* Two of its pages end the process inside PyMuPDF's layout step. The table finder now runs in a
     helper process; a page that kills it is read again without that step, and the application keeps running.
   - *Vibhor, 31 to 149 of 150.* Its page numbers ("65 | P a g e") and the two-line titles of its contents page were not
@@ -342,7 +373,7 @@ What still does not read, each shown as Not available or raised as an exception,
   second check).
 - **Ratings in a table** whose dates and grades cannot be paired from the text: a note names the page.
 - **Contents pages or statements that are pictures,** on a machine without Tesseract.
-- **RHPs of banks and lenders:** not tested. Of SME issues, three RHPs (307 of 366 values right on the first run, 84%) and
+- **RHPs of banks and lenders:** not tested. Of SME issues, seven RHPs (489 of 837 values right on the first run, 58%) and
   four price band ads.
 
 ## 6. Productivity: method

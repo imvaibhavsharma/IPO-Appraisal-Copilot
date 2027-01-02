@@ -1,0 +1,68 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 396; pre-offer shares page 77; promoters and promoter group page 109
+  issuer.legal_name: Senco Gold Limited
+  issuer.cin: U36911WB1994PLC064637
+  issuer.registered_office: "Diamond Prestige, 41A, A.J.C. Bose Road, 10th floor, Unit no. 1001, Kolkata – 700 017, West Bengal, India"
+  issuer.promoters: [Suvankar Sen, Jai Hanuman Shri Siddhivinayak Trust, Om Gaan Ganpataye Bajrangbali Trust]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "2700000000"
+  issue.ofs_amount: "1350000000"
+  issue.anchor_date: 2023-07-03
+  issue.bid_open: 2023-07-04
+  issue.bid_close: 2023-07-06
+  issue.refund_date: 2023-07-12
+  issue.listing_date: 2023-07-14
+  issue.brlms: [IIFL Securities Limited, Ambit Private Limited, SBI Capital Markets Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "69145806"
+  shareholding.promoter_pre_pct: "0.7692"
+  shareholding.promoter_pre_shares: "53183712"
+statements:
+  # pages 80-85, consolidated. The trade payables' FY21 figures stand on their own line
+  - unit: million
+    basis: [consolidated, consolidated, consolidated]
+    periods:
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["18,854.57", "13,912.45", "10,394.73"]
+      financial.trade_receivables: ["454.22", "393.98", "275.59"]
+      financial.cash_and_equivalents: ["94.83", "95.44", "85.13"]
+      financial.total_assets: ["29,053.19", "21,001.85", "15,592.97"]
+      financial.equity_share_capital: ["558.50", "531.86", "531.86"]
+      financial.other_equity: ["8,763.74", "6,594.85", "5,361.38"]
+      financial.total_equity: ["9,455.20", "7,259.67", "6,026.20"]
+      financial.non_current_borrowings: ["14.26", "3.95", "4.06"]
+      financial.total_non_current_liabilities: ["2,155.98", "1,464.21", "1,348.19"]
+      financial.current_borrowings: ["11,757.48", "8,625.72", "5,320.38"]
+      financial.trade_payables_msme: ["197.54", "124.59", "95.24"]
+      financial.trade_payables_others: ["1,247.05", "1,049.64", "514.11"]
+      financial.total_current_liabilities: ["17,442.01", "12,277.97", "8,218.58"]
+      financial.total_liabilities: ["19,597.99", "13,742.18", "9,566.77"]
+      financial.revenue_from_operations: ["40,774.04", "35,346.41", "26,603.79"]
+      financial.other_income: ["311.36", "127.69", "145.45"]
+      financial.total_income: ["41,085.40", "35,474.10", "26,749.24"]
+      financial.finance_cost: ["860.53", "708.79", "666.37"]
+      financial.total_expenses: ["38,923.88", "33,704.51", "25,912.63"]
+      financial.pbt: ["2,161.52", "1,769.59", "836.61"]
+      financial.total_tax_expense: ["576.73", "478.57", "221.79"]
+      financial.pat: ["1,584.79", "1,291.02", "614.82"]
+      financial.pat_attributable_to_owners: ["1,584.79", "1,291.02", "614.82"]
+      financial.basic_eps: ["22.93", "19.42", "9.25"]
+      financial.diluted_eps: ["22.87", "19.37", "9.25"]
+      financial.cfo: ["(761.03)", "(698.86)", "1,809.15"]
+      financial.net_cash_flow: ["(0.61)", "10.31", "48.88"]
+      financial.cash_opening: ["95.44", "85.13", "36.25"]
+      financial.cash_closing: ["94.83", "95.44", "85.13"]
+      # EBITDA page 316; return on equity and return on capital page 189; net worth page 379
+      financial.ebitda: ["3,477.58", "2,899.53", "1,898.69"]
+      financial.net_worth: ["9,449.68", "7,257.66", "6,025.05"]
+      financial.roe_printed: ["18.96%", "19.43%", "10.65%"]
+      financial.roce_printed: ["14.22%", "15.58%", "13.22%"]

@@ -1,0 +1,67 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 410; pre-issue shares page 95; promoters and promoter group page 115
+  issuer.legal_name: Motisons Jewellers Limited
+  issuer.cin: U36911RJ2011PLC035122
+  issuer.registered_office: "270, 271, 272 & 276 Johri Bazar, Jaipur – 302003, Rajasthan, India"
+  issuer.promoters: [Sandeep Chhabra, Sanjay Chhabra, Namita Chhabra, Kajal Chhabra, Moti Lal Sandeep Chhabra HUF, Sandeep Chhabra HUF, Sanjay Chhabra HUF, Motisons Global Private Limited, Motisons Entertainment (India) Private Limited]
+  issue.type: fresh
+  issue.face_value: "10"
+  issue.fresh_issue_shares: "27471000"
+  issue.anchor_date: 2023-12-15
+  issue.bid_open: 2023-12-18
+  issue.bid_close: 2023-12-20
+  issue.refund_date: 2023-12-22
+  issue.listing_date: 2023-12-26
+  issue.brlms: [Holani Consultants Private Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "70975000"
+  shareholding.promoter_pre_pct: "0.9155"
+  shareholding.promoter_pre_shares: "64975000"
+statements:
+  # pages 97-100, lakh. The company has no subsidiary (page 97), so standalone
+  - unit: lakh
+    basis: [standalone, standalone, standalone, standalone]
+    periods:
+      - {flow: 3M ended 30-Jun-2023, as_at: As at 30-Jun-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["33,070.53", "32,032.83", "28,375.82", "23,984.21"]
+      financial.trade_receivables: ["149.73", "108.77", "206.17", "223.53"]
+      financial.cash_and_equivalents: ["161.38", "260.36", "540.81", "607.34"]
+      financial.total_assets: ["34,813.00", "33,650.95", "30,652.99", "27,542.21"]
+      financial.equity_share_capital: ["6,497.50", "6,497.50", "6,497.50", "6,497.50"]
+      financial.other_equity: ["7,783.05", "7,242.48", "5,047.78", "3,598.79"]
+      financial.total_equity: ["14,280.55", "13,739.98", "11,545.28", "10,096.29"]
+      financial.non_current_borrowings: ["1,194.11", "1,288.54", "1,625.87", "1,943.35"]
+      financial.total_non_current_liabilities: ["2,031.83", "2,136.42", "2,718.66", "3,170.70"]
+      financial.current_borrowings: ["15,409.09", "15,165.30", "13,534.58", "12,200.13"]
+      financial.trade_payables_msme: ["951.67", "1,061.98", "386.44", "303.12"]
+      financial.trade_payables_others: ["1,012.51", "701.21", "1,557.52", "1,087.56"]
+      financial.total_current_liabilities: ["18,500.62", "17,774.55", "16,389.05", "14,275.22"]
+      financial.total_liabilities: ["20,532.45", "19,910.97", "19,107.71", "17,445.92"]
+      financial.revenue_from_operations: ["8,672.83", "36,619.61", "31,433.01", "21,304.01"]
+      financial.other_income: ["3.43", "61.02", "14.12", "2.21"]
+      financial.total_income: ["8,676.26", "36,680.63", "31,447.13", "21,306.22"]
+      financial.finance_cost: ["482.83", "1,777.31", "1,593.13", "1,539.03"]
+      financial.total_expenses: ["7,940.47", "33,688.71", "29,448.17", "19,999.63"]
+      financial.pbt: ["735.79", "2,991.92", "1,998.96", "1,306.59"]
+      financial.total_tax_expense: ["188.03", "772.34", "524.24", "339.42"]
+      financial.pat: ["547.76", "2,219.58", "1,474.72", "967.17"]
+      financial.basic_eps: ["0.84", "3.42", "2.27", "1.49"]
+      financial.diluted_eps: ["0.84", "3.42", "2.27", "1.49"]
+      financial.cfo: ["249.77", "384.47", "611.06", "1,713.44"]
+      financial.net_cash_flow: ["(98.98)", "(280.46)", "(59.21)", "382.30"]
+      financial.cash_opening: ["268.91", "549.37", "608.58", "226.28"]
+      financial.cash_closing: ["169.93", "268.91", "549.37", "608.58"]
+      # EBITDA and net worth page 22; return on equity and return on capital page 23 (a return on net worth is printed too)
+      financial.ebitda: ["1,260.65", "4,960.16", "3,874.77", "3,112.31"]
+      financial.net_worth: ["14,280.55", "13,739.98", "11,545.28", "10,096.29"]
+      financial.roe_printed: ["3.91%", "17.56%", "13.63%", "10.05%"]
+      financial.roce_printed: ["7.47%", "30.04%", "25.18%", "21.45%"]

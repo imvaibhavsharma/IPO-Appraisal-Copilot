@@ -1,0 +1,73 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 510; pre-offer shares page 92; promoters and promoter group page 114
+  issuer.legal_name: Updater Services Limited
+  issuer.cin: U74140TN2003PLC051955
+  issuer.registered_office: "No. 2/302-A, UDS Salai, Off Old Mahabalipuram Road, Thoraipakkam, Chennai 600 097, Tamil Nadu, India"
+  issuer.promoters: [Raghunandana Tangirala, Shanthi Tangirala, Tangi Facility Solutions Private Limited]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "4000000000"
+  issue.ofs_shares: "8000000"
+  issue.anchor_date: 2023-09-22
+  issue.bid_open: 2023-09-25
+  issue.bid_close: 2023-09-27
+  issue.refund_date: 2023-10-05
+  issue.listing_date: 2023-10-09
+  issue.brlms: [IIFL Securities Limited, Motilal Oswal Investment Advisors Limited, SBI Capital Markets Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.75"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.1"
+  shareholding.pre_issue_shares: "53369355"
+  shareholding.promoter_pre_pct: "0.8058"
+  shareholding.promoter_pre_shares: "42998847"
+statements:
+  # pages 95-100, consolidated. Other equity is the sum of its printed lines (no total is printed)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated]
+    periods:
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+    values:
+      financial.inventories: ["50.14", "63.26", "69.86"]
+      financial.trade_receivables: ["2,689.38", "3,474.85", "4,277.28"]
+      financial.cash_and_equivalents: ["445.83", "572.86", "1,146.67"]
+      financial.total_assets: ["5,794.94", "8,745.66", "12,169.47"]
+      financial.equity_share_capital: ["528.18", "528.18", "529.52"]
+      financial.other_equity: ["2,324.45", "2,876.09", "3,279.41"]
+      financial.non_controlling_interests: ["69.28", "53.09", "69.18"]
+      financial.total_equity: ["2,921.91", "3,457.36", "3,878.11"]
+      financial.non_current_borrowings: ["-", "-", "179.25"]
+      financial.total_non_current_liabilities: ["472.87", "1,479.30", "2,299.18"]
+      financial.current_borrowings: ["116.10", "586.79", "1,586.13"]
+      financial.trade_payables_msme: ["38.88", "57.75", "174.35"]
+      financial.trade_payables_others: ["279.65", "399.04", "618.96"]
+      financial.total_current_liabilities: ["2,400.16", "3,809.00", "5,992.18"]
+      financial.total_liabilities: ["2,873.03", "5,288.30", "8,291.36"]
+      financial.revenue_from_operations: ["12,100.32", "14,835.52", "20,988.87"]
+      financial.other_income: ["41.60", "83.34", "71.79"]
+      financial.total_income: ["12,163.51", "14,978.93", "21,120.90"]
+      financial.finance_cost: ["29.71", "50.68", "145.67"]
+      financial.total_expenses: ["11,619.25", "14,269.52", "20,579.02"]
+      financial.pbt: ["544.26", "709.41", "541.88"]
+      financial.total_tax_expense: ["68.65", "135.72", "195.83"]
+      financial.pat: ["475.61", "573.69", "346.05"]
+      financial.pat_attributable_to_owners: ["450.34", "552.91", "357.86"]
+      financial.basic_eps: ["8.53", "10.47", "6.77"]
+      financial.diluted_eps: ["8.47", "10.40", "6.70"]
+      financial.cfo: ["1,284.95", "310.69", "1,147.82"]
+      financial.net_cash_flow: ["272.84", "127.03", "573.81"]
+      financial.cash_opening: ["172.99", "445.83", "572.86"]
+      financial.cash_closing: ["445.83", "572.86", "1,146.67"]
+      # EBITDA, return on equity and return on capital page 148; net worth page 25
+      financial.ebitda: ["702.24", "865.36", "997.71"]
+      financial.net_worth: ["2,852.63", "3,404.27", "3,808.93"]
+      financial.roe_printed: ["15.79%", "16.24%", "9.40%"]
+      financial.roce_printed: ["22.59%", "20.23%", "14.17%"]
+untied:
+  "FY21: total_income 12163.51 is not 12141.92": "finance income is printed on its own line beside other income (page 97)"
+  "FY22: total_income 14978.93 is not 14918.86": "finance income is printed on its own line beside other income (page 97)"
+  "FY23: total_income 21120.90 is not 21060.66": "finance income is printed on its own line beside other income (page 97)"

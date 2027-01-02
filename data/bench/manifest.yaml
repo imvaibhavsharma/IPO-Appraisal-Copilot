@@ -33,6 +33,11 @@
 # downloaded: all thirteen RHPs still set aside unread, twelve Mainboard ones of 2024 from the same list and one SME RHP. The
 # first run broke on one of them, and ten were read in a second run of the same code (docs/evaluation-report.md, 5.1).
 #
+# heldout7 (73-82): the eighth blind set, run once on 2 Jan 2027 on the code of commit 15217e9, frozen before any of these files
+# was downloaded. By a rule written down first: seven Mainboard RHPs of 2023 at evenly spaced places among the 46 on SEBI's
+# list never downloaded, banks, lenders, insurers, brokers and funds left out, and the last three SME RHPs on one merchant
+# banker's page. The third place, SAMHI Hotels, held a one-page addendum and no RHP, so the next place was taken.
+#
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
   - slug: shriram-food
@@ -683,6 +688,96 @@ companies:
     page: https://serencapital.in/offer-documents
     pdf: https://serencapital.in/downloads/offer_documents/RHP_RFIL.pdf
     sha256: b91b79475b2b222f9b021a5185a4fac34dec9c669f185e95693f9c644e6fd300
+  - slug: motisons-jewellers
+    company: Motisons Jewellers Limited
+    position: 73
+    split: heldout7
+    filed: 2023-12-08
+    pages: 492
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2023/motisons-jewellers-limited-rhp_79765.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2023/1702278360778.pdf
+    sha256: 4c4bda1235904ab3f0419b2e7277e9d59fa4445952f41af7d2197c6174aa3ef8
+  - slug: honasa-consumer
+    company: Honasa Consumer Limited
+    position: 74
+    split: heldout7
+    filed: 2023-10-25
+    pages: 431
+    page: https://www.sebi.gov.in/filings/public-issues/oct-2023/honasa-consumer-limited-rhp_78310.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/oct-2023/1698221034183.pdf
+    sha256: 0b0906a68b94455a733f3c30687ec2e25c0424cd6696b37e8093ee6cfd4dee65
+  - slug: updater-services
+    company: Updater Services Limited
+    position: 75
+    split: heldout7
+    filed: 2023-09-20
+    pages: 592
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2023/updater-services-limited-rhp_77099.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2023/1695203524052.PDF
+    sha256: 8b9a154cd024f15b6dbbb5f1b46d0a45817842ebfb70e099586dc2b826e5c6fe
+  - slug: r-r-kabel
+    company: R R Kabel Limited
+    position: 76
+    split: heldout7
+    filed: 2023-09-08
+    pages: 485
+    page: https://www.sebi.gov.in/filings/public-issues/sep-2023/r-r-kabel-limited-rhp_76646.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/sep-2023/1694153047019.PDF
+    sha256: 97ecf3b9a22734d925d4816dcc716be74925c3a86cac727882ceadf541cc3f4b
+  - slug: aeroflex-industries
+    company: Aeroflex Industries Limited
+    position: 77
+    split: heldout7
+    filed: 2023-08-14
+    pages: 444
+    page: https://www.sebi.gov.in/filings/public-issues/aug-2023/aeroflex-industries-ltd-rhp_75303.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/aug-2023/1691993364058.PDF
+    sha256: 26d2141aab9c8c5816eed58fc233b89f0c04a011ce5ab3b6295288179898cac1
+  - slug: senco-gold
+    company: Senco Gold Limited
+    position: 78
+    split: heldout7
+    filed: 2023-06-28
+    pages: 499
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2023/senco-gold-limited-rhp_73223.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2023/1687945732583.pdf
+    sha256: 6d13f8b9ccf9ea73e91f79a1b268e770515c4c6ae28a174e0dc3a9709c9ad367
+  - slug: avalon-technologies
+    company: Avalon Technologies Limited
+    position: 79
+    split: heldout7
+    filed: 2023-03-29
+    pages: 588
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2023/avalon-technologies-limited-rhp_69565.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2023/1680235672451.pdf
+    sha256: ae2aa05e96cece3933d16c79a7265742047a5de9c4255c22d52af5348137f3d2
+  - slug: bench-mark-infotech-services
+    company: Bench Mark Infotech Services Limited
+    position: 80
+    split: heldout7
+    filed: 2026-09-18
+    pages: 382
+    page: https://gyrcapitaladvisors.com/offer-documents
+    pdf: https://gyrcapitaladvisors.com/wp-content/uploads/2026/09/rhpbenchmark.pdf
+    sha256: 109ca8849ec1ea91be1bd815621321b6639de2b1f22c0b0c21961af2fe1e510b
+  - slug: robokidz-eduventures
+    company: Robokidz Eduventures Limited
+    position: 81
+    split: heldout7
+    filed: 2026-09-11
+    pages: 354
+    page: https://gyrcapitaladvisors.com/offer-documents
+    pdf: https://gyrcapitaladvisors.com/wp-content/uploads/2026/09/rhprobokidz.pdf
+    sha256: fe7971f7c2229075c1508aa1d7b0169835280c311f53e37e8c50e22454b84adb
+  - slug: lapl-automotive
+    company: LAPL Automotive Limited
+    position: 82
+    split: heldout7
+    filed: 2026-07-29
+    pages: 360
+    page: https://gyrcapitaladvisors.com/offer-documents
+    pdf: https://gyrcapitaladvisors.com/wp-content/uploads/2026/07/RHP_LAPL_29072026.pdf
+    sha256: b24f68385b340cc5bbca039ae8662eb1376efcc8b9e68a3874c569481dda8b5d
 
 # No set is sealed any more: a new blind test needs RHPs that none of this has read.
 sealed: []

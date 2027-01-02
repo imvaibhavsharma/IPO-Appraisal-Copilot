@@ -1,0 +1,68 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 345; pre-offer shares page 71; promoter and promoter group page 92; shares kept for the holding company's shareholders page 1
+  issuer.legal_name: Aeroflex Industries Limited
+  issuer.cin: U24110MH1993PLC074576
+  issuer.registered_office: "Plot No. 41, 42/13, 42/14 & 42/18, near Taloja MIDC, Village Chal, Behind IGPL, Panvel, Navi Mumbai - 410 208, Maharashtra, India"
+  issuer.promoters: [Sat Industries Limited]
+  issue.type: both
+  issue.face_value: "2"
+  issue.fresh_issue_amount: "1620000000"
+  issue.ofs_shares: "17500000"
+  issue.shareholder_reservation_shares: "500000"
+  issue.anchor_date: 2023-08-21
+  issue.bid_open: 2023-08-22
+  issue.bid_close: 2023-08-24
+  issue.refund_date: 2023-08-30
+  issue.listing_date: 2023-09-01
+  issue.brlms: [Pantomath Capital Advisors Private Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "114320370"
+  shareholding.promoter_pre_pct: "0.9109"
+  shareholding.promoter_pre_shares: "104136663"
+statements:
+  # pages 74-76, consolidated. The total of equity stands without a name; total liabilities are not printed
+  - unit: million
+    basis: [consolidated, consolidated, consolidated]
+    periods:
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["560.07", "358.22", "343.20"]
+      financial.trade_receivables: ["669.70", "526.12", "337.80"]
+      financial.cash_and_equivalents: ["61.32", "82.05", "34.77"]
+      financial.total_assets: ["2139.77", "1,834.38", "1,616.43"]
+      financial.equity_share_capital: ["228.64", "228.64", "228.64"]
+      financial.other_equity: ["912.29", "633.59", "358.53"]
+      financial.total_equity: ["1140.93", "862.23", "587.17"]
+      financial.non_current_borrowings: ["196.86", "209.86", "352.80"]
+      financial.total_non_current_liabilities: ["209.52", "219.76", "362.27"]
+      financial.current_borrowings: ["253.20", "181.41", "177.88"]
+      financial.trade_payables_msme: ["88.31", "0.87", "5.55"]
+      financial.trade_payables_others: ["278.00", "340.98", "397.81"]
+      financial.total_current_liabilities: ["789.32", "752.39", "666.99"]
+      financial.revenue_from_operations: ["2694.61", "2,408.00", "1,447.74"]
+      financial.other_income: ["0.17", "1.92", "0.61"]
+      financial.total_income: ["2694.78", "2,409.92", "1,448.35"]
+      financial.finance_cost: ["45.50", "62.51", "89.40"]
+      financial.total_expenses: ["2251.98", "2,045.43", "1,351.56"]
+      financial.exceptional_items: ["(30.72)", "4.14", "(16.30)"]
+      financial.pbt: ["412.08", "368.62", "80.49"]
+      financial.total_tax_expense: ["110.56", "93.57", "20.38"]
+      financial.pat: ["301.52", "275.06", "60.11"]
+      financial.basic_eps: ["2.64", "2.41", "0.53"]
+      financial.diluted_eps: ["2.64", "2.41", "0.53"]
+      financial.cfo: ["37.88", "320.63", "120.88"]
+      financial.net_cash_flow: ["(20.76)", "47.37", "(12.08)"]
+      financial.cash_opening: ["83.29", "35.92", "48.00"]
+      financial.cash_closing: ["62.53", "83.29", "35.92"]
+      # EBITDA, net worth and return on capital page 32; return on equity page 33
+      financial.ebitda: ["540.33", "466.92", "223.35"]
+      financial.net_worth: ["1140.93", "862.23", "587.17"]
+      financial.roe_printed: ["26.43%", "31.90%", "10.24%"]
+      financial.roce_printed: ["31.91%", "36.29%", "17.13%"]

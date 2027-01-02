@@ -1,0 +1,70 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 433; pre-offer shares page 85 (after the preference shares were converted); promoters and promoter group page 94; employees' amount page 1
+  issuer.legal_name: R R Kabel Limited
+  issuer.cin: U28997MH1995PLC085294
+  issuer.registered_office: "Ram Ratna House, Victoria Mill Compound, Pandurang Budhkar Marg, Worli, Mumbai 400 013, Maharashtra, India"
+  issuer.promoters: [Tribhuvanprasad Rameshwarlal Kabra, Shreegopal Rameshwarlal Kabra, Mahendrakumar Rameshwarlal Kabra, Kirtidevi Shreegopal Kabra, Tribhuvanprasad Kabra HUF, Kabra Shreegopal Rameshwarlal HUF, Mahendra Kumar Kabra HUF]
+  issue.type: both
+  issue.face_value: "5"
+  issue.fresh_issue_amount: "1800000000"
+  issue.ofs_shares: "17236808"
+  issue.employee_reservation_amount: "108000000"
+  issue.anchor_date: 2023-09-12
+  issue.bid_open: 2023-09-13
+  issue.bid_close: 2023-09-15
+  issue.refund_date: 2023-09-22
+  issue.listing_date: 2023-09-26
+  issue.brlms: [Axis Capital Limited, HSBC Securities and Capital Markets (India) Private Limited, Citigroup Global Markets India Private Limited, JM Financial Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "111068856"
+  shareholding.promoter_pre_pct: "0.6642"
+  shareholding.promoter_pre_shares: "73776147"
+statements:
+  # pages 73-76, consolidated. The totals of equity, of non-current and current liabilities and of tax stand without a name; total liabilities are not printed
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 3M ended 30-Jun-2023, as_at: As at 30-Jun-2023}
+      - {flow: 3M ended 30-Jun-2022, as_at: As at 30-Jun-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["8,592.78", "8,779.49", "8,601.77", "7,096.21", "5,340.56"]
+      financial.trade_receivables: ["6,315.23", "5,384.47", "5,918.73", "5,171.46", "4,203.64"]
+      financial.cash_and_equivalents: ["151.41", "67.07", "310.35", "123.00", "83.96"]
+      financial.total_assets: ["26,443.13", "23,464.27", "26,336.21", "20,506.44", "17,151.14"]
+      financial.equity_share_capital: ["478.48", "239.24", "478.48", "239.24", "239.24"]
+      financial.other_equity: ["10,608.74", "8,411.08", "9,566.61", "8,111.93", "6,075.21"]
+      financial.total_equity: ["15,239.08", "12,802.18", "14,196.95", "12,503.03", "10,466.31"]
+      financial.non_current_borrowings: ["187.49", "511.92", "268.59", "593.13", "712.82"]
+      financial.total_non_current_liabilities: ["1,168.08", "1,097.63", "1,143.50", "878.25", "904.95"]
+      financial.current_borrowings: ["3,850.16", "4,518.00", "4,889.82", "4,617.98", "4,274.31"]
+      financial.trade_payables_msme: ["308.29", "161.01", "458.81", "110.99", "93.22"]
+      financial.trade_payables_others: ["4,218.88", "3,643.79", "3,942.48", "1,567.75", "1,041.81"]
+      financial.total_current_liabilities: ["10,035.97", "9,564.46", "10,995.76", "7,125.16", "5,779.88"]
+      financial.revenue_from_operations: ["15,973.14", "12,359.10", "55,992.00", "43,859.36", "27,239.41"]
+      financial.other_income: ["162.84", "73.90", "344.40", "462.82", "219.95"]
+      financial.total_income: ["16,135.98", "12,433.00", "56,336.40", "44,322.18", "27,459.36"]
+      financial.finance_cost: ["144.24", "80.77", "420.86", "232.84", "270.56"]
+      financial.total_expenses: ["15,148.76", "12,184.94", "53,785.93", "41,520.56", "25,656.00"]
+      financial.share_of_associates: ["6.66", "(1.83)", "9.44", "41.97", "10.98"]
+      financial.pbt: ["993.88", "246.23", "2,559.91", "2,843.59", "1,814.34"]
+      financial.total_tax_expense: ["250.40", "64.81", "661.19", "704.22", "460.36"]
+      financial.pat: ["743.48", "181.42", "1,898.72", "2,139.37", "1,353.98"]
+      financial.basic_eps: ["6.69", "1.63", "17.09", "19.26", "12.19"]
+      financial.diluted_eps: ["6.68", "1.63", "17.07", "19.22", "12.18"]
+      financial.cfo: ["777.27", "1,476.60", "4,537.46", "981.70", "(710.57)"]
+      financial.net_cash_flow: ["(158.94)", "(55.93)", "187.35", "39.04", "(28.12)"]
+      financial.cash_opening: ["310.35", "123.00", "123.00", "83.96", "112.08"]
+      financial.cash_closing: ["151.41", "67.07", "310.35", "123.00", "83.96"]
+      # EBITDA, return on capital and return on equity page 127 (a return on net worth is printed too); net worth page 21
+      financial.ebitda: ["1,298.99", "471.82", "3,577.04", "3,537.27", "2,532.40"]
+      financial.net_worth: ["14,946.87", "12,502.46", "13,904.74", "12,370.47", "10,333.75"]
+      financial.roe_printed: ["5.05%", "1.43%", "14.22%", "18.63%", "13.88%"]
+      financial.roce_printed: ["5.95%", "1.86%", "15.57%", "17.41%", "13.59%"]
