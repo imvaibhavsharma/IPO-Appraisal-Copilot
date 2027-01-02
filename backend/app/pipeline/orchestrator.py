@@ -124,6 +124,7 @@ def _read_vision(session: Session, storage: Storage, case_id: Any, doc: Document
         result.extend(page.result)
         if page.note:
             out.vision_notes.append(f"{doc.file_name} p{page.page_index}: {page.note}")
+    table_reader.only_the_closing_cash(result)
     if record_llm:
         from app.llm.providers.mock import record_fixture
         for page in read:

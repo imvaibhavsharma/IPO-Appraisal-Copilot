@@ -124,3 +124,30 @@ def test_a_blank_notes_cell_and_a_repeated_value_still_place_each_figure_in_its_
     fy26, fy25 = got[("financial.revenue_from_operations", "FY26")], got[("financial.revenue_from_operations", "FY25")]
     assert fy26 and fy25 and fy26[0] < fy25[0]                              # two boxes, left then right
     assert got[("financial.pat", "FY26")][0] > ws[-3][0]                    # past the note number 27
+
+
+def test_cash_and_bank_balances_need_the_closing_cash_here_too(monkeypatch):
+    """Tonbo's balance sheet prints "Cash and Bank Balances" 71.40 while its cash flow statement ends on 287.74: the table
+    reader leaves that line out, and the model's reading of the same page must not bring it back."""
+    from app.pipeline import orchestrator
+    from app.pipeline.s4_extract import table_reader
+
+    def page(index, title, label, value):
+        said = {"tables": [{"title": title, "unit_note": "(₹ in million)", "columns": [["As at March 31, 2026"]],
+                            "rows": [{"label": label, "cells": [value]}]}]}
+        return vr.PageRead(index, request=None, result=vr.read_page(said, index, [], STATEMENTS))
+
+    def stored(closing):
+        pages = [page(91, "Restated Consolidated Balance Sheet", "Cash and Bank Balances", "161.79"),
+                 page(95, "Restated Consolidated Statement of Cash Flows", "Cash and cash equivalents at the end of the year",
+                      closing)]
+        kept = []
+        monkeypatch.setattr(vr, "read_document", lambda *a, **k: pages)
+        monkeypatch.setattr(table_reader, "store_candidates", lambda s, c, d, result, **k: kept.extend(result.candidates) or kept)
+        doc = type("Doc", (), {"file_name": "rhp.pdf", "confidentiality": type("C", (), {"value": "Public"})})
+        orchestrator._read_vision(None, None, None, doc, b"", [], [], {}, orchestrator.ExtractionSummary(),
+                                  llm_provider="mock", record_llm=False)
+        return [c.field_name for c in kept]
+
+    assert "financial.cash_and_equivalents" not in stored("386.32")
+    assert "financial.cash_and_equivalents" in stored("161.79")

@@ -1852,20 +1852,20 @@ def read_tables(tables: Iterable[Table], statements: Iterable[BasisStatement], *
                 replace(c, notes=(*c.notes, source)) if c.unit_as_printed == t.unit else c for c in read.candidates
             ]
         out.extend(read)
-    _only_the_closing_cash(out)
+    only_the_closing_cash(out)
     return out
 
 
 _BANK_TOO = re.compile(r"\bbank balances?\b(?!.*\bcash equivalent)")
 
 
-def _only_the_closing_cash(out: ReadResult) -> None:
+def only_the_closing_cash(out: ReadResult) -> None:
     """"Cash and bank balances", the one line an old layout of the balance sheet has (Karbonsteel), may hold deposits
     that are no cash equivalents. It is kept as the cash and cash equivalents only where the cash flow statement ends
-    on the same figure on that day."""
+    on the same figure on that day. Every reader that uses the row labels needs this once it has read all its pages."""
     closing = {(c.period.end, c.basis, c.value) for c in out.candidates if c.field_name == "financial.cash_closing"}
     out.candidates = [c for c in out.candidates if c.field_name != "financial.cash_and_equivalents"
-                      or not any("the cash flow statement ends" in n or _BANK_TOO.search(canonical_label(n)) for n in c.notes)
+                      or not any(_BANK_TOO.search(canonical_label(n)) for n in c.notes)
                       or (c.period.end, c.basis, c.value) in closing]
 
 
