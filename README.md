@@ -7,7 +7,7 @@ AUreka Hackathon by AU Small Finance Bank · Use Case 2: AI-Powered IPO Note and
 
 ### Every number traceable. Every rule checked. Every decision human.
 
-![Tests](https://img.shields.io/badge/tests-1371%20passed-2ea44f)
+![Tests](https://img.shields.io/badge/tests-1719%20passed-2ea44f)
 ![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
@@ -58,7 +58,7 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 | Policy compliance (15%) | **17 / 17 (100%)** | Rules R1–R7, the RBI defaulter check, the deviation status and 8 regulatory and internal limits: status and value compared with the bank's |
 | Output completeness (10%) | **20 / 22 sections (91%)** | A section counts only if it is present and prints no gap. The 2 gaps are stated in the report (§2, §5) |
 | Productivity (10%) | **296 s** for one full run, upload to outputs; **2.7 s** to regenerate after a reviewer input | The system's time is measured. The timed manual baseline is reported separately; no percentage saving is claimed |
-| Usability and audit (10%) | Scripted walkthrough and **1,641 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
+| Usability and audit (10%) | Scripted walkthrough and **1,719 automated tests** | [`docs/demo-script.md`](docs/demo-script.md) and the API tests listed in the evaluation report §7 |
 
 **Matched against the bank's expected files, cell by cell** (layout and values; evaluation report §2.1):
 
@@ -68,10 +68,10 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 | IC Note (every table cell) | **137 / 172 cells (80%)** | Corrections from the RHP where the sample has a slip, prose the desk writes itself (a reviewer box with the RHP pages instead), and number formats |
 | Excel formulas | **453 / 453** | The workbook is recalculated in LibreOffice and every formula cell reconciled with Python |
 
-**On other companies' RHPs** (31 Dec 2026, evaluation report §5.1): on 18 Mainboard RHPs the readers had never seen, in
-two tests of nine, the first run read **2,498 of 2,616 printed values correctly (95.5%)**, 18 wrongly (0.7%), and marked
-the rest as conflicts or Not available. That is after correcting slips in our own answer keys: with the keys as first
-made it is 92.3%, and the report shows both. The same test gave 88.5% on 28 Dec, and the code of 18 Dec read 14%. The
+**On other companies' RHPs** (1 Jan 2027, evaluation report §5.1): on 36 RHPs the readers had never seen (33 Mainboard, 3
+SME), in four tests, the first run read **4,920 of 5,344 printed values correctly (92.1%)**, 34 wrongly (0.6%), and marked
+the rest as conflicts or Not available. By test it ranged from 85% to 95.5%. That is after correcting slips in our own
+answer keys: with the keys as first made it is 88.0%, and the report shows both. The code of 18 Dec read 14%. The
 keys and the benchmark are in this repository ([`data/bench`](data/bench), [`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
 On nine price band ads it had never seen, the first run read **114 of 123 facts, none wrongly**, with every price band and
 lot size right (1 Jan 2027, [`scripts/bench_ads.py`](scripts/bench_ads.py)).
@@ -438,7 +438,7 @@ GPU server is the production path.
 
 ```bash
 cd backend
-pytest -q                         # 1,641 passed, 2 skipped (about 6 minutes)
+pytest -q                         # 1,719 passed, 2 skipped (about 6 minutes)
 ruff check .                      # lint
 ```
 
@@ -523,9 +523,10 @@ All routes are under `/api/v1`; interactive docs at `http://localhost:8000/docs`
 
 **Known limits, stated plainly:**
 
-- **Not every RHP reads in full.** On unseen Mainboard RHPs about 4% of the printed values are not read or need a
-  reviewer, and 0.7% are read wrongly (evaluation report §5.1). RHPs of SME issues, banks and lenders are not tested. The
-  price band, lot size and printed P/E come from the price band ad, which has to be uploaded too.
+- **Not every RHP reads in full.** On unseen RHPs about 8% of the printed values are not read or need a reviewer, and 0.6%
+  are read wrongly (evaluation report §5.1); a company with an unusual layout can be far worse. Only three SME RHPs were
+  tried, and banks and lenders are not tested. The price band, lot size and printed P/E come from the price band ad, which
+  has to be uploaded too.
 - **Sign-in is a demo role picker,** not the bank's identity provider (Entra ID or Cognito). Roles, clearance and
   masking are enforced on every screen; only the identity source changes.
 - **No job queue yet.** Runs execute inside the API process (`QUEUE_BACKEND=inline`); production needs a queue and

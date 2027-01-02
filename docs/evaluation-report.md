@@ -145,14 +145,50 @@ handled by guessing a value.
 | 7 | The bank's own data disagrees with itself in places | Listed in `docs/bank-data-inconsistencies.md`. Each one raises an exception, and the system computes from the source documents. | By design |
 | 8 | On a machine without Tesseract, scanned pages are not read | The page keeps no words, and this is noted in the parse event. Nothing is filled in. The Docker image installs Tesseract with English and Hindi, and both runs used it. In AWS, Textract takes over. | By design |
 
-### 5.1 Other companies' RHPs (31 Dec 2026)
+### 5.1 Other companies' RHPs (28 Dec 2026 to 2 Jan 2027)
 
 Everything above is measured on one RHP. On 18 Dec a second one, APPL Containers, gave 20 of 68 fields and no
 financial figure. The readers were then widened, and measured on RHPs they had not seen. Run A and the comparison with
 the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
 The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
 
-**Latest result.** Twice on 31 Dec the readers were frozen and run once on nine Mainboard RHPs they had never read. Test 1
+**Latest result.** Four times the readers were frozen and run once on RHPs they had never read, each time before any fix:
+
+| First run on unopened RHPs | Right | Wrong | Flagged as conflicts | Not found |
+| --- | --- | --- | --- | --- |
+| **1 Jan 2027, test 4**: 7 Mainboard RHPs of 2023 and 2024, 1 SME | **1,153 / 1,233 (93.5%)** | 2 (0.2%) | 28 | 50 |
+| **1 Jan 2027, test 3**: 8 Mainboard RHPs of 2024, 2 SME | **1,269 / 1,495 (84.9%)** | 14 (0.9%) | 27 | 194 |
+| 31 Dec 2026, tests 1 and 2: 18 Mainboard RHPs of 2026 | 2,498 / 2,616 (95.5%) | 18 (0.7%) | 16 | 88 |
+| **All 36 companies** | **4,920 / 5,344 (92.1%)** | **34 (0.6%)** | 71 | 332 |
+| The same, with our keys as first made | 4,691 / 5,330 (88.0%) | 263 (4.9%) | | |
+
+- **Test 3 corrected an impression that tests 1 and 2 had given.** Its RHPs are older than those the readers were built on
+  and word their reporting basis differently. Five of the ten companies scored 93% or more, the others 18% to 86%. The
+  lowest, Saraswati Saree, states its basis only in the titles of its accounts, and its balance sheet and cash flow print
+  their totals without a name. Nine of the 14 wrong values are right figures filed as standalone instead of consolidated;
+  none is a misread digit.
+- **Test 4 measured the fixes** (code of commit `3f2c313`; the rule for drawing the companies was written down before any
+  file was downloaded): Mukka 155 of 157, Rashi 185 of 191, P N Gadgil 120 of 124, Credo 143 of 149, Vraj 145 of 152, Ventive
+  157 of 166, Karbonsteel (SME) 100 of 118 and Bharti Hexacom 148 of 176. The two wrong values are Vraj's name with a piece of
+  the line before it, and a return on equity that Rashi's RHP prints as 39.69% on PDF page 150 and 39.48% on page 230.
+- **Our keys had mistakes again.** In test 4 we had called Ventive's first three years consolidated; their own title says
+  standalone, as the app had filed them. That label and a missing percent sign move 99 values, and six cash flow lines
+  printed as a dash were missing from the key. With the keys as first made, test 4 scores 1,052 of 1,227 (85.7%) with 103
+  wrong, and test 3 1,231 of 1,494 (82.4%) with 52 wrong. Each correction was checked on the page, and no figure was
+  changed to fit the app.
+- **After fixing what each run showed,** all 54 RHPs with a key score 8,155 of 8,215 (99.3%): 3 wrong, 39 flagged,
+  19 not found. That is no evidence for a new company: the code has now seen all of them. The code in this repository
+  is newer than test 4, and no blind test has measured its last fixes. Twelve Mainboard RHPs and one SME RHP are set aside
+  unopened for that.
+- **Against earlier versions of the code,** 216 documents were read again: 657 values gained, 2 given up (a sentence that
+  is no industry, and one "no reservation" entry) and 31 changed. The changed figures were looked at: the old one was a
+  conflict, a figure of continuing business only, or wrong. Three companies' accounting sums newly fail to tie, and in
+  each the RHP prints them that way. No value of the two Tonbo documents changed.
+- **The whole application** was run on two companies with their RHP and price band ad and nothing typed in. Zinka (loss-making)
+  went from 24 conflicts to 1. Patil (SME), which had no P/E before, gets one; it differs from the ad's, which is worked out
+  on fewer shares, and the app raises that for the reviewer. Both workbooks reconcile with Python.
+
+**Tests 1 and 2.** Twice on 31 Dec the readers were run on nine Mainboard RHPs. Test 1
 used the code of commit `18bb9fd` (Ardee, MV, Xtranet, Lohia, Laser Power, SBI Funds, Knack, Waterways, Turtlemint).
 Test 2 used the code of commit `263343a`, with the fixes that test 1 and 43 more RHPs led to (Hexagon, Powerica, Central
 Mine, Innovision, SEDEMAC, Clean Max, PNGS Reva, Shadowfax, Amagi):
@@ -183,9 +219,6 @@ Four of the 14 wrong values of test 2 are figures stored where the RHP prints no
 - **After fixing what each run showed,** the nine of test 2 score 1,431 of 1,483 (2 wrong, 6 flagged, 44 not found), and
   the nine of test 1 1,127 of 1,133 (none wrong). That is no evidence for a new company: the code has now seen them. The
   two still wrong are the "Prof." and the cash flow printed two ways.
-- **The code in this repository is newer than test 2.** It has the fixes above and those of 1 Jan 2027 below, which no
-  blind test on RHPs has measured, and no unopened RHP is left (`data/bench/manifest.yaml`): the next blind test needs
-  RHPs from outside these lists.
 - **The Tonbo demo was reloaded with this code** on 1 Jan 2027 (once, on SQLite). Against the load of 28 Dec, four of 418
   fields changed: total tax for FY24, FY25, FY26 and the three months to June 2026, before Not available and now added
   up. Their four Missing field exceptions closed (25 open to 21). All 233 metrics and 13 policy checks are the same. The
@@ -279,7 +312,8 @@ What still does not read, each shown as Not available or raised as an exception,
   second check).
 - **Ratings in a table** whose dates and grades cannot be paired from the text: a note names the page.
 - **Contents pages or statements that are pictures,** on a machine without Tesseract.
-- **RHPs of SME issues, banks and lenders:** not tested (of SME issues, only four price band ads).
+- **RHPs of banks and lenders:** not tested. Of SME issues, three RHPs (307 of 366 values right on the first run, 84%) and
+  four price band ads.
 
 ## 6. Productivity: method
 
