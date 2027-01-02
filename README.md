@@ -71,7 +71,8 @@ bank's own input package, scored against the bank's expected IPO Working and IC 
 **On other companies' RHPs** (2 Jan 2027, evaluation report §5.1): on 49 RHPs the readers had never seen (45 Mainboard, 4
 SME), in five tests, the first run read **6,478 of 7,513 printed values correctly (86.2%)**, 44 wrongly (0.6%), and marked
 the rest as conflicts or Not available. By test it ranged from 72% to 95.5%; in the last one eight of 13 companies scored
-92% or more, three came out mostly empty and one RHP crashed the PDF library. That is after correcting slips in our own
+92% or more, three came out mostly empty and one RHP crashed the PDF library (the causes are fixed since, which no new blind
+test has measured yet). That is after correcting slips in our own
 answer keys: with the keys as first made it is 83.3%, and the report shows both. The code of 18 Dec read 14%. The
 keys and the benchmark are in this repository ([`data/bench`](data/bench), [`scripts/bench_rhp.py`](scripts/bench_rhp.py)).
 On nine price band ads it had never seen, the first run read **114 of 123 facts, none wrongly**, with every price band and

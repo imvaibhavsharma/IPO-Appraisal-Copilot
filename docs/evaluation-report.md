@@ -193,6 +193,23 @@ The public Tonbo demo was: no figure it had read before changed, and neither did
 - **After fixing what each run showed,** all 54 RHPs with a key score 8,155 of 8,215 (99.3%): 3 wrong, 39 flagged,
   19 not found. That is no evidence for a new company, as test 5 then showed. No unopened RHP is left: another blind
   test needs new downloads.
+- **The four failures of test 5 are fixed since** (2 Jan 2027, after the run above; no evidence for a new company):
+  - *DEE, 0 to 150 of 151.* Two of its pages end the process inside PyMuPDF's layout step. The table finder now runs in a
+    helper process; a page that kills it is read again without that step, and the application keeps running.
+  - *Vibhor, 31 to 149 of 150.* Its page numbers ("65 | P a g e") and the two-line titles of its contents page were not
+    understood, and "March 31st 2022-2023" was not read as the year 2023.
+  - *Rajnandini, 17 to 148 of 149.* Its contents page numbers its entries and prints page numbers between the lines of a title.
+  - *GPT, 105 to 246 of 247.* Its sentence on which years are standalone and which are consolidated is now read, and
+    decides before the weaker ones. The eight ratios filed wrongly are right.
+- **After these fixes** the 13 RHPs of test 5 score 2,098 of 2,172 (96.6%): none wrong, 35 flagged, 39 not found. All 67
+  RHPs with a key score 10,253 of 10,387 (98.7%): 3 wrong, 74 flagged, 58 not found.
+- **One more correction to a key of test 5,** found while fixing: Vibhor prints a dash for dues to small suppliers on all
+  four dates, and our key had it for one. That adds three values, so the blind run would be 1,558 of 2,172 (71.7%). The
+  table keeps the figure as first published.
+- **Nothing was lost.** The fixes can touch 69 of the 234 documents on hand (the others keep the same sections, page
+  labels, reporting basis and line names). Old and new code were both run on those 69 and 13 more: 412 values gained, 4 conflicts
+  settled, and 12 values of GPT and Vibhor replaced by the ones their pages print. No other document changed.
+  The Tonbo demo, loaded again with this code, has the same fingerprint (`1928a73c7e116b93`).
 - **Against earlier versions of the code,** 216 documents were read again: 657 values gained, 2 given up (a sentence that
   is no industry, and one "no reservation" entry) and 31 changed. The changed figures were looked at: the old one was a
   conflict, a figure of continuing business only, or wrong. Three companies' accounting sums newly fail to tie, and in
