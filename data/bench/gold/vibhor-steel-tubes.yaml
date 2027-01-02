@@ -1,0 +1,68 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 400; pre-issue shares page 83; promoters and promoter group page 89; employees' amount page 1
+  issuer.legal_name: Vibhor Steel Tubes Limited
+  issuer.cin: U27109HR2003PLC035091
+  issuer.registered_office: "Plot No. 2, Industrial Development Colony, Delhi Road, Hisar, Haryana-125005, India"
+  issuer.promoters: [Vijay Kaushik, Vibhor Kaushik, Vijay Laxmi Kaushik, Vijay Kaushik HUF]
+  issue.type: fresh
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "721696000"
+  issue.employee_reservation_amount: "4455000"
+  issue.anchor_date: 2024-02-12
+  issue.bid_open: 2024-02-13
+  issue.bid_close: 2024-02-15
+  issue.refund_date: 2024-02-19
+  issue.listing_date: 2024-02-20
+  issue.brlms: [Khambatta Securities Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "14183000"
+  shareholding.promoter_pre_pct: "0.9824"
+  shareholding.promoter_pre_shares: "13933000"
+statements:
+  # pages 67-71, lakh. The statements are titled consolidated, and this key files them so; page 4 says the title "means restated standalone financial information", and the company has no subsidiary (page 212). Total tax is the sum of the printed tax lines (no total is printed)
+  - unit: lakh
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["14,991.29", "12,029.86", "10,121.11", "5,105.69"]
+      financial.trade_receivables: ["7,359.11", "5,444.81", "4,481.12", "3,928.24"]
+      financial.cash_and_equivalents: ["601.50", "943.38", "1,258.10", "581.46"]
+      financial.total_assets: ["37,648.43", "29,363.00", "24,853.56", "17,293.37"]
+      financial.equity_share_capital: ["1,418.30", "1,418.30", "1,418.30", "1,418.30"]
+      financial.other_equity: ["8,757.24", "7,901.49", "5,778.99", "4,630.69"]
+      financial.total_equity: ["10,175.54", "9,319.79", "7,197.29", "6,048.99"]
+      financial.non_current_borrowings: ["1,944.29", "1,351.34", "1,424.35", "756.54"]
+      financial.total_non_current_liabilities: ["2,174.19", "1,598.35", "1,671.86", "1,013.32"]
+      financial.current_borrowings: ["16,723.23", "13,886.42", "11,280.78", "6,664.99"]
+      financial.trade_payables_msme: ["-", null, null, null]
+      financial.trade_payables_others: ["7,832.18", "4,161.74", "4,264.64", "3,291.21"]
+      financial.total_current_liabilities: ["25,298.70", "18,444.86", "15,984.41", "10,231.05"]
+      financial.total_liabilities: ["27,472.89", "20,043.21", "17,656.27", "11,244.37"]
+      financial.revenue_from_operations: ["53,051.01", "1,11,311.90", "81,799.60", "51,046.68"]
+      financial.other_income: ["73.23", "125.92", "48.46", "104.29"]
+      financial.total_income: ["53,124.24", "1,11,437.82", "81,848.07", "51,150.97"]
+      financial.finance_cost: ["874.96", "1,225.57", "869.80", "917.29"]
+      financial.total_expenses: ["51,989.05", "1,08,615.46", "80,311.85", "50,734.97"]
+      financial.pbt: ["1,135.19", "2,822.36", "1,536.22", "416.00"]
+      financial.total_tax_expense: ["283.06", "715.74", "403.10", "347.17"]
+      financial.pat: ["852.13", "2,106.62", "1,133.11", "68.83"]
+      financial.basic_eps: ["6.01", "14.85", "7.99", "0.49"]
+      financial.diluted_eps: ["6.01", "14.85", "7.99", "0.49"]
+      financial.cfo: ["(819.78)", "702.73", "(3,454.93)", "4,542.00"]
+      financial.net_cash_flow: ["85.64", "456.69", "551.43", "803.93"]
+      financial.cash_opening: ["2,555.24", "2,098.56", "1,547.13", "743.20"]
+      financial.cash_closing: ["2,640.88", "2,555.24", "2,098.56", "1,547.13"]
+      # indicators page 112
+      financial.ebitda: ["2,369.10", "4,684.44", "3,018.11", "1,991.75"]
+      financial.net_worth: ["10,175.54", "9,319.79", "7,197.29", "6,048.99"]
+      financial.roe_printed: ["8.37%", "25.51%", "17.11%", "1.14%"]
+      financial.roce_printed: ["6.97%", "16.48%", "12.09%", "9.90%"]

@@ -1,0 +1,71 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 416; pre-offer shares page 97; promoters and promoter group page 104
+  issuer.legal_name: EPACK Durable Limited
+  issuer.cin: U74999UP2019PLC116048
+  issuer.registered_office: "61-B, Udyog Vihar, Surajpur, Kasna Road, Greater Noida, Gautam Buddha Nagar 201 306, Uttar Pradesh, India"
+  issuer.promoters: [Bajrang Bothra, Laxmi Pat Bothra, Sanjay Singhania, Ajay DD Singhania]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "4000000000"
+  issue.ofs_shares: "10437047"
+  issue.anchor_date: 2024-01-18
+  issue.bid_open: 2024-01-19
+  issue.bid_close: 2024-01-23
+  issue.refund_date: 2024-01-25
+  issue.listing_date: 2024-01-29
+  issue.brlms: [Axis Capital Limited, DAM Capital Advisors Limited, ICICI Securities Limited]
+  issue.registrar: KFin Technologies Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "78407387"
+  shareholding.promoter_pre_pct: "0.6536"
+  shareholding.promoter_pre_shares: "51248484"
+statements:
+  # pages 81-84; consolidated, but FY21 is standalone (page 7: a plain "restated statement" for that year)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, standalone]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["1,891.05", "2,936.71", "2,772.96", "1,404.70"]
+      financial.trade_receivables: ["1,377.65", "4,790.87", "3,561.97", "2,341.81"]
+      financial.cash_and_equivalents: ["104.74", "600.18", "241.47", "36.48"]
+      financial.total_assets: ["10,714.46", "14,641.55", "10,766.75", "5,203.65"]
+      financial.equity_share_capital: ["520.89", "520.89", "520.89", "481.72"]
+      financial.other_equity: ["3,963.63", "2,427.05", "697.76", "207.41"]
+      financial.total_equity: ["4,783.10", "3,136.18", "1,218.65", "689.13"]
+      financial.non_current_borrowings: ["1,373.10", "1,135.80", "596.20", "677.10"]
+      financial.total_non_current_liabilities: ["1,988.33", "1,562.83", "998.45", "940.16"]
+      financial.current_borrowings: ["2,322.64", "3,788.65", "3,243.61", "1,708.47"]
+      financial.trade_payables_msme: ["42.22", "192.24", "181.35", "99.81"]
+      financial.trade_payables_others: ["1,171.24", "3,698.51", "3,157.97", "1,419.47"]
+      financial.total_current_liabilities: ["3,943.03", "9,942.54", "8,549.65", "3,574.36"]
+      financial.total_liabilities: ["5,931.36", "11,505.37", "9,548.10", "4,514.52"]
+      financial.revenue_from_operations: ["6,148.04", "15,388.32", "9,241.62", "7,362.45"]
+      financial.other_income: ["15.18", "14.21", "31.79", "34.13"]
+      financial.total_income: ["6,163.22", "15,402.53", "9,273.41", "7,396.58"]
+      financial.finance_cost: ["178.90", "314.60", "293.83", "255.79"]
+      financial.total_expenses: ["6,117.84", "14,938.44", "9,010.39", "7,287.81"]
+      financial.share_of_associates: ["(5.68)", "(8.12)", "-", "-"]
+      financial.exceptional_items: ["-", "(15.50)", "-", "-"]
+      financial.pbt: ["39.70", "440.47", "263.02", "108.77"]
+      financial.total_tax_expense: ["13.16", "120.75", "88.68", "30.74"]
+      financial.pat: ["26.54", "319.72", "174.34", "78.03"]
+      financial.basic_eps: ["0.34", "4.71", "3.47", "1.62"]
+      financial.diluted_eps: ["0.34", "4.64", "3.47", "1.62"]
+      financial.cfo: ["1,580.73", "188.28", "(289.41)", "474.19"]
+      financial.net_cash_flow: ["(495.44)", "358.71", "204.10", "(18.14)"]
+      financial.cash_opening: ["600.18", "241.47", "36.48", "54.62"]
+      financial.cash_acquired: ["-", "-", "0.89", "-"]
+      financial.cash_closing: ["104.74", "600.18", "241.47", "36.48"]
+      # indicators page 132; net worth page 26
+      financial.ebitda: ["369.77", "1,025.25", "688.03", "420.33"]
+      financial.net_worth: ["4,783.10", "3,136.18", "1,218.65", "689.13"]
+      financial.roe_printed: ["0.67%", "14.68%", "18.28%", "12.00%"]
+      financial.roce_printed: ["2.71%", "11.85%", "13.68%", "11.72%"]

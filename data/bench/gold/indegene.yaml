@@ -1,0 +1,73 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2, no promoter, so no promoter is in this key; dates page 356; pre-offer shares page 79; employees' amount page 1
+  issuer.legal_name: Indegene Limited
+  issuer.cin: U73100KA1998PLC102040
+  issuer.registered_office: "Aspen Block G4, 3rd Floor, Manyata Embassy Business Park, Outer Ring Road, Nagawara, Bengaluru 560 045, Karnataka, India"
+  issue.type: both
+  issue.face_value: "2"
+  issue.fresh_issue_amount: "7600000000"
+  issue.ofs_shares: "23932732"
+  issue.employee_reservation_amount: "125000000"
+  issue.anchor_date: 2024-05-03
+  issue.bid_open: 2024-05-06
+  issue.bid_close: 2024-05-08
+  issue.refund_date: 2024-05-10
+  issue.listing_date: 2024-05-13
+  issue.brlms: [Kotak Mahindra Capital Company Limited, Citigroup Global Markets India Private Limited, J.P. Morgan India Private Limited, Nomura Financial Advisory and Securities (India) Private Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "222435091"
+statements:
+  # pages 67-70, consolidated. Trade receivables are the billed and unbilled lines under that heading (note 8, page 253, prints the sum 7,111.72)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 9M ended 31-Dec-2023, as_at: As at 31-Dec-2023}
+      - {flow: 9M ended 31-Dec-2022, as_at: As at 31-Dec-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.trade_receivables: ["7,111.72", "6,683.03", "6,420.33", "4,439.07", "2,854.00"]
+      financial.cash_and_equivalents: ["1,199.44", "1,121.29", "735.85", "5,062.79", "1,333.62"]
+      financial.total_assets: ["25,181.47", "22,208.78", "22,038.66", "13,534.69", "5,960.43"]
+      financial.equity_share_capital: ["443.51", "442.45", "442.95", "3.51", "3.13"]
+      financial.other_equity: ["12,826.50", "9,672.42", "10,194.27", "7,635.49", "3,242.00"]
+      financial.non_controlling_interests: ["-", "-", "-", "-", "85.75"]
+      financial.total_equity: ["13,270.01", "10,114.87", "10,637.22", "7,639.00", "3,330.88"]
+      financial.non_current_borrowings: ["3,388.13", "59.94", "3,943.36", "109.43", "176.89"]
+      financial.total_non_current_liabilities: ["5,471.97", "2,639.96", "6,509.98", "1,491.30", "635.26"]
+      financial.current_borrowings: ["605.20", "4,050.80", "-", "72.95", "70.75"]
+      financial.trade_payables_msme: ["21.33", "10.14", "10.75", "10.14", "16.79"]
+      financial.trade_payables_others: ["795.74", "849.09", "722.14", "732.09", "485.14"]
+      financial.total_current_liabilities: ["6,439.49", "9,453.95", "4,891.46", "4,404.39", "1,994.29"]
+      financial.total_liabilities: ["11,911.46", "12,093.91", "11,401.44", "5,895.69", "2,629.55"]
+      financial.revenue_from_operations: ["19,166.11", "16,738.85", "23,061.33", "16,646.09", "9,662.74"]
+      financial.other_income: ["531.38", "448.73", "579.65", "258.88", "306.46"]
+      financial.total_income: ["19,697.49", "17,187.58", "23,640.98", "16,904.97", "9,969.20"]
+      financial.finance_cost: ["371.13", "196.67", "313.32", "59.63", "69.57"]
+      financial.total_expenses: ["16,446.42", "14,349.89", "20,010.51", "14,171.02", "7,682.47"]
+      financial.share_of_associates: ["-", "-", "-", "-", "(2.00)"]
+      financial.exceptional_items: ["-", "-", "-", "(468.99)", "29.89"]
+      financial.pbt: ["3,251.07", "2,837.69", "3,630.47", "2,264.96", "2,314.62"]
+      financial.total_tax_expense: ["832.05", "664.90", "969.48", "636.78", "457.80"]
+      financial.pat: ["2,419.02", "2,172.79", "2,660.99", "1,628.18", "1,494.13"]
+      financial.pat_attributable_to_owners: ["2,419.02", "2,172.79", "2,660.99", "1,647.62", "1,494.05"]
+      financial.basic_eps: ["10.91", "9.83", "12.03", "7.50", "7.56"]
+      financial.diluted_eps: ["10.84", "9.79", "11.97", "7.46", "7.01"]
+      financial.cfo: ["3,542.67", "745.05", "1,302.18", "2,970.42", "1,720.33"]
+      financial.net_cash_flow: ["471.08", "(3,693.00)", "(4,300.41)", "3,703.12", "162.78"]
+      financial.cash_opening: ["735.85", "5,062.79", "5,062.79", "1,333.62", "1,738.61"]
+      financial.cash_acquired: ["-", "-", "-", "-", "(543.51)"]
+      financial.cash_fx_difference: ["(7.49)", "(248.50)", "(26.53)", "26.05", "(24.26)"]
+      financial.cash_closing: ["1,199.44", "1,121.29", "735.85", "5,062.79", "1,333.62"]
+      # EBITDA page 299; net worth and return on net worth (the only return on equity printed) page 17
+      financial.ebitda: ["4,198.51", "3,435.42", "4,541.89", "2,659.10", "2,639.65"]
+      financial.net_worth: ["13,270.01", "10,114.87", "10,637.22", "7,639.00", "3,245.13"]
+      financial.roe_printed: ["18.23%", "21.48%", "25.02%", "21.57%", "46.04%"]
+untied:
+  "FY21: pbt 2314.62 is not 1953.93": "profit before tax is that of the continuing operations (page 68)"

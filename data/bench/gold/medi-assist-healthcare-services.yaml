@@ -1,0 +1,76 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-2; dates page 385; pre-offer shares page 93; promoters and promoter group page 104
+  issuer.legal_name: Medi Assist Healthcare Services Limited
+  issuer.cin: U74900KA2000PLC027229
+  issuer.registered_office: "Tower D, 4th floor, IBC Knowledge Park, 4/1 Bannerghatta Road Bengaluru 560 029, Karnataka, India"
+  issuer.promoters: [Vikram Jit Singh Chhatwal, Medimatter Health Management Private Limited, Bessemer India Capital Holdings II Ltd.]
+  issue.type: ofs
+  issue.face_value: "5"
+  issue.ofs_shares: "28028168"
+  issue.anchor_date: 2024-01-12
+  issue.bid_open: 2024-01-15
+  issue.bid_close: 2024-01-17
+  issue.refund_date: 2024-01-19
+  issue.listing_date: 2024-01-22
+  issue.brlms: [Axis Capital Limited, IIFL Securities Limited, Nuvama Wealth Management Limited, SBI Capital Markets Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "68859212"
+  shareholding.promoter_pre_pct: "0.7714"
+  shareholding.promoter_pre_shares: "53117212"
+statements:
+  # pages 79-81, consolidated. Profit before tax and tax are those of the continuing operations; profit after tax and earnings per share include the discontinued ones
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: 6M ended 30-Sep-2022, as_at: As at 30-Sep-2022}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.trade_receivables: ["2,222.63", "1,239.51", "1,271.57", "1,187.70", "1,162.62"]
+      financial.cash_and_equivalents: ["200.33", "468.16", "539.44", "145.95", "633.89"]
+      financial.total_assets: ["8,026.19", "6,412.69", "7,057.16", "6,022.30", "5,452.95"]
+      financial.equity_share_capital: ["344.30", "344.30", "344.30", "344.30", "0.37"]
+      financial.other_equity: ["3,739.67", "3,343.46", "3,421.81", "3,026.99", "2,903.51"]
+      financial.non_controlling_interests: ["82.40", "21.57", "70.61", "21.57", "21.57"]
+      financial.total_equity: ["4,166.37", "3,709.33", "3,836.72", "3,392.86", "2,925.45"]
+      financial.total_non_current_liabilities: ["531.32", "275.17", "435.08", "287.41", "342.32"]
+      financial.current_borrowings: ["0.77", "-", "0.77", "-", "-"]
+      financial.trade_payables_msme: ["61.71", "47.57", "68.62", "32.32", "31.11"]
+      financial.trade_payables_others: ["347.46", "269.59", "295.66", "257.88", "309.23"]
+      financial.total_current_liabilities: ["3,328.50", "2,428.19", "2,785.36", "2,342.03", "2,185.18"]
+      financial.total_liabilities: ["3,859.82", "2,703.36", "3,220.44", "2,629.44", "2,527.50"]
+      financial.revenue_from_operations: ["3,019.56", "2,434.53", "5,049.34", "3,938.10", "3,227.42"]
+      financial.other_income: ["100.73", "46.88", "140.21", "182.13", "228.32"]
+      financial.total_income: ["3,120.29", "2,481.41", "5,189.55", "4,120.23", "3,455.74"]
+      financial.finance_cost: ["13.32", "11.61", "29.89", "29.50", "57.26"]
+      financial.total_expenses: ["2,606.22", "1,992.32", "4,153.46", "3,339.47", "2,845.32"]
+      financial.exceptional_items: ["(210.00)", "-", "-", "26.11", "-"]
+      financial.pbt: ["304.07", "489.09", "1,036.09", "806.87", "610.42"]
+      financial.total_tax_expense: ["61.49", "121.42", "283.01", "172.20", "230.37"]
+      financial.pat: ["224.86", "366.73", "740.42", "642.18", "262.74"]
+      financial.pat_attributable_to_owners: ["213.38", "366.73", "740.59", "642.18", "262.74"]
+      financial.basic_eps: ["3.10", "5.33", "10.76", "9.33", "3.92"]
+      financial.diluted_eps: ["3.07", "5.28", "10.65", "9.25", "3.88"]
+      financial.cfo: ["(189.11)", "309.70", "787.18", "644.76", "1,352.02"]
+      financial.net_cash_flow: ["(339.69)", "322.21", "390.66", "(487.94)", "688.45"]
+      financial.cash_opening: ["539.44", "145.95", "145.95", "633.89", "(54.56)"]
+      financial.cash_fx_difference: ["0.58", "-", "2.83", "-", "-"]
+      financial.cash_closing: ["200.33", "468.16", "539.44", "145.95", "633.89"]
+      # EBITDA page 312, not the adjusted EBITDA; net worth page 115 (with the minority; page 370 prints it without); returns page 24 (return on net worth is the only return on equity printed for the issuer's five periods)
+      financial.ebitda: ["514.62", "626.65", "1,333.67", "1120.45", "984.27"]
+      financial.net_worth: ["4,166.37", "3,709.33", "3,836.72", "3,392.86", "2,925.45"]
+      financial.roe_printed: ["5.82%", "9.91%", "19.63%", "18.71%", "12.99%"]
+      financial.roce_printed: ["11.23%", "12.57%", "24.95%", "22.02%", "20.43%"]
+untied:
+  "6M ended 30-Sep-2023: pbt 304.07 is not 286.35": "profit before tax and tax are those of the continuing operations (page 80)"
+  "6M ended 30-Sep-2022: pbt 489.09 is not 488.15": "profit before tax and tax are those of the continuing operations (page 80)"
+  "FY23: pbt 1036.09 is not 1023.43": "profit before tax and tax are those of the continuing operations (page 80)"
+  "FY22: pbt 806.87 is not 814.38": "profit before tax and tax are those of the continuing operations (page 80)"
+  "FY21: pbt 610.42 is not 493.11": "profit before tax and tax are those of the continuing operations (page 80)"

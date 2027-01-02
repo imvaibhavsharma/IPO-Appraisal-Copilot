@@ -1,0 +1,69 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 453; pre-offer shares page 112; promoters and promoter group page 123; employees' amount page 1
+  issuer.legal_name: DEE Development Engineers Limited
+  issuer.cin: U74140HR1988PLC030225
+  issuer.registered_office: "Unit 1, Prithla-Tatarpur Road, Village Tatarpur, Dist. Palwal, Faridabad, Haryana – 121102, India"
+  issuer.promoters: [Krishan Lalit Bansal, Ashima Bansal, DDE Piping Components Private Limited]
+  issue.type: both
+  issue.face_value: "10"
+  issue.fresh_issue_amount: "3250000000"
+  issue.ofs_shares: "4582000"
+  issue.employee_reservation_amount: "10000000"
+  issue.anchor_date: 2024-06-18
+  issue.bid_open: 2024-06-19
+  issue.bid_close: 2024-06-21
+  issue.refund_date: 2024-06-25
+  issue.listing_date: 2024-06-26
+  issue.brlms: [SBI Capital Markets Limited, Equirus Capital Private Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "53039140"
+  shareholding.promoter_pre_pct: "1"
+  shareholding.promoter_pre_shares: "53039040"
+statements:
+  # pages 98-101, consolidated
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 9M ended 31-Dec-2023, as_at: As at 31-Dec-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["4,214.28", "2,891.82", "2,420.32", "1,842.60"]
+      financial.trade_receivables: ["1,745.06", "1,727.83", "1,534.34", "1,984.59"]
+      financial.cash_and_equivalents: ["14.14", "18.18", "3.39", "50.53"]
+      financial.total_assets: ["11,710.10", "9,662.59", "8,453.97", "8,358.76"]
+      financial.equity_share_capital: ["530.39", "106.08", "106.08", "156.93"]
+      financial.other_equity: ["3,850.06", "4,130.36", "4,013.74", "4,386.25"]
+      financial.total_equity: ["4,380.45", "4236.44", "4119.82", "4543.18"]
+      financial.non_current_borrowings: ["824.01", "618.19", "468.21", "513.11"]
+      financial.total_non_current_liabilities: ["1,234.44", "925.81", "722.56", "785.88"]
+      financial.current_borrowings: ["3,247.36", "2,908.03", "2,385.37", "2,058.54"]
+      financial.trade_payables_msme: ["116.10", "43.41", "44.99", "23.82"]
+      financial.trade_payables_others: ["2,185.38", "1,277.34", "991.31", "751.06"]
+      financial.total_current_liabilities: ["6,095.21", "4,500.34", "3,611.59", "3,029.70"]
+      financial.revenue_from_operations: ["5,455.54", "5,954.95", "4,609.16", "4,952.17"]
+      financial.other_income: ["123.08", "188.25", "99.23", "178.09"]
+      financial.total_income: ["5,578.62", "6,143.20", "4,708.39", "5,130.26"]
+      financial.finance_cost: ["279.30", "299.02", "253.37", "271.28"]
+      financial.total_expenses: ["5,388.32", "5,939.48", "4,575.45", "5,041.98"]
+      financial.share_of_associates: ["-", "-", "-", "1.21"]
+      financial.pbt: ["190.30", "203.72", "132.94", "89.49"]
+      financial.total_tax_expense: ["46.93", "74.00", "50.97", "(52.56)"]
+      financial.pat: ["143.37", "129.72", "81.97", "142.05"]
+      financial.basic_eps: ["2.70", "2.45", "1.53", "2.44"]
+      financial.diluted_eps: ["2.69", "2.45", "1.53", "2.44"]
+      financial.cfo: ["697.11", "139.39", "671.47", "955.42"]
+      financial.net_cash_flow: ["(4.04)", "14.79", "(47.14)", "11.82"]
+      financial.cash_opening: ["18.18", "3.39", "50.53", "38.71"]
+      financial.cash_closing: ["14.14", "18.18", "3.39", "50.53"]
+      # EBITDA, return on net worth (the only return on equity printed) and return on capital pages 141-142; net worth page 371
+      financial.ebitda: ["679.44", "691.76", "646.07", "536.84"]
+      financial.net_worth: ["4,281.87", "4,136.95", "4,013.68", "4,484.98"]
+      financial.roe_printed: ["3.35%", "3.14%", "2.04%", "3.17%"]
+      financial.roce_printed: ["3.91%", "3.91%", "3.99%", "2.47%"]

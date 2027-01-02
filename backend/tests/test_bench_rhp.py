@@ -120,13 +120,26 @@ def test_a_slip_in_a_key_is_found_by_its_own_totals():
                                 total_liabilities="4.00")) == ["FY26: total_liabilities 4.00 is not 3.00"]
 
 
+def test_a_sum_the_rhp_prints_untied_is_named_with_its_reason():
+    """The key says why; a reason for a sum that ties after all is a slip in the key."""
+    def key(total):
+        return {"statements": [{"unit": "million", "basis": ["standalone"], "periods": [{"flow": "FY26", "as_at": "x"}], "values": {
+            "financial.total_non_current_liabilities": ["1.00"], "financial.total_current_liabilities": ["2.00"],
+            "financial.total_liabilities": [total]}}]}
+
+    message = "FY26: total_liabilities 4.00 is not 3.00"
+    assert bench.key_errors(key("4.00")) == [message]
+    assert bench.key_errors({**key("4.00"), "untied": {message: "the RHP prints a third line"}}) == []
+    assert bench.key_errors({**key("3.00"), "untied": {message: "stale"}}) == [f"named as untied, but it ties: {message}"]
+
+
 def test_the_answer_keys_and_the_split():
     """Every key belongs to a company of the manifest and its totals add up; the split is by position, never by hand."""
     companies = bench.manifest()
     assert [c["position"] for c in companies] == list(range(1, len(companies) + 1))
     def split(p):
-        late = ("heldout5" if p > 51 else "heldout4" if p > 41 else "reserve3" if p > 32 else "heldout3" if p > 23
-                else "heldout2" if p > 18 else None)
+        late = next((name for start, name in ((60, "heldout6"), (52, "heldout5"), (42, "heldout4"), (33, "reserve3"),
+                                              (24, "heldout3"), (19, "heldout2")) if p >= start), None)
         return late or ("dev" if p % 2 else "heldout")
     assert all(c["split"] == split(c["position"]) for c in companies)
     keys = {p.stem for p in (REPO / "data" / "bench" / "gold").glob("*.yaml")}

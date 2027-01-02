@@ -231,7 +231,8 @@ def _printed(raw: Any) -> Decimal:
 
 
 def key_errors(key: dict) -> list[str]:
-    """Slips in an answer key itself: rows of the wrong length, and columns whose lines do not add up."""
+    """Slips in an answer key itself: rows of the wrong length, and columns whose lines do not add up. A sum the RHP itself
+    prints that way is named in the key with its reason (`untied: {message: reason}`); one that ties after all is a slip."""
     out = []
     for block in key.get("statements") or []:
         rows = {f.split(".", 1)[1]: v for f, v in block["values"].items()}
@@ -256,7 +257,8 @@ def key_errors(key: dict) -> list[str]:
                     parts = [min(after, after - v["share_of_associates"], key=lambda x: abs(v["pbt"] - x))]
                 if total in v and None not in parts and abs(v[total] - sum(parts)) > Decimal("0.05"):
                     out.append(f"{period['flow']}: {total} {v[total]} is not {sum(parts)}")
-    return out
+    untied = key.get("untied") or {}
+    return [e for e in out if e not in untied] + [f"named as untied, but it ties: {e}" for e in untied if e not in out]
 
 
 def expected_values(key: dict) -> list[tuple[str, str, str | None, Any]]:
@@ -347,7 +349,7 @@ def report(results: dict[str, dict], entries: list[dict], *, detail: bool = Fals
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "heldout4", "heldout5",
+    ap.add_argument("--split", choices=("dev", "heldout", "heldout2", "heldout3", "reserve3", "heldout4", "heldout5", "heldout6",
                                                  "all"), default="dev")
     ap.add_argument("--only", help="comma-separated company slugs")
     ap.add_argument("--tag", default="latest", help="name of the saved run")

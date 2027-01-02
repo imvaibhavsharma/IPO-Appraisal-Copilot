@@ -152,16 +152,30 @@ financial figure. The readers were then widened, and measured on RHPs they had n
 the bank's files (§2, §2.1) were not repeated with the widened readers: those figures are from the code of 15 to 18 Dec.
 The public Tonbo demo was: no figure it had read before changed, and neither did any policy result.
 
-**Latest result.** Four times the readers were frozen and run once on RHPs they had never read, each time before any fix:
+**Latest result.** Five times the readers were frozen and run once on RHPs they had never read, each time before any fix:
 
 | First run on unopened RHPs | Right | Wrong | Flagged as conflicts | Not found |
 | --- | --- | --- | --- | --- |
+| **2 Jan 2027, test 5**: 12 Mainboard RHPs of 2024, 1 SME | **1,558 / 2,169 (71.8%)** | 10 (0.5%) | 38 | 571 |
 | **1 Jan 2027, test 4**: 7 Mainboard RHPs of 2023 and 2024, 1 SME | **1,153 / 1,233 (93.5%)** | 2 (0.2%) | 28 | 50 |
 | **1 Jan 2027, test 3**: 8 Mainboard RHPs of 2024, 2 SME | **1,269 / 1,495 (84.9%)** | 14 (0.9%) | 27 | 194 |
 | 31 Dec 2026, tests 1 and 2: 18 Mainboard RHPs of 2026 | 2,498 / 2,616 (95.5%) | 18 (0.7%) | 16 | 88 |
-| **All 36 companies** | **4,920 / 5,344 (92.1%)** | **34 (0.6%)** | 71 | 332 |
-| The same, with our keys as first made | 4,691 / 5,330 (88.0%) | 263 (4.9%) | | |
+| **All 49 companies** | **6,478 / 7,513 (86.2%)** | **44 (0.6%)** | 109 | 903 |
+| The same, with our keys as first made | 6,245 / 7,499 (83.3%) | 277 (3.7%) | | |
 
+- **Test 5 measured the last fixes of test 4, and the result is uneven** (code of commit `a4af7b1`; the rule was written down
+  before any file was downloaded, and the keys were locked before the output was opened). Eight of the 13 companies scored 92%
+  or more: Vishal Mega Mart 186 of 186, Swiggy 185 of 185, Ola Electric 119 of 122, EPACK 158 of 162, Popular Vehicles 151 of
+  155, Indegene 190 of 200, J.G.Chemicals 146 of 158, Gala 107 of 116. Medi Assist got 163 of 191, and four failed: GPT
+  Healthcare 105 of 247 (it prints standalone and consolidated accounts for the same years), Vibhor 31 of 147 and Rajnandini
+  (SME) 17 of 149 (their statements were not read), and DEE 0 of 151 (its RHP crashes PyMuPDF's table finder). Eight of the
+  ten wrong values are GPT's ratios, standalone figures filed as consolidated; two are Vibhor's return on net worth given as
+  its return on equity.
+- **Test 5 did not run as planned.** DEE's crash broke the pool of three readers, and the ten RHPs not yet finished had no output.
+  Our rule counted a crash as every value not found, which gives 478 of 2,169 (22%). The same frozen code then read those ten
+  one at a time; DEE crashed again and counts as not found. The table shows that second figure.
+- **Keys of test 5:** four corrections, each printed in the RHP: two registered offices worded as on another page, and two
+  promoters without their title "Dr". With the keys as first made it scores 1,554 of 2,169, 14 wrong.
 - **Test 3 corrected an impression that tests 1 and 2 had given.** Its RHPs are older than those the readers were built on
   and word their reporting basis differently. Five of the ten companies scored 93% or more, the others 18% to 86%. The
   lowest, Saraswati Saree, states its basis only in the titles of its accounts, and its balance sheet and cash flow print
@@ -177,9 +191,8 @@ The public Tonbo demo was: no figure it had read before changed, and neither did
   wrong, and test 3 1,231 of 1,494 (82.4%) with 52 wrong. Each correction was checked on the page, and no figure was
   changed to fit the app.
 - **After fixing what each run showed,** all 54 RHPs with a key score 8,155 of 8,215 (99.3%): 3 wrong, 39 flagged,
-  19 not found. That is no evidence for a new company: the code has now seen all of them. The code in this repository
-  is newer than test 4, and no blind test has measured its last fixes. Twelve Mainboard RHPs and one SME RHP are set aside
-  unopened for that.
+  19 not found. That is no evidence for a new company, as test 5 then showed. No unopened RHP is left: another blind
+  test needs new downloads.
 - **Against earlier versions of the code,** 216 documents were read again: 657 values gained, 2 given up (a sentence that
   is no industry, and one "no reservation" entry) and 31 changed. The changed figures were looked at: the old one was a
   conflict, a figure of continuing business only, or wrong. Three companies' accounting sums newly fail to tie, and in

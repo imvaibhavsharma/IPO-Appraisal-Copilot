@@ -1,0 +1,70 @@
+# Answer key, read from the printed pages (PDF page indexes, from 0), never from the readers' output.
+fields:
+  # cover pages 0-1; dates page 411; pre-offer shares page 81; promoters and promoter group page 107; employees' amount page 1
+  issuer.legal_name: Popular Vehicles and Services Limited
+  issuer.cin: U50102KL1983PLC003741
+  issuer.registered_office: "Kuttukaran Centre, Mamangalam, Cochin, Ernakulam 682 025, Kerala, India"
+  issuer.promoters: [John K. Paul, Francis K. Paul, Naveen Philip]
+  issue.type: both
+  issue.face_value: "2"
+  issue.fresh_issue_amount: "2500000000"
+  issue.ofs_shares: "11917075"
+  issue.employee_reservation_amount: "10000000"
+  issue.anchor_date: 2024-03-11
+  issue.bid_open: 2024-03-12
+  issue.bid_close: 2024-03-14
+  issue.refund_date: 2024-03-18
+  issue.listing_date: 2024-03-19
+  issue.brlms: [ICICI Securities Limited, Nuvama Wealth Management Limited, Centrum Capital Limited]
+  issue.registrar: Link Intime India Private Limited
+  issue.listing_exchanges: [BSE, NSE]
+  issue.qib_pct: "0.5"
+  issue.nib_pct: "0.15"
+  issue.retail_pct: "0.35"
+  shareholding.pre_issue_shares: "62721445"
+  shareholding.promoter_pre_pct: "0.6945"
+  shareholding.promoter_pre_shares: "43558086"
+statements:
+  # pages 67-69, consolidated (page 6)
+  - unit: million
+    basis: [consolidated, consolidated, consolidated, consolidated]
+    periods:
+      - {flow: 6M ended 30-Sep-2023, as_at: As at 30-Sep-2023}
+      - {flow: FY23, as_at: As at 31-Mar-2023}
+      - {flow: FY22, as_at: As at 31-Mar-2022}
+      - {flow: FY21, as_at: As at 31-Mar-2021}
+    values:
+      financial.inventories: ["6,746.27", "4,349.47", "3,620.38", "3,116.83"]
+      financial.trade_receivables: ["2,996.50", "2,237.84", "1,766.01", "1,607.27"]
+      financial.cash_and_equivalents: ["302.20", "238.25", "183.96", "555.08"]
+      financial.total_assets: ["19,417.76", "15,037.80", "12,632.88", "11,189.36"]
+      financial.equity_share_capital: ["125.44", "125.44", "125.44", "125.44"]
+      financial.other_equity: ["3,716.67", "3,305.00", "2,673.42", "2,334.58"]
+      financial.total_equity: ["3,842.11", "3,430.44", "2,798.86", "2,460.02"]
+      financial.non_current_borrowings: ["803.65", "911.32", "880.55", "893.29"]
+      financial.total_non_current_liabilities: ["5,273.53", "4,971.23", "4,611.60", "3,813.13"]
+      financial.current_borrowings: ["6,842.48", "4,138.74", "2,838.55", "2,637.13"]
+      financial.trade_payables_msme: ["32.67", "45.80", "27.67", "1.94"]
+      financial.trade_payables_others: ["1,677.17", "861.94", "840.63", "661.49"]
+      financial.total_current_liabilities: ["10,302.12", "6,636.13", "5,222.42", "4,916.21"]
+      financial.revenue_from_operations: ["28,349.97", "48,750.02", "34,658.79", "28,935.25"]
+      financial.other_income: ["132.11", "176.26", "183.20", "257.27"]
+      financial.total_income: ["28,482.08", "48,926.28", "34,841.99", "29,192.52"]
+      financial.finance_cost: ["476.14", "705.34", "608.60", "551.10"]
+      financial.total_expenses: ["27,959.37", "48,077.61", "34,356.53", "28,720.00"]
+      financial.exceptional_items: ["16.05", "-", "-", "-"]
+      financial.pbt: ["538.76", "848.67", "485.46", "472.52"]
+      financial.total_tax_expense: ["138.32", "207.93", "148.77", "147.97"]
+      financial.pat: ["400.44", "640.74", "336.69", "324.55"]
+      financial.pat_attributable_to_owners: ["400.44", "640.74", "336.69", "324.55"]
+      financial.basic_eps: ["6.38", "10.22", "5.37", "5.17"]
+      financial.diluted_eps: ["6.38", "10.22", "5.37", "5.17"]
+      financial.cfo: ["(1,611.02)", "1,088.93", "696.92", "951.74"]
+      financial.net_cash_flow: ["63.95", "54.29", "(369.45)", "178.48"]
+      financial.cash_opening: ["238.25", "183.96", "553.41", "374.93"]
+      financial.cash_closing: ["302.20", "238.25", "183.96", "553.41"]
+      # indicators page 125; net worth page 20
+      financial.ebitda: ["1459.09", "2,348.46", "1,786.63", "1,748.53"]
+      financial.net_worth: ["3,842.11", "3,430.44", "2,798.86", "2,460.02"]
+      financial.roe_printed: ["10.42%", "18.68%", "12.03%", "13.19%"]
+      financial.roce_printed: ["8.83%", "18.32%", "16.79%", "17.09%"]

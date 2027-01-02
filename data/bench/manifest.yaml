@@ -29,6 +29,10 @@
 # of these files was downloaded. By a rule written down first: every third, from the first, of 19 RHPs of 2023 and 2024 on the
 # same list that had been set aside unread, and the first of two SME RHPs set aside from the same merchant banker's page.
 #
+# heldout6 (60-72): the seventh blind set, run on 2 Jan 2027 on the code of commit a4af7b1, frozen before any of these files was
+# downloaded: all thirteen RHPs still set aside unread, twelve Mainboard ones of 2024 from the same list and one SME RHP. The
+# first run broke on one of them, and ten were read in a second run of the same code (docs/evaluation-report.md, 5.1).
+#
 # The PDFs are public filings and are not in git: python scripts/bench_rhp.py --split all --download
 companies:
   - slug: shriram-food
@@ -562,6 +566,123 @@ companies:
     page: https://serencapital.in/offer-documents
     pdf: https://serencapital.in/downloads/offer_documents/Karbonsteel_RHP.pdf
     sha256: 9fdf9bf952b716714d227f5445c6b515740b78ca49a6bfa6caff8a720edf1a79
+  - slug: swiggy
+    company: Swiggy Limited
+    position: 60
+    split: heldout6
+    filed: 2024-10-28
+    pages: 541
+    page: https://www.sebi.gov.in/filings/public-issues/oct-2024/swiggy-limited-rhp_88045.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/oct-2024/1730179002038.pdf
+    sha256: 6084cdde9a52c1f8fa7960becbeba92d68d2a7cb9083bacf5321d2ba720ed0e8
+  - slug: vishal-mega-mart
+    company: Vishal Mega Mart Limited
+    position: 61
+    split: heldout6
+    filed: 2024-12-04
+    pages: 380
+    page: https://www.sebi.gov.in/filings/public-issues/dec-2024/vishal-mega-mart-red-herring-prospectus_89311.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/dec-2024/1733387815715.pdf
+    sha256: 1cc74d19ac07bbdd9b80e02f6c36aa3f8cc26cea98c87488d37e324434635225
+  - slug: gala-precision-engineering
+    company: Gala Precision Engineering Limited
+    position: 62
+    split: heldout6
+    filed: 2024-08-28
+    pages: 523
+    page: https://www.sebi.gov.in/filings/public-issues/aug-2024/gala-precision-engineering-ltd-rhp_86199.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/aug-2024/1724823382668.pdf
+    sha256: 2545097247c2b7d4a5b4548087aa9e168433ac682523c482b1c29398501979e1
+  - slug: ola-electric-mobility
+    company: Ola Electric Mobility Limited
+    position: 63
+    split: heldout6
+    filed: 2024-07-26
+    pages: 461
+    page: https://www.sebi.gov.in/filings/public-issues/jul-2024/ola-electric-mobility-limited-rhp_86238.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/aug-2024/1724906275825.pdf
+    sha256: eb4803cb9cf93b9da23a6de071f12391893a7999aa0a9cec03a8f3ca5287fd29
+  - slug: indegene
+    company: Indegene Limited
+    position: 64
+    split: heldout6
+    filed: 2024-05-02
+    pages: 417
+    page: https://www.sebi.gov.in/filings/public-issues/may-2024/indegene-limited-rhp_83139.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/may-2024/1714645058946.PDF
+    sha256: 76dd5b1c08d9bf1614bac7bcd596f331f04e701bc75d9e3d9e4d6cb29b83ff6c
+  - slug: dee-development-engineers
+    company: DEE Development Engineers Limited
+    position: 65
+    split: heldout6
+    filed: 2024-06-12
+    pages: 508
+    page: https://www.sebi.gov.in/filings/public-issues/jun-2024/dee-development-engineers-limited-rhp_84094.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jun-2024/1718187606313.pdf
+    sha256: 1505b10f2bece1b4be49c65083fb10fdaa8afbfa267aa3208bb3973e50abb3f8
+  - slug: j-g-chemicals
+    company: J.G.Chemicals Limited
+    position: 66
+    split: heldout6
+    filed: 2024-02-29
+    pages: 433
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/j-g-chemicals-limited-red-herring-prospectus_81836.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1709189258206.pdf
+    sha256: 1b9afe5530ea89824b9aba9f0d8bd3f604056bd2347f04004aa4ae4a8d0d6b04
+  - slug: popular-vehicles-and-services
+    company: Popular Vehicles and Services Limited
+    position: 67
+    split: heldout6
+    filed: 2024-03-05
+    pages: 458
+    page: https://www.sebi.gov.in/filings/public-issues/mar-2024/popular-vehicles-and-services-ltd-rhp_82068.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/mar-2024/1709639538642.pdf
+    sha256: 13cd118a6457087e196a94ef5d47adcc943ae4fb84cab0dc2264e73f16670165
+  - slug: vibhor-steel-tubes
+    company: Vibhor Steel Tubes Limited
+    position: 68
+    split: heldout6
+    filed: 2024-02-07
+    pages: 468
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/vibhor-steel-tubes-limited-rhp_81174.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1707296423350.pdf
+    sha256: 626a16dccfcb4e0f5a18c4013e4e2c1f59d53d796bb06c442d129b9827cfa3b1
+  - slug: gpt-healthcare
+    company: GPT Healthcare Limited
+    position: 69
+    split: heldout6
+    filed: 2024-02-20
+    pages: 506
+    page: https://www.sebi.gov.in/filings/public-issues/feb-2024/gpt-healthcare-limited-rhp_81587.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/feb-2024/1708491540579.pdf
+    sha256: a5163a48fea9b8fa17fdd8039a230108b2f869a00c4fd0e06425a9f23dfaa0ec
+  - slug: medi-assist-healthcare-services
+    company: Medi Assist Healthcare Services Limited
+    position: 70
+    split: heldout6
+    filed: 2024-01-09
+    pages: 452
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2024/medi-assist-healthcare-services-limited-rhp_80543.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1704862351774.PDF
+    sha256: a96855569277a52eef2dd641e62f59f858d42c188181475fd95c8e16a8852613
+  - slug: epack-durable
+    company: EPACK Durable Limited
+    position: 71
+    split: heldout6
+    filed: 2024-01-17
+    pages: 506
+    page: https://www.sebi.gov.in/filings/public-issues/jan-2024/epack-durable-limited-rhp_80663.html
+    pdf: https://www.sebi.gov.in/sebi_data/attachdocs/jan-2024/1705485099785.pdf
+    sha256: 3442a0ca42b56620d682087f3a24f8986a0478e101a74e4b1c6db3b4891354a0
+  - slug: rfil
+    company: Rajnandini Fashion India Limited
+    position: 72
+    split: heldout6
+    filed: 2026-05-20
+    pages: 359
+    page: https://serencapital.in/offer-documents
+    pdf: https://serencapital.in/downloads/offer_documents/RHP_RFIL.pdf
+    sha256: b91b79475b2b222f9b021a5185a4fac34dec9c669f185e95693f9c644e6fd300
 
 # No set is sealed any more: a new blind test needs RHPs that none of this has read.
 sealed: []
