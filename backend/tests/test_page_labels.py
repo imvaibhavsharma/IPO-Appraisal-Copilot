@@ -19,6 +19,14 @@ def test_footer_number_alone_on_its_line_is_a_candidate():
     assert footer_candidates(words, 595, 842) == ["89"]
 
 
+def test_word_processors_own_page_footer_is_a_candidate():
+    """ "65 | P a g e", each letter a word of its own (Vibhor Steel Tubes)."""
+    texts = ["65", "|", "P", "a", "g", "e"]
+    words = [w(468 + 9 * i, 779, 476 + 9 * i, 790, t, 1, 0, i) for i, t in enumerate(texts)]
+    assert footer_candidates(words, 595, 842) == ["65"]
+    assert footer_candidates([*words, w(530, 779, 560, 790, "twelve", 1, 0, 6)], 595, 842) == []
+
+
 def test_number_inside_a_sentence_is_not_a_candidate():
     words = [w(72, 800, 90, 810, "Note", 9, 0, 0), w(92, 800, 100, 810, "12", 9, 0, 1), w(102, 800, 140, 810, "applies", 9, 0, 2)]
     assert footer_candidates(words, 595, 842) == []

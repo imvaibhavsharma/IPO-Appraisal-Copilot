@@ -1301,3 +1301,19 @@ def test_figures_translated_into_dollars_are_not_rupees(above, dollars):
 def test_as_at_run_into_one_word():
     [period] = [p for p in column_periods([("Particulars",), ("Asat March 31, 2025",)], statement="balance").values() if p]
     assert period.label == "As at 31-Mar-2025"                       # Belrise
+
+
+@pytest.mark.parametrize("header, label", [
+    ("For the year ended March 31st 2022-2023", "FY23"), ("Year ended March 31, 2022-23", "FY23"),           # Vibhor
+    ("For the year ended March 31st 2021-2023", None)])                                                       # not one year
+def test_a_year_ended_on_a_date_and_named_by_its_two_years(header, label):
+    period = column_period((header,), statement="profit_and_loss")
+    assert (period.label if period else None) == label
+
+
+@pytest.mark.parametrize("label, statement, key", [
+    ("Revenue From Operation", "profit_and_loss", "revenue_from_operations"),                                 # Rajnandini
+    ("-Total outstanding dues of creditor to other than micro enterprises and small enterprises", "balance_sheet",
+     "trade_payables_others")])                                                                               # GPT Healthcare
+def test_the_same_line_in_an_issuers_own_grammar(label, statement, key):
+    assert ranked_fields(label, LABELS, statement) == {f"financial.{key}": 0}

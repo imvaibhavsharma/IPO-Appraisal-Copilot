@@ -1,6 +1,7 @@
 """The benchmark over many RHPs (scripts/bench_rhp.py): what counts as correct, wrong, flagged and missing, and the answer
 keys themselves. A score is only worth what these rules are worth, so a wrong value can never pass as anything else."""
 
+import os
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -120,12 +121,30 @@ def test_a_slip_in_a_key_is_found_by_its_own_totals():
                                 total_liabilities="4.00")) == ["FY26: total_liabilities 4.00 is not 3.00"]
 
 
+def reader(slug: str) -> dict:
+    """Stands in for run_company: one company's process dies, one raises."""
+    if slug == "dies":
+        os._exit(139)
+    if slug == "raises":
+        raise ValueError("no pages")
+    return {"slug": slug, "seconds": 1, "records": [], "issues": [], "timings": {}}
+
+
+def test_a_company_whose_process_dies_costs_only_itself():
+    got = dict(bench.run_all({s: (s,) for s in ("a", "dies", "b", "raises", "c")}, 2, reader))
+    assert sorted(got) == ["a", "b", "c", "dies", "raises"]
+    assert [got[s]["issues"] for s in "abc"] == [[], [], []]
+    assert got["dies"]["issues"][0].startswith("CRASH BrokenProcessPool")
+    assert got["raises"]["issues"] == ["CRASH ValueError: no pages"]
+
+
 def test_a_sum_the_rhp_prints_untied_is_named_with_its_reason():
     """The key says why; a reason for a sum that ties after all is a slip in the key."""
     def key(total):
-        return {"statements": [{"unit": "million", "basis": ["standalone"], "periods": [{"flow": "FY26", "as_at": "x"}], "values": {
-            "financial.total_non_current_liabilities": ["1.00"], "financial.total_current_liabilities": ["2.00"],
-            "financial.total_liabilities": [total]}}]}
+        return {"statements": [{"unit": "million", "basis": ["standalone"], "periods": [{"flow": "FY26", "as_at": "x"}],
+                                "values": {"financial.total_non_current_liabilities": ["1.00"],
+                                           "financial.total_current_liabilities": ["2.00"],
+                                           "financial.total_liabilities": [total]}}]}
 
     message = "FY26: total_liabilities 4.00 is not 3.00"
     assert bench.key_errors(key("4.00")) == [message]

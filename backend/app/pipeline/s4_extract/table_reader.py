@@ -1110,6 +1110,8 @@ _PERIOD_PHRASES = [  # (pattern, how the match becomes a parse_period input)
         lambda m: (_fiscal(m.group(1), m.group(2)), None),
     ),
 ]
+_TWO_YEARS = re.compile(rf"(\byears? ended (?:{MONTH_PATTERN})\.? \d{{1,2}})(?:st|nd|rd|th)?,? "
+                        r"(20\d{2}) ?[-–] ?(?:20)?(\d{2})\b")
 _SHORT_RANGE = re.compile(rf"\b({MONTH_PATTERN})\.?\s?['’]\s?(\d{{2}})\s*(?:[-–]|to)\s*"
                           rf"({MONTH_PATTERN})\.?\s?['’]\s?(\d{{2}})(?!\d)")
 _ONLY_DATE = re.compile(rf"({_D})")
@@ -1160,6 +1162,8 @@ def header_text(header: Iterable[str]) -> str:
     """The header path as one lower-case line, without unit notes; "June 2026" reads as the month's last day."""
     text = _SPACES.sub(" ", " ".join(x for h in header if (x := without_unit(h)))).lower()
     text = re.sub(r"\basat\b", "as at", text)               # "Asat March 31, 2022" (Belrise)
+    text = _TWO_YEARS.sub(lambda m: f"{m.group(1)}, 20{m.group(3)}" if int(m.group(3)) == int(m.group(2)) % 100 + 1
+                          else m.group(0), text)            # "For the year ended March 31st 2022-2023" (Vibhor)
     text = _SHORT_RANGE.sub(r"1 \1 20\2 to \3 20\4", text)  # "April’25 - December’ 25" (Recode)
     text = " ".join(_TITLE_IN_HEAD.sub(" ", text).split())
 

@@ -324,6 +324,9 @@ def test_sections_file_is_safe_yaml():
     ("OTHER FINANCIAL INFORMATION", "Other financial information"),       # an exact heading beats a pattern
     ("TERMS OF THE OFFER", None),
     ("OUR GROUP COMPANIES", None),
+    ("SUMMARY OF RESTATED CONSOLIDATED FINANCIAL INFORMATION AND RESTATED FINANCIAL INFORMATION",       # two sets of accounts
+     "Restated financial information"),
+    ("FINANCIAL INFORMATION AND OTHER FINANCIAL INFORMATION", None),
 ])
 def test_section_wording_patterns(title, label):
     """The same SEBI section under another issuer's wording is found; look-alikes are not."""
@@ -356,6 +359,51 @@ def test_contents_without_any_leaders():
     assert index == 0 and len(entries) == 13
     assert entries[3] == TocEntry("THE OFFER", "87")
     assert entries[11] == TocEntry("MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION", "360")
+
+
+def test_contents_with_numbered_entries_under_named_sections():
+    """Rajnandini numbers its entries and names each section on a line of its own; Vibhor and it print the page number
+    between the two lines of a long title."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    lines = [
+        "SECTION I GENERAL",
+        "1 DEFINITIONS AND ABBREVIATIONS 1",
+        "CERTAIN CONVENTIONS, USE OF FINANCIAL INFORMATION AND MARKET",
+        "2 15",
+        "DATA AND CURRENCY OF FINANCIAL PRESENTATION",
+        "3 FORWARD LOOKING STATEMENTS 17",
+        "SECTION II RISK FACTORS 18",
+        "SECTION III INTRODUCTION",
+        "1 THE ISSUE 44",
+        "2 SUMMARY OF OUR FINANCIAL STATEMENTS 46",
+        "6 CAPITAL STRUCTURE 65",
+        "7 OBJECTS OF THE ISSUE 77",
+        "SECTION IV ABOUT THE COMPANY",
+        "2 OUR BUSINESS 117",
+        "7 DIVIDEND POLICY 173",
+        "SECTION V FINANCIAL INFORMATION OF THE COMPANY",
+        "1 RESTATED FINANCIAL STATEMENTS 174",
+        "MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION",
+        "252",
+        "AND RESULTS OF OPERATIONS",
+        "5 CAPITALISATION STATEMENT 271",
+        "SECTION VIII DESCRIPTION OF EQUITY SHARES AND TERMS OF THE ARTICLES",
+        "432",
+        "OF ASSOCIATION",
+    ]
+    for i, line in enumerate(["TABLE OF CONTENTS", *lines]):
+        page.insert_text((72, 60 + 16 * i), line)
+    index, entries = find_toc(doc)
+    assert index == 0 and [(e.title, e.page) for e in entries] == [
+        ("DEFINITIONS AND ABBREVIATIONS", "1"),
+        ("CERTAIN CONVENTIONS, USE OF FINANCIAL INFORMATION AND MARKET DATA AND CURRENCY OF FINANCIAL PRESENTATION", "15"),
+        ("FORWARD LOOKING STATEMENTS", "17"), ("RISK FACTORS", "18"), ("THE ISSUE", "44"),
+        ("SUMMARY OF OUR FINANCIAL STATEMENTS", "46"), ("CAPITAL STRUCTURE", "65"), ("OBJECTS OF THE ISSUE", "77"),
+        ("OUR BUSINESS", "117"), ("DIVIDEND POLICY", "173"), ("RESTATED FINANCIAL STATEMENTS", "174"),
+        ("MANAGEMENT'S DISCUSSION AND ANALYSIS OF FINANCIAL CONDITION AND RESULTS OF OPERATIONS", "252"),
+        ("CAPITALISATION STATEMENT", "271"),
+        ("DESCRIPTION OF EQUITY SHARES AND TERMS OF THE ARTICLES OF ASSOCIATION", "432")]
 
 
 @pytest.mark.parametrize("title, label", [

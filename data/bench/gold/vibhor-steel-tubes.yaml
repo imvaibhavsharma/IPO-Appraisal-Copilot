@@ -43,7 +43,7 @@ statements:
       financial.non_current_borrowings: ["1,944.29", "1,351.34", "1,424.35", "756.54"]
       financial.total_non_current_liabilities: ["2,174.19", "1,598.35", "1,671.86", "1,013.32"]
       financial.current_borrowings: ["16,723.23", "13,886.42", "11,280.78", "6,664.99"]
-      financial.trade_payables_msme: ["-", null, null, null]
+      financial.trade_payables_msme: ["-", "-", "-", "-"]
       financial.trade_payables_others: ["7,832.18", "4,161.74", "4,264.64", "3,291.21"]
       financial.total_current_liabilities: ["25,298.70", "18,444.86", "15,984.41", "10,231.05"]
       financial.total_liabilities: ["27,472.89", "20,043.21", "17,656.27", "11,244.37"]

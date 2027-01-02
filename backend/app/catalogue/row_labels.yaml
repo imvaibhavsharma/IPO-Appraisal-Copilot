@@ -91,7 +91,7 @@ statements:
 fields:
   financial.revenue_from_operations: {statement: profit_and_loss,
                                       labels: ["revenue from operations", "revenue from operations, net",
-                                               "net revenue from operations", "income from operations"],
+                                               "net revenue from operations", "income from operations", "revenue from operation"],
                                       fallback: [["total revenue from operations", "revenue from operations, gross", "revenue from operations (gross)"],
                                                  ["revenue from contract with customers", "revenue from contracts with customers"]]}
   financial.other_income: {statement: profit_and_loss, labels: ["other income", "other income, net"]}
@@ -212,7 +212,7 @@ fields:
   financial.trade_payables_others: {
     statement: balance_sheet, not_in: [non_current_liabilities, other_payables], labels: ["total outstanding dues of creditors other than micro enterprises and small enterprises"],
     right_below: {row: "^(?:trade payables? )?(?:\\(?(?:[a-z]|[ivx]+)\\)? )?(?:(?:total )?(?:outstanding )?dues? (?:of|to) |towards )?(?:msme|micro)\\b(?!.*\\bother than\\b)", labels: ["others", "other", "due to others", "dues to others", "dues of others", "towards others", "total outstanding dues to others", "outstanding dues to others", "total outstanding dues of others"]},
-    pattern: "(?:trade payables?:? |enterprises (?:and small enterprises )?)?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) )?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
+    pattern: "(?:trade payables?:? |enterprises (?:and small enterprises )?)?(?:(?:[a-z]\\.?|[ivx]+) )?(?:(?:(?:total )?outstanding )?(?:amounts? )?dues? (?:(?:of|to) )?(?:(?:trade )?(?:creditors?|payables?) (?:to )?)?other than .{3,60}|(?:total )?outstanding (?:of|to) creditors? other than .{3,60}|other than (?:dues? (?:of|to) )?(?:msmes?|micro)(?: enterprises?| and| small| medium)*)"}
   # never "cash generated from operations", which is before tax paid; a figure printed positive under a label that
   # says only "used in" is refused
   financial.cfo: {statement: cash_flow, labels: ["net cash from operating activities"],

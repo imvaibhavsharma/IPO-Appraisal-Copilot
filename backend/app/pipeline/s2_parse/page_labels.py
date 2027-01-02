@@ -5,7 +5,7 @@ Citations show the number printed on the page (design §4.2, §15); RHPs number 
 (Tonbo RHP: printed = PDF index - 4 in the body, unnumbered cover pages). Two steps:
 
   footer_candidates  numbers printed alone on a line in the bottom 10% of the page ("89", "Page 89", "- 89 -",
-                     "89 of 554", roman "xii"); the top 8% is used only when the footer has none
+                     "89 of 554", "65 | P a g e", roman "xii"); the top 8% is used only when the footer has none
   assign_labels      a candidate is accepted when it continues the sequence on a neighbouring page (previous
                      page printed n-1 or next page n+1), so a jump in the print (DRHP: 312 then 314) is followed,
                      not smoothed over. An isolated candidate is accepted only if it sits on the dominant
@@ -26,7 +26,7 @@ from collections.abc import Sequence
 
 FOOTER_BAND, HEADER_BAND = 0.90, 0.08
 _ROMAN = re.compile(r"^(?=[mdclxvi])m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")
-_LINE = re.compile(r"^(?:page\s+)?[-–—]?\s*([0-9]{1,4}|[ivxlcdm]{1,7})\s*[-–—]?(?:\s+of\s+\d{1,4})?$", re.I)
+_LINE = re.compile(r"^(?:page\s+)?[-–—]?\s*([0-9]{1,4}|[ivxlcdm]{1,7})\s*[-–—]?(?:\s+of\s+\d{1,4}|\s*\|\s*p\s*a\s*g\s*e)?$", re.I)
 _VALUES = {"m": 1000, "d": 500, "c": 100, "l": 50, "x": 10, "v": 5, "i": 1}
 
 Word = tuple  # (x0, y0, x1, y1, text, block_no, line_no, word_no), display coordinates

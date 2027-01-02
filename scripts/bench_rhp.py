@@ -35,7 +35,9 @@ import tempfile
 import time as clock
 import urllib.request
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -93,7 +95,7 @@ def _json(v: Any) -> Any:
 
 
 class PdfCache:
-    """PyMuPDF's answers for one PDF, kept on disk: get_text and find_tables per page and arguments. They depend only
+    """PyMuPDF's answers for one PDF, kept on disk: get_text and the ruled grids per page and arguments. They depend only
     on the file and the library version, both in the file name, so a replayed answer is the one the library gave.
     Installing the cache of another PDF replaces this one: a page number means nothing in another file."""
 
@@ -109,10 +111,11 @@ class PdfCache:
 
     def install(self) -> None:
         import pymupdf
+        from app.pipeline.s2_parse.ruled_grids import RuledGrids
 
         if PdfCache._library is None:
-            PdfCache._library = (pymupdf.Page.get_text, pymupdf.Page.find_tables)
-        text, tables = PdfCache._library
+            PdfCache._library = (pymupdf.Page.get_text, RuledGrids.on_page)
+        text, grids = PdfCache._library
 
         def get_text(page, option="text", **kw):
             clip = kw.get("clip")
@@ -121,13 +124,13 @@ class PdfCache:
             return self._get(("text", page.number, option, tuple(round(v, 2) for v in clip) if clip else None),
                              lambda: self._plain(option, text(page, option, **kw)))
 
-        def find_tables(page, **kw):
-            return self._get(("tables", page.number, repr(sorted(kw.items()))), lambda: SimpleNamespace(tables=[
-                SimpleNamespace(bbox=tuple(t.bbox), row_count=t.row_count, col_count=t.col_count, cells=list(t.cells),
-                                rows=[SimpleNamespace(bbox=tuple(r.bbox)) for r in t.rows])
-                for t in tables(page, **kw).tables]))
+        def on_page(finder, index):
+            return self._get(("tables", index, "[('strategy', 'lines')]"), lambda: SimpleNamespace(
+                tables=[SimpleNamespace(bbox=g.bbox, row_count=g.row_count, col_count=g.col_count, cells=g.cells,
+                                        rows=[SimpleNamespace(bbox=r.bbox) for r in g.rows])
+                        for g in grids(finder, index)])).tables
 
-        pymupdf.Page.get_text, pymupdf.Page.find_tables = get_text, find_tables
+        pymupdf.Page.get_text, RuledGrids.on_page = get_text, on_page
 
     @staticmethod
     def _plain(option: str, value: Any) -> Any:
@@ -189,6 +192,28 @@ def run_company(slug: str, filed: str, cached: bool = False) -> dict:
         cache.save()
     return {"slug": slug, "seconds": round(clock.perf_counter() - started, 1), "records": records,
             "issues": out.issues, "timings": {k: round(v, 1) for k, v in out.timings.items()}}
+
+
+def run_all(work: dict[str, tuple], jobs: int, run: Callable[..., dict] = run_company) -> Iterator[tuple[str, dict]]:
+    """Each company's result as it is ready. A reader that raises is that company's result. One whose process dies takes
+    the whole pool with it, so the companies left without an answer are then read one at a time, each in a pool of its
+    own: only the one that dies there is a crash."""
+    left = dict(work)
+    for alone in (False, True):
+        for batch in ([{slug: args} for slug, args in left.items()] if alone else [dict(left)] if left else []):
+            with ProcessPoolExecutor(max_workers=max(1, min(jobs, len(batch))), max_tasks_per_child=1) as pool:
+                futures = {pool.submit(run, *args): slug for slug, args in batch.items()}
+                for job in as_completed(futures):
+                    slug = futures[job]
+                    try:
+                        res = job.result()
+                    except Exception as err:
+                        if isinstance(err, BrokenProcessPool) and not alone:
+                            continue
+                        res = {"slug": slug, "seconds": 0, "records": [], "issues": [f"CRASH {type(err).__name__}: {err}"],
+                               "timings": {}}
+                    del left[slug]
+                    yield slug, res
 
 
 # --- scoring -------------------------------------------------------------------------------------------------
@@ -369,20 +394,11 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     if not a.score:
         started = clock.perf_counter()
-        with ProcessPoolExecutor(max_workers=min(a.jobs, len(entries) or 1), max_tasks_per_child=1) as pool:
-            jobs = {pool.submit(run_company, e["slug"], str(e["filed"]), a.cached): e["slug"] for e in entries}
-            for job in as_completed(jobs):
-                slug = jobs[job]
-                try:
-                    res = job.result()
-                except Exception as err:                                   # one company's crash is a result too
-                    res = {"slug": slug, "seconds": 0, "records": [], "issues": [f"CRASH {type(err).__name__}: {err}"],
-                           "timings": {}}
-                (out / f"{slug}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-                read = sum(r["availability"] == "Available" for r in res["records"])
-                print(f"{slug:20} {res['seconds']:6}s  {read} values read  "
-                      + (res["issues"][0][:120] if res["issues"] and res["issues"][0].startswith("CRASH") else ""),
-                      flush=True)
+        for slug, res in run_all({e["slug"]: (e["slug"], str(e["filed"]), a.cached) for e in entries}, a.jobs):
+            (out / f"{slug}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+            read = sum(r["availability"] == "Available" for r in res["records"])
+            print(f"{slug:20} {res['seconds']:6}s  {read} values read  "
+                  + (res["issues"][0][:120] if res["issues"] and res["issues"][0].startswith("CRASH") else ""), flush=True)
         print(f"run {a.tag}: {clock.perf_counter() - started:.0f} s")
     results = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in out.glob("*.json")}
     print(report(results, entries, detail=a.detail))

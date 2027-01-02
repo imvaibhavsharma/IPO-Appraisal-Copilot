@@ -2,7 +2,8 @@
 Table extraction for ruled tables; header paths per cell; joins tables continued on the next page.
 
 Detection uses PyMuPDF's table finder (strategy "lines", a port of pdfplumber's algorithm) on the page that is
-already open, so the RHP is not parsed twice; scanned tables come from OCR (Textract) later. The grid gives rows
+already open, so the RHP is not parsed twice; scanned tables come from OCR (Textract) later. For a whole document the
+finder runs in a helper process (ruled_grids.py), because some pages crash it. The grid gives rows
 and columns; the text of every cell is rebuilt from the page's words (by word centre) so it carries a box.
 
 - Columns are the ones the body rows draw. A table exported from a word processor splits its header into slivers
@@ -67,6 +68,7 @@ from sqlalchemy.orm import Session
 from app.core.audit_chain import append_event
 from app.core.storage import Storage, check_key
 from app.models.document import Document
+from app.pipeline.s2_parse.ruled_grids import Grid, RuledGrids, find_grids
 from app.pipeline.s2_parse.text_layer import page_words
 from app.pipeline.s5_validate.normalise import DATE_PATTERN
 
@@ -947,8 +949,9 @@ def text_lines(words: list[tuple]) -> list[tuple[float, float, str]]:
             for _, ws in lines]
 
 
-def page_tables(page: pymupdf.Page, page_index: int) -> list[Table]:
-    found = [tb for tb in page.find_tables(strategy="lines").tables if tb.row_count >= 2 and tb.col_count >= 2]
+def page_tables(page: pymupdf.Page, page_index: int, grids: list[Grid] | None = None) -> list[Table]:
+    """The page's tables, from its ruled grids if the caller has found them already."""
+    found = [tb for tb in (find_grids(page) if grids is None else grids) if tb.row_count >= 2 and tb.col_count >= 2]
     if not found:
         return []
     words = page_words(page)
@@ -1209,10 +1212,10 @@ def join_continued(tables: list[Table]) -> list[Table]:
 def extract_tables(data: bytes, page_indexes: Iterable[int]) -> list[Table]:
     """Tables on the given pages (read one page at a time), continuations joined."""
     tables: list[Table] = []
-    with pymupdf.open(stream=data, filetype="pdf") as doc:
+    with pymupdf.open(stream=data, filetype="pdf") as doc, RuledGrids(data) as grids:
         for i in sorted(set(page_indexes)):
             if 0 <= i < doc.page_count:
-                tables.extend(page_tables(doc.load_page(i), i))
+                tables.extend(page_tables(doc.load_page(i), i, grids.on_page(i)))
     return join_continued(tables)
 
 

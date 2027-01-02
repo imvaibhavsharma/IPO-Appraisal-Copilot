@@ -147,16 +147,30 @@ def parse_toc(lines: list[str]) -> list[TocEntry]:
 
 def _plain_toc(lines: list[str]) -> list[TocEntry]:
     """The entries of a contents page printed without any leaders ("THE OFFER 87", Technocraft Ventures): upper-case
-    lines ending in a page number that never goes down. A title's second line follows the number."""
-    entries: list[TocEntry] = []
-    for line in (x.strip() for x in lines):
-        if (m := _TOC_FULL.match(line)) and line == line.upper():
-            if entries and int(m.group(2)) < int(entries[-1].page):
-                return []
-            entries.append(TocEntry(normalize_heading(m.group(1)), str(int(m.group(2)))))
-        elif entries and line == line.upper() and re.search(r"[A-Z]{3}", line):
-            entries[-1] = TocEntry(normalize_heading(f"{entries[-1].title} {line}"), entries[-1].page)
-    return entries
+    lines ending in a page number that never goes down. A title's second line follows the number, unless the number
+    stands between the title's two lines. An entry's own number is no part of its title ("7 DIVIDEND POLICY 173"), and
+    the name of a section ("SECTION V FINANCIAL INFORMATION") is no second line (Rajnandini)."""
+    rows = [x.strip() for x in lines]
+    words = [bool(re.search(r"[A-Z]{3}", x)) and x == x.upper() for x in rows]
+    found: list[tuple[str, int]] = []
+    i = 0
+    while i < len(rows):
+        line = rows[i]
+        alone = re.fullmatch(r"(?:\d{1,2}\s+)?(\d{1,4})", line)
+        if words[i] and (m := _TOC_FULL.match(line)):
+            found.append((m.group(1), int(m.group(2))))
+        elif alone and 0 < i < len(rows) - 1 and words[i - 1] and words[i + 1] \
+                and not any(_TOC_FULL.match(rows[k]) for k in (i - 1, i + 1)):
+            if found and not rows[i - 1].startswith("SECTION "):          # its first line was taken for a second one
+                found[-1] = (found[-1][0].removesuffix(f" {rows[i - 1]}"), found[-1][1])
+            found.append((f"{rows[i - 1]} {rows[i + 1]}", int(alone.group(1))))
+            i += 1
+        elif found and words[i] and not line.startswith("SECTION "):
+            found[-1] = (f"{found[-1][0]} {line}", found[-1][1])
+        i += 1
+    if any(b < a for (_, a), (_, b) in zip(found, found[1:], strict=False)):
+        return []
+    return [TocEntry(re.sub(r"^\d{1,2}\s+(?=[A-Z])", "", normalize_heading(title)), str(page)) for title, page in found]
 
 
 def printed_rows(page: pymupdf.Page) -> list[str]:

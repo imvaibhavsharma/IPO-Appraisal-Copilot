@@ -10,6 +10,9 @@ it in words instead, and that is what is read here, as three kinds of statement 
   The restated accounts' own definition is one where it splits the periods between the bases: "(i) the restated
   standalone statement of assets and liabilities as at March 31, 2026 ... (ii) the restated consolidated statement of
   assets and liabilities as at March 31, 2025 and March 31, 2024" (Annu Projects);
+- beside: "we have included Restated Financial Information for Fiscal Years 2023, 2022, 2021 ... on a standalone basis"
+  (GPT Healthcare, which also prints "Restated Consolidated" accounts of two of those years): the accounts whose name
+  has no basis word are standalone. So every table is, for those periods, unless its title says consolidated;
 - audited: the auditor's list of the financial statements the restated information is drawn from, "the audited
   consolidated financial statements of the Group as at and for the years ended March 31, 2026 and 2025";
 - company: audited financial statements "of the Company" with no basis word, which are standalone: that is what the
@@ -54,10 +57,10 @@ from app.pipeline.s2_parse.tables import STATEMENT_TITLE, Table
 from app.pipeline.s5_validate.normalise import DATE_PATTERN, parse_date
 
 _BASIS = {"consolidated": ReportingBasis.CONSOLIDATED, "standalone": ReportingBasis.STANDALONE}
-_KINDS = ("presented", "audited", "titled", "company", "defined")
+_KINDS = ("beside", "presented", "audited", "titled", "company", "defined")
 FY_END_MONTH, FY_END_DAY = 3, 31
 _DATE = re.compile(DATE_PATTERN, re.I)
-_FISCAL = r"(?:fiscals?|financial\s+years?|fys?)"
+_FISCAL = r"(?:fiscals?(?:\s+years?)?|financial\s+years?|fys?)"
 _ENDED = (r"(?:(?:the\s+)?(?:(?:three|six|nine|twelve|\d{1,2})(?:\s*\(\d{1,2}\))?[\s-]*months?|quarters?|half[\s-]years?"
           r"|(?:financial\s+|fiscal\s+)?years?|periods?|fiscals?)(?:[\s-]+periods?)?\s+end(?:ed|ing)|as\s+at)\s+(?:on\s+)?")
 _MORE = r"(?:\s*,\s*(?:and\s+)?|(?:\s+|(?<=\d))and\s+|\s*&\s*)"      # "September 30, 2023and for" (BLS)
@@ -70,6 +73,11 @@ _PRESENTED = re.compile(
     r"(standalone|consolidated)\s+basis",
     re.I,
 )
+# "we have included Restated Financial Information for Fiscal Years 2023, 2022, 2021 and ..., on a standalone basis"
+_INCLUDED = re.compile(r"\b(?:included|presented|prepared)\s+(?:the\s+|our\s+)?restated\s+financial\s+"
+                       r"(?:information|statements)\s+(?:of\s+(?:the|our)\s+company\s+)?"
+                       r"(?:as\s+(?:at|of|on)\s+(?:and\s+for\s+)?|for\s+)(?:the\s+)?", re.I)
+_STANDALONE_THEN = re.compile(r"\s*,?\s*on\s+an?\s+standalone\s+basis\b", re.I)
 _BLANKET = re.compile(r"(?:unless|except\s+(?:where|as))\b[^.;]*\b(?:stated|indicated|specified|mentioned|noted)\b", re.I)
 _SOURCE = re.compile(                                   # a remark in brackets may stand before "of the Group"
     r"\bfinancial\s+statements\b(?:\s*\((standalone|consolidated)\))?(?:\s*\((?:[^()]|\([^()]*\)){1,500}\))?"
@@ -126,7 +134,7 @@ class BasisStatement:
     basis: ReportingBasis
     page_index: int
     quote: str
-    kind: str = "presented"              # presented | audited | titled | company | defined, strongest first; named: a tie only
+    kind: str = "presented"              # one of _KINDS, strongest first; or named, which only settles a tie
 
 
 @dataclass(frozen=True)
@@ -174,6 +182,13 @@ def _presented(text: str, page_index: int) -> list[BasisStatement]:
         quote = lead[spans[0].start():] + m.group(0)
         out += [BasisStatement(end, _BASIS[m.group(1).lower()], page_index, quote) for end in period_ends(spans[0].group(0))]
     return out
+
+
+def _beside(text: str, page_index: int) -> list[BasisStatement]:
+    return [BasisStatement(end, ReportingBasis.STANDALONE, page_index, text[m.start():then.end()], "beside")
+            for m in _INCLUDED.finditer(text)
+            if (after := _AFTER.match(text, m.end())) and (then := _STANDALONE_THEN.match(text, after.end()))
+            for end in period_ends(after.group(0))]
 
 
 def _audited(text: str, page_index: int) -> tuple[list[BasisStatement], bool]:
@@ -344,7 +359,7 @@ def find_basis_statements(pages: Iterable[tuple[int, str]]) -> list[BasisStateme
         text = " ".join(raw.split())
         low = text.lower()
         if "on a standalone basis" in low or "on a consolidated basis" in low:
-            out += _presented(text, page_index)
+            out += _presented(text, page_index) + _beside(text, page_index)
         if "financial statements" in low:
             found, inputs = _audited(text, page_index)
             out += found
@@ -448,6 +463,8 @@ def column_bases(table: Table, statements: Iterable[BasisStatement],
     """Basis of every body column that holds values, with its evidence. `ends`: period ends the caller read for
     columns whose header prints none of its own (a bare year under a "Fiscal" banner)."""
     statements = list(statements)
+    if title_basis(table) == ReportingBasis.CONSOLIDATED:  # the other set of accounts
+        statements = [s for s in statements if s.kind != "beside"]
     by_period = basis_by_period(statements)
     named_bases = {s.basis for s in statements}
     statements = [s for s in statements if s.kind != "named"]

@@ -322,3 +322,27 @@ def test_titles_settle_nothing_where_the_documents_words_are_express_or_the_titl
     assert set(by(*TITLES, standalone, LOOSE).values()) == {S}                  # both sets of accounts are printed
     group = "the audited consolidated financial statements of the Group as at and for the year ended March 31, 2026"
     assert by(*TITLES, group, LOOSE.replace("March 31, 2026, 2025 and 2024", "March 31, 2025"))[MARCH_25] == S    # KRN's case
+
+
+def test_a_standalone_set_of_accounts_printed_beside_the_consolidated_ones():
+    """GPT Healthcare: "Restated Financial Information" of five periods is standalone, and "Restated Consolidated" accounts
+    of two of them are printed too. A table is standalone unless its own title says consolidated."""
+    said = find_basis_statements([
+        (35, "Accordingly, we have included Restated Financial Information for Fiscal Years 2024, 2025 and the three months "
+             "ended June 30, 2026, on a standalone basis in this Red Herring Prospectus, which reflects the sale."),
+        (343, "compiled from the audited consolidated financial statements of the Company as at and for the years ended "
+              "March 31, 2025 and March 31, 2024.")])
+    assert {(s.period_end, s.basis, s.kind) for s in said} == {
+        (MARCH_24, S, "beside"), (MARCH_25, S, "beside"), (JUNE_26, S, "beside"), (MARCH_25, C, "audited"),
+        (MARCH_24, C, "audited")}
+
+    def bases(title, *headers):
+        t = Table(page_index=85, table_no=0, pages=[85], bbox=(0, 0, 1, 1), header_rows=1, header_gaps=[], unit="₹ million",
+                  columns=[("Particulars",), *((h,) for h in headers)], col_edges=[], text_above=title,
+                  rows=[Row(85, "Total assets", 0, ["5"] * len(headers), [(0, 0, 1, 1)] * len(headers))])
+        return [b.basis for b in column_bases(t, said)]
+
+    both = ("As at March 31, 2025", "As at March 31, 2024")
+    assert bases("SUMMARY OF RESTATED ASSETS AND LIABILITIES", "As at June 30, 2026", *both) == [S, S, S]
+    assert bases("SUMMARY OF RESTATED CONSOLIDATED ASSETS AND LIABILITIES", *both) == [C, C]
+    assert bases("Key performance indicators", *both) == [S, S]
